@@ -1,0 +1,134 @@
+!s2 (name RecoveryLibraryLoansControls decls [
+ [fn r_ln_zero v [model:m status] [[for at 0 4 [[put64 model [mul at 8] 0]]] [put64 model 0 status] [ret]]]
+ [fn r_ln_span v [cap offset count inbound:b grants initialized model:m] [
+  [r_ln_zero model 3] [if [either [gt offset cap] [eq count 0]] [[ret]]]
+  [let room [sub cap offset]]
+  [if [either [gt count room] [either [gt initialized room] [gt grants 3]]] [[ret]]]
+  [let need [select inbound 2 1]] [put64 model 0 1]
+  [if [eq [and grants need] 0] [[ret]]]
+  [if [both [not inbound] [lt initialized count]] [[ret]]]
+  [put64 model 0 0] [put64 model 8 [add offset count]] [put64 model 16 need] [ret]
+ ]]
+ [fn r_ln_conflict v [a first n b other m model:m] [
+  [r_ln_zero model 3]
+  [if [either [either [eq a 0] [eq b 0]] [either [eq n 0] [eq m 0]]] [[ret]]]
+  [if [either [gt n [sub r_none first]] [gt m [sub r_none other]]] [[ret]]]
+  [put64 model 0 0] [if [ne a b] [[ret]]]
+  [let start [select [gt first other] first other]] [let end [r_min [add first n] [add other m]]]
+  [if [ge start end] [[ret]]]
+  [put64 model 8 1] [put64 model 16 start] [put64 model 24 end] [ret]
+ ]]
+ [fn r_ln_step v [ticket phase observed event model:m] [
+  [r_ln_zero model 3]
+  [if [either [either [eq ticket 0] [eq observed 0]] [either [either [lt phase 1] [gt phase 5]] [either [lt event 1] [gt event 6]]]] [[ret]]]
+  [put64 model 0 1] [if [ne ticket observed] [[ret]]]
+  [put64 model 0 4] [let next 0]
+  [if [both [eq event 1] [le phase 2]] [[set next phase]]]
+  [if [both [eq event 2] [eq phase 1]] [[set next 2]]]
+  [if [both [eq event 3] [le phase 2]] [[set next 3]]]
+  [if [both [eq event 4] [eq phase 2]] [[set next 3]]]
+  [if [both [eq event 5] [eq phase 3]] [[set next 4]]]
+  [if [both [eq event 6] [eq phase 4]] [[set next 5]]]
+  [if [eq next 0] [[ret]]] [put64 model 0 0] [put64 model 8 next] [put64 model 16 [r_l_b [ne next 5]]] [ret]
+ ]]
+ [fn r_ln_prefix v [request actual inbound:b payload initialized model:m] [
+  [r_ln_zero model 3] [if [either [eq request 0] [either [gt actual request] [gt initialized request]]] [[ret]]]
+  [if inbound [[if [ne payload actual] [[ret]]]] [[if [either [ne payload 0] [ne initialized request]] [[ret]]]]]
+  [put64 model 0 0] [put64 model 8 [select [gt initialized actual] initialized actual]] [put64 model 16 [sub request actual]] [ret]
+ ]]
+ [fn r_ln_span_case v [s:m cap offset count inbound:b grants initialized model:m] [
+  [r_ln_span cap offset count inbound grants initialized model]
+  [r_l_in s 'loan_span' 'uuubsu' cap offset count [r_l_b inbound] grants initialized 0 0]
+  [r_t_expect s 'sus' [get64 model 0] [get64 model 8] [get64 model 16] 0 nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_ln_conflict_case v [s:m a first n b other m model:m] [
+  [r_ln_conflict a first n b other m model]
+  [r_l_in s 'loan_conflict' 'uuuuuu' a first n b other m 0 0]
+  [r_t_expect s 'sbuu' [get64 model 0] [get64 model 8] [get64 model 16] [get64 model 24] nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_ln_step_case v [s:m ticket phase observed event model:m] [
+  [r_ln_step ticket phase observed event model] [r_l_in s 'loan_step' 'usus' ticket phase observed event 0 0 0 0]
+  [r_t_expect s 'ssb' [get64 model 0] [get64 model 8] [get64 model 16] 0 nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_ln_prefix_case v [s:m request actual inbound:b payload initialized model:m] [
+  [r_ln_prefix request actual inbound payload initialized model]
+  [r_l_in s 'loan_prefix' 'uubuu' request actual [r_l_b inbound] payload initialized 0 0 0]
+  [r_t_expect s 'suu' [get64 model 0] [get64 model 8] [get64 model 16] 0 nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_ln_spans v [s:m model:m] [
+  [for cap 0 5 [[for offset 0 6 [[for count 0 6 [[for in_case 0 2 [[for grants 0 4 [[for initialized 0 6 [
+   [r_ln_span_case s cap offset count [ne in_case 0] grants initialized model]
+  ]]]]]]]]]]]]
+  [let c [getm [getm s 0] 0]] [let values [r_l_list c '!1 [0 1 2 9223372036854775808 18446744073709551614 18446744073709551615]']]
+  [for ci 0 6 [[for oi 0 6 [[for ni 0 6 [[for in_case 0 2 [
+   [let cap [r_l_at values ci]] [let offset [r_l_at values oi]] [let count [r_l_at values ni]]
+   [r_ln_span_case s cap offset count [ne in_case 0] 3 0 model]
+   [r_ln_span_case s cap offset count [ne in_case 0] 0 count model]
+   [r_ln_span_case s cap offset count [ne in_case 0] 3 count model]
+   [r_ln_span_case s cap offset count [ne in_case 0] 65535 r_none model]
+  ]]]]]]]] [drop values]
+  [r_ln_span_case s 4 2 1 - 1 3 model] [r_ln_span_case s 4 2 1 + 4 0 model] [ret]
+ ]]
+ [fn r_ln_conflicts v [s:m model:m] [
+  [for same_case 0 2 [[for first 0 5 [[for n 0 5 [[for other 0 5 [[for m 0 5 [
+   [r_ln_conflict_case s 1 first n [select [eq same_case 0] 1 2] other m model]
+  ]]]]]]]]]]
+  [let c [getm [getm s 0] 0]] [let values [r_l_list c '!1 [0 1 18446744073709551614 18446744073709551615]']]
+  [for fi 0 4 [[for ni 0 4 [[for oi 0 4 [[for mi 0 4 [[for same_case 0 2 [
+   [r_ln_conflict_case s r_none [r_l_at values fi] [r_l_at values ni] [select [eq same_case 0] r_none 1] [r_l_at values oi] [r_l_at values mi] model]
+  ]]]]]]]]]] [drop values]
+  [r_ln_conflict_case s 0 0 1 1 0 1 model] [r_ln_conflict_case s 1 0 1 0 0 1 model]
+  [r_ln_conflict_case s 1 r_none 1 2 0 1 model] [r_ln_conflict_case s 1 0 1 2 r_none 1 model] [ret]
+ ]]
+ [fn r_ln_steps v [s:m model:m] [
+  [for phase 0 7 [[for event 0 8 [
+   [r_ln_step_case s 1 phase 1 event model] [r_ln_step_case s 1 phase 2 event model]
+   [r_ln_step_case s 0 phase 0 event model] [r_ln_step_case s r_none phase r_none event model]
+   [r_ln_step_case s r_none phase 0 event model] [r_ln_step_case s r_none phase 1 event model]
+  ]]]]
+  [r_ln_step_case s 1 65535 2 1 model] [r_ln_step_case s 1 1 2 65535 model]
+  [r_ln_step_case s 1 65535 1 65535 model] [ret]
+ ]]
+ [fn r_ln_trace v [s:m events:m model:m] [
+  [let c [getm [getm s 0] 0]] [let phase 1]
+  [for at 0 [div [len events] 8] [
+   [let event [r_l_at events at]] [let previous phase]
+   [r_ln_step_case s 17 phase 18 event model]
+   [r_need c [both [eq [get64 model 0] 1] [both [eq [get64 model 8] 0] [eq [get64 model 16] 0]]] r_internal at phase 'independent stale-ticket trace payload differs']
+   [r_ln_step_case s 17 phase 17 event model]
+   [if [eq [get64 model 0] 0] [[set phase [r_l_value s 1]]]]
+   [if [ne [get64 model 0] 0] [[r_need c [eq phase previous] r_internal at phase 'caller must retain prior state after cleared refusal payload']]]
+  ]]
+  [r_need c [eq phase 5] r_internal 0 phase 'independent completion/cancel trace did not finish'] [ret]
+ ]]
+ [fn r_ln_traces v [s:m model:m] [
+  [let c [getm [getm s 0] 0]] [let normal [r_l_list c '!1 [1 3 4 5 1 6 6]']] [r_ln_trace s normal model] [drop normal]
+  [let cancel [r_l_list c '!1 [2 1 4 3 5 6]']] [r_ln_trace s cancel model] [drop cancel]
+  [let race [r_l_list c '!1 [2 1 3 4 5 6]']] [r_ln_trace s race model] [drop race] [ret]
+ ]]
+ [fn r_ln_prefixes v [s:m model:m] [
+  [for request 0 6 [[for actual 0 7 [[for in_case 0 2 [[for payload 0 7 [[for initialized 0 7 [
+   [r_ln_prefix_case s request actual [ne in_case 0] payload initialized model]
+  ]]]]]]]]]]
+  [let c [getm [getm s 0] 0]] [let values [r_l_list c '!1 [0 1 18446744073709551614 18446744073709551615]']]
+  [for ri 0 4 [[for ai 0 4 [[for pi 0 4 [[for ii 0 4 [[for in_case 0 2 [
+   [r_ln_prefix_case s [r_l_at values ri] [r_l_at values ai] [ne in_case 0] [r_l_at values pi] [r_l_at values ii] model]
+  ]]]]]]]]]] [drop values] [ret]
+ ]]
+ [fn r_ln_model_controls v [c:m model:m] [
+  [r_ln_span r_none 0 r_none - 1 r_none model]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 8] r_none] [eq [get64 model 16] 1]]] r_internal 0 0 'independent full byte range endpoint anchor differs']
+  [r_ln_conflict 1 0 r_none 1 [sub r_none 1] 1 model]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 8] 1] [both [eq [get64 model 16] [sub r_none 1]] [eq [get64 model 24] r_none]]]] r_internal 0 0 'independent maximum endpoint intersection anchor differs']
+  [r_ln_step 17 4 17 6 model]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 8] 5] [eq [get64 model 16] 0]]] r_internal 0 0 'independent device interval release anchor differs']
+  [r_ln_prefix 10 3 + 3 7 model]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 8] 7] [eq [get64 model 16] 7]]] r_internal 0 0 'independent preinitialized prefix and untouched tail anchor differs'] [ret]
+ ]]
+ [fn r_library_loans v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'devices/loans.trame\']']] [r_t_contracts owner] [r_a_standalone owner]
+  [let s [r_t_session owner 'devices/loans.trame']] [let model [r_alloc c 32]]
+  [r_ln_model_controls c model] [r_ln_spans s model] [r_ln_conflicts s model] [r_ln_steps s model] [r_ln_traces s model] [r_ln_prefixes s model]
+  [r_t_report owner 'loans-controls'] [drop model] [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

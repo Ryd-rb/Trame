@@ -1,0 +1,300 @@
+!s1 (name JsonString entry json_string decls [
+  [import utf8_next procedure utf8_next_contract]
+  [import utf8_width procedure utf8_width_contract]
+  [import utf8_put procedure utf8_put_contract]
+  [fn js_read [ptr u64] [u8] js_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [extend [[offset i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p offset]]
+      [read [[value u8]] [load u8] [q]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn js_write [ptr u64 u8] [] js_write_contract [
+    [entry [[p ptr] [i u64] [x u8]] [
+      [extend [[offset i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p offset]]
+      [put [] [store u8] [q x]]
+    ] [return_entry ret []]]
+  ]]
+  [fn js_unescape [u8] [u32] js_unescape_contract [
+    [entry [[x u8]] [
+      [is_34 [[m34 bool]] [eq] [x [u8 '34']]]
+      [code_34 [[y34 u32]] [select] [m34 [u32 '34'] [u32 '0']]]
+      [is_92 [[m92 bool]] [eq] [x [u8 '92']]]
+      [code_92 [[y92 u32]] [select] [m92 [u32 '92'] y34]]
+      [is_98 [[m98 bool]] [eq] [x [u8 '98']]]
+      [code_98 [[y98 u32]] [select] [m98 [u32 '8'] y92]]
+      [is_102 [[m102 bool]] [eq] [x [u8 '102']]]
+      [code_102 [[y102 u32]] [select] [m102 [u32 '12'] y98]]
+      [is_110 [[m110 bool]] [eq] [x [u8 '110']]]
+      [code_110 [[y110 u32]] [select] [m110 [u32 '10'] y102]]
+      [is_114 [[m114 bool]] [eq] [x [u8 '114']]]
+      [code_114 [[y114 u32]] [select] [m114 [u32 '13'] y110]]
+      [is_116 [[m116 bool]] [eq] [x [u8 '116']]]
+      [code_116 [[y116 u32]] [select] [m116 [u32 '9'] y114]]
+      [is_47 [[m47 bool]] [eq] [x [u8 '47']]]
+      [code_47 [[y47 u32]] [select] [m47 [u32 '47'] y116]]
+    ] [return_entry ret [y47]]]
+  ]]
+  [fn js_hex [u8] [u32 bool] js_hex_contract [
+    [entry [[ch u8]] [
+      [number [[d u8]] [subw] [ch [u8 '48']]]
+      [decimal [[digit bool]] [lt] [d [u8 '10']]]
+      [fold [[low u8]] [or] [ch [u8 '32']]]
+      [index [[a u8]] [subw] [low [u8 '97']]]
+      [alpha [[letter bool]] [lt] [a [u8 '6']]]
+      [offset [[h u8]] [addw] [a [u8 '10']]]
+      [value [[v u8]] [select] [digit d h]]
+      [accept [[ok bool]] [or] [digit letter]]
+      [extend [[x u32]] [cast u32] [v]]
+    ] [return_entry ret [x ok]]]
+  ]]
+  [fn js_quad [ptr u64 u64] [bool u32 u64] js_quad_contract [
+    [entry [[p ptr] [n u64] [start u64]] [
+      [remaining [[size u64]] [sub] [n start]]
+      [four [[fits bool]] [le] [[u64 '4'] size]]
+    ] [check_entry if fits [begin [p start]] [invalid []]]]
+    [begin [[p ptr] [start u64]] [
+      [stop [[end u64]] [add] [start [u64 '4']]]
+    ] [to_begin go [loop [p start end [u32 '0']]]]]
+    [loop [[p ptr] [i u64] [end u64] [value u32]] [
+      [read [[y u8]] [call js_read] [p i]]
+      [hex [[x u32] [ok bool]] [call js_hex] [y]]
+    ] [check_loop if ok [shift [p i end value x]] [invalid []]]]
+    [shift [[p ptr] [i u64] [end u64] [value u32] [x u32]] [
+      [upper [[high u32]] [shl] [value [u8 '4']]]
+      [combine [[v u32]] [or] [high x]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [more [[within bool]] [lt] [j end]]
+    ] [check_shift if within [loop [p j end v]] [finish [v end]]]]
+    [finish [[v u32] [end u64]] [] [return_finish ret [[bool +] v end]]]
+    [invalid [] [] [return_invalid ret [[bool -] [u32 '0'] [u64 '0']]]]
+  ]]
+  [fn js_unicode [ptr u64 u64] [bool u32 u64] js_unicode_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [decode [[ok bool] [x u32] [next u64]] [call js_quad] [p n i]]
+    ] [check_entry if ok [lead [p n x next]] [invalid []]]]
+    [lead [[p ptr] [n u64] [x u32] [next u64]] [
+      [surrogate [[offset u32]] [subw] [x [u32 '55296']]]
+      [ordinary [[plain bool]] [le] [[u32 '2048'] offset]]
+    ] [check_lead if plain [finish [x next]] [pair [p n offset next]]]]
+    [pair [[p ptr] [n u64] [offset u32] [next u64]] [
+      [upper [[high bool]] [lt] [offset [u32 '1024']]]
+      [remaining [[size u64]] [sub] [n next]]
+      [enough [[fits bool]] [le] [[u64 '6'] size]]
+      [possible [[room bool]] [and] [high fits]]
+    ] [check_pair if room [escape [p n offset next]] [invalid []]]]
+    [escape [[p ptr] [n u64] [offset u32] [next u64]] [
+      [after [[j u64]] [add] [next [u64 '1']]]
+      [token [[k u64]] [add] [next [u64 '2']]]
+      [slash [[a u8]] [call js_read] [p next]]
+      [code [[b u8]] [call js_read] [p j]]
+      [backslash [[esc bool]] [eq] [a [u8 '92']]]
+      [lower_u [[u bool]] [eq] [b [u8 '117']]]
+      [prefix [[matched bool]] [and] [esc u]]
+    ] [check_escape if matched [trail [p n offset k]] [invalid []]]]
+    [trail [[p ptr] [n u64] [offset u32] [k u64]] [
+      [second [[valid bool] [y u32] [end u64]] [call js_quad] [p n k]]
+      [distance [[v u32]] [subw] [y [u32 '56320']]]
+      [lower [[low bool]] [lt] [v [u32 '1024']]]
+      [accept [[complete bool]] [and] [valid low]]
+    ] [check_trail if complete [combine [offset v end]] [invalid []]]]
+    [combine [[offset u32] [v u32] [end u64]] [
+      [shift [[most u32]] [shl] [offset [u8 '10']]]
+      [bits [[codepoint u32]] [or] [most v]]
+      [supplementary [[z u32]] [add] [codepoint [u32 '65536']]]
+    ] [to_combine go [finish [z end]]]]
+    [finish [[x u32] [next u64]] [] [return_finish ret [[bool +] x next]]]
+    [invalid [] [] [return_invalid ret [[bool -] [u32 '0'] [u64 '0']]]]
+  ]]
+  [fn js_unit [ptr u64 u64] [bool u32 u64] js_unit_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [byte [[x u8]] [call js_read] [p i]]
+      [escape [[slash bool]] [eq] [x [u8 '92']]]
+    ] [check_entry if slash [escaped [p n i]] [raw [p n i x]]]]
+    [raw [[p ptr] [n u64] [i u64] [x u8]] [
+      [control [[raw bool]] [le] [[u8 '32'] x]]
+      [utf8 [[status u16] [ch u32] [end u64]] [call utf8_next] [p n i]]
+      [scalar [[valid bool]] [eq] [status [u16 '0']]]
+      [accept [[ok bool]] [and] [raw valid]]
+    ] [return_raw ret [ok ch end]]]
+    [escaped [[p ptr] [n u64] [i u64]] [
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [inside [[more bool]] [lt] [j n]]
+    ] [check_escaped if more [code [p n j]] [invalid []]]]
+    [code [[p ptr] [n u64] [j u64]] [
+      [read [[y u8]] [call js_read] [p j]]
+      [skip [[k u64]] [add] [j [u64 '1']]]
+      [point [[long bool]] [eq] [y [u8 '117']]]
+    ] [check_code if long [unicode [p n k]] [simple [y k]]]]
+    [unicode [[p ptr] [n u64] [k u64]] [
+      [decode [[success bool] [v u32] [after u64]] [call js_unicode] [p n k]]
+    ] [return_unicode ret [success v after]]]
+    [simple [[y u8] [k u64]] [
+      [map [[unit u32]] [call js_unescape] [y]]
+      [nonzero [[known bool]] [lt] [[u32 '0'] unit]]
+    ] [return_simple ret [known unit k]]]
+    [invalid [] [] [return_invalid ret [[bool -] [u32 '0'] [u64 '0']]]]
+  ]]
+  [fn json_string [ptr u64 u64] [u16 u64 u64] json_string_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [metadata [[within bool]] [le] [i n]]
+    ] [check_entry if within [start [p n i]] [invalid []]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+    [start [[p ptr] [n u64] [i u64]] [
+      [present [[any bool]] [lt] [i n]]
+    ] [check_start if any [first [p n i]] [error [i]]]]
+    [first [[p ptr] [n u64] [i u64]] [
+      [open [[x u8]] [call js_read] [p i]]
+      [quote [[quoted bool]] [eq] [x [u8 '34']]]
+      [begin [[j u64]] [add] [i [u64 '1']]]
+    ] [check_first if quoted [scan [p n j [u64 '0']]] [error [i]]]]
+    [scan [[p ptr] [n u64] [i u64] [bytes u64]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [check_scan if more [read [p n i bytes]] [error [i]]]]
+    [read [[p ptr] [n u64] [i u64] [bytes u64]] [
+      [probe [[c u8]] [call js_read] [p i]]
+      [end [[close bool]] [eq] [c [u8 '34']]]
+    ] [check_read if close [finish [i bytes]] [decode [p n i bytes]]]]
+    [decode [[p ptr] [n u64] [i u64] [bytes u64]] [
+      [unit [[ok bool] [ch u32] [next u64]] [call js_unit] [p n i]]
+    ] [check_decode if ok [count [p n ch next bytes]] [error [i]]]]
+    [count [[p ptr] [n u64] [ch u32] [next u64] [bytes u64]] [
+      [width [[size u64]] [call utf8_width] [ch]]
+      [add_bytes [[total u64]] [add] [bytes size]]
+    ] [to_count go [scan [p n next total]]]]
+    [finish [[i u64] [bytes u64]] [
+      [past [[after u64]] [add] [i [u64 '1']]]
+    ] [return_finish ret [[u16 '0'] after bytes]]]
+    [error [[i u64]] [] [return_error ret [[u16 '4'] i [u64 '0']]]]
+  ]]
+  [fn json_unquote [ptr u64 u64 ptr u64] [u16 u64 u64] json_unquote_contract [
+    [entry [[p ptr] [n u64] [i u64] [dst ptr] [c u64]] [
+      [inspect [[s u16] [next u64] [bytes u64]] [call json_string] [p n i]]
+      [accepted [[valid bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if valid [capacity [p n i dst c next bytes]] [refuse [s next bytes]]]]
+    [capacity [[p ptr] [n u64] [i u64] [dst ptr] [c u64] [next u64] [bytes u64]] [
+      [sufficient [[fits bool]] [le] [bytes c]]
+    ] [check_capacity if fits [begin [p n i dst c next]] [refuse [[u16 '2'] next bytes]]]]
+    [begin [[p ptr] [n u64] [i u64] [dst ptr] [c u64] [next u64]] [
+      [start [[j u64]] [add] [i [u64 '1']]]
+      [stop [[end u64]] [sub] [next [u64 '1']]]
+    ] [to_begin go [loop [p n j dst c [u64 '0'] end next]]]]
+    [loop [[p ptr] [n u64] [i u64] [dst ptr] [c u64] [at u64] [end u64] [next u64]] [
+      [remaining [[more bool]] [lt] [i end]]
+    ] [check_loop if more [emit [p n i dst c at end next]] [done [at next]]]]
+    [emit [[p ptr] [n u64] [i u64] [dst ptr] [c u64] [at u64] [end u64] [next u64]] [
+      [decode [[ok bool] [ch u32] [j u64]] [call js_unit] [p n i]]
+      [put [[status u16] [pos u64]] [call utf8_put] [dst c at ch]]
+    ] [to_emit go [loop [p n j dst c pos end next]]]]
+    [done [[at u64] [next u64]] [] [return_done ret [[u16 '0'] next at]]]
+    [refuse [[s u16] [next u64] [bytes u64]] [] [return_refuse ret [s next bytes]]]
+  ]]
+  [fn js_short [u32] [u8] js_short_contract [
+    [entry [[x u32]] [
+      [is_34 [[m34 bool]] [eq] [x [u32 '34']]]
+      [code_34 [[y34 u8]] [select] [m34 [u8 '34'] [u8 '0']]]
+      [is_92 [[m92 bool]] [eq] [x [u32 '92']]]
+      [code_92 [[y92 u8]] [select] [m92 [u8 '92'] y34]]
+      [is_8 [[m8 bool]] [eq] [x [u32 '8']]]
+      [code_8 [[y8 u8]] [select] [m8 [u8 '98'] y92]]
+      [is_12 [[m12 bool]] [eq] [x [u32 '12']]]
+      [code_12 [[y12 u8]] [select] [m12 [u8 '102'] y8]]
+      [is_10 [[m10 bool]] [eq] [x [u32 '10']]]
+      [code_10 [[y10 u8]] [select] [m10 [u8 '110'] y12]]
+      [is_13 [[m13 bool]] [eq] [x [u32 '13']]]
+      [code_13 [[y13 u8]] [select] [m13 [u8 '114'] y10]]
+      [is_9 [[m9 bool]] [eq] [x [u32 '9']]]
+      [code_9 [[y9 u8]] [select] [m9 [u8 '116'] y13]]
+    ] [return_entry ret [y9]]]
+  ]]
+  [fn js_lower [u8] [u8] js_lower_contract [
+    [entry [[d u8]] [
+      [number [[digit bool]] [lt] [d [u8 '10']]]
+      [base [[bias u8]] [select] [digit [u8 '48'] [u8 '87']]]
+      [encode [[x u8]] [add] [bias d]]
+    ] [return_entry ret [x]]]
+  ]]
+  [fn js_escape_byte [ptr u64 u8] [u64] js_escape_byte_contract [
+    [entry [[p ptr] [i u64] [x u8]] [
+      [extend [[v u32]] [cast u32] [x]]
+      [encode [[short u8]] [call js_short] [v]]
+      [escape [[pair bool]] [lt] [[u8 '0'] short]]
+    ] [check_entry if pair [two [p i short]] [test [p i x]]]]
+    [two [[p ptr] [i u64] [short u8]] [
+      [second [[j u64]] [add] [i [u64 '1']]]
+      [prefix [] [call js_write] [p i [u8 '92']]]
+      [letter [] [call js_write] [p j short]]
+      [after [[next u64]] [add] [i [u64 '2']]]
+    ] [return_two ret [next]]]
+    [test [[p ptr] [i u64] [x u8]] [
+      [control [[long bool]] [lt] [x [u8 '32']]]
+    ] [check_test if long [six [p i x]] [single [p i x]]]]
+    [single [[p ptr] [i u64] [x u8]] [
+      [copy [] [call js_write] [p i x]]
+      [increment [[j u64]] [add] [i [u64 '1']]]
+    ] [return_single ret [j]]]
+    [six [[p ptr] [i u64] [x u8]] [
+      [at_u [[a u64]] [add] [i [u64 '1']]]
+      [at_first [[b u64]] [add] [i [u64 '2']]]
+      [at_second [[c u64]] [add] [i [u64 '3']]]
+      [at_high [[d u64]] [add] [i [u64 '4']]]
+      [at_low [[e u64]] [add] [i [u64 '5']]]
+      [after_low [[end u64]] [add] [i [u64 '6']]]
+      [upper [[high u8]] [lsr] [x [u8 '4']]]
+      [lower [[low u8]] [and] [x [u8 '15']]]
+      [encode_high [[left u8]] [call js_lower] [high]]
+      [encode_low [[right u8]] [call js_lower] [low]]
+      [slash [] [call js_write] [p i [u8 '92']]]
+      [unicode [] [call js_write] [p a [u8 '117']]]
+      [first [] [call js_write] [p b [u8 '48']]]
+      [second_zero [] [call js_write] [p c [u8 '48']]]
+      [write_high [] [call js_write] [p d left]]
+      [write_low [] [call js_write] [p e right]]
+    ] [return_six ret [end]]]
+  ]]
+  [fn json_quote [ptr u64 ptr u64] [u16 u64 u64] json_quote_contract [
+    [entry [[p ptr] [n u64] [dst ptr] [c u64]] [
+      [worst [[allowed bool]] [le] [n [u64 '3074457345618258602']]]
+    ] [check_entry if allowed [begin [p n dst c]] [invalid []]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+    [begin [[p ptr] [n u64] [dst ptr] [c u64]] [
+      [quotes [[base u64]] [add] [n [u64 '2']]]
+    ] [to_begin go [scan [p n dst c [u64 '0'] base]]]]
+    [scan [[p ptr] [n u64] [dst ptr] [c u64] [i u64] [size u64]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [check_scan if more [read [p n dst c i size]] [space [p n dst c size]]]]
+    [read [[p ptr] [n u64] [dst ptr] [c u64] [i u64] [size u64]] [
+      [decode [[s u16] [x u32] [next u64]] [call utf8_next] [p n i]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_read if ok [count [p n dst c next x size]] [malformed [i]]]]
+    [malformed [[i u64]] [] [return_malformed ret [[u16 '4'] i [u64 '0']]]]
+    [count [[p ptr] [n u64] [dst ptr] [c u64] [next u64] [x u32] [size u64]] [
+      [code [[short u8]] [call js_short] [x]]
+      [pair [[escape bool]] [lt] [[u8 '0'] short]]
+      [control [[six bool]] [lt] [x [u32 '32']]]
+      [extra [[k u64]] [select] [six [u64 '5'] [u64 '0']]]
+      [required [[amount u64]] [select] [escape [u64 '1'] k]]
+      [increase [[bytes u64]] [add] [size amount]]
+    ] [to_count go [scan [p n dst c next bytes]]]]
+    [space [[p ptr] [n u64] [dst ptr] [c u64] [size u64]] [
+      [capacity [[room bool]] [le] [size c]]
+    ] [check_space if room [opening [p n dst]] [short [n size]]]]
+    [short [[n u64] [size u64]] [] [return_short ret [[u16 '2'] n size]]]
+    [opening [[p ptr] [n u64] [dst ptr]] [
+      [open [] [call js_write] [dst [u64 '0'] [u8 '34']]]
+    ] [to_opening go [emit [p n dst [u64 '0'] [u64 '1']]]]]
+    [emit [[p ptr] [n u64] [dst ptr] [i u64] [at u64]] [
+      [active [[inside bool]] [lt] [i n]]
+    ] [check_emit if inside [append [p n dst i at]] [close [n dst at]]]]
+    [append [[p ptr] [n u64] [dst ptr] [i u64] [at u64]] [
+      [byte [[y u8]] [call js_read] [p i]]
+      [encode [[pos u64]] [call js_escape_byte] [dst at y]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_append go [emit [p n dst j pos]]]]
+    [close [[n u64] [dst ptr] [at u64]] [
+      [last [] [call js_write] [dst at [u8 '34']]]
+      [past [[end u64]] [add] [at [u64 '1']]]
+    ] [return_close ret [[u16 '0'] n end]]]
+  ]]
+])

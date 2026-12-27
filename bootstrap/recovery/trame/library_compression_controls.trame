@@ -1,0 +1,385 @@
+!s2 (name RecoveryLibraryCompressionControls decls [
+ [fn r_cp_valid b [value] [[return [both [lt [and value 65535] 65521] [lt [lsr value 16] 65521]]]]]
+ [fn r_cp_crc u64 [prior input:m n] [
+  [let value [xor prior 4294967295]]
+  [for at 0 n [
+   [set value [xor value [get8 input at]]]
+   [for bit 0 8 [[set value [xor [lsr value 1] [select [ne [and value 1] 0] 3988292384 0]]]]]
+  ]] [return [xor value 4294967295]]
+ ]]
+ [fn r_cp_adler u64 [prior input:m n] [
+  [let a [and prior 65535]] [let b [lsr prior 16]]
+  [for at 0 n [[set a [rem [add a [get8 input at]] 65521]] [set b [rem [add b a] 65521]]]]
+  [return [add [shl b 16] a]]
+ ]]
+ [fn r_cp_combine u64 [left right n] [
+  [let a [rem [add [add [and left 65535] [and right 65535]] 65520] 65521]]
+  [let b [rem [add [add [lsr left 16] [lsr right 16]] [mul [rem n 65521] [rem [add [and left 65535] 65520] 65521]]] 65521]]
+  [return [add [shl b 16] a]]
+ ]]
+ [fn r_cp_put v [output:m at value width big:b] [
+  [for digit 0 width [[put8 output [add at [select big [sub [sub width 1] digit] digit]] [and [lsr value [mul digit 8]] 255]]]] [ret]
+ ]]
+ [fn r_cp_get u64 [input:m at width big:b] [
+  [let value 0] [for digit 0 width [[set value [or value [shl [get8 input [add at [select big [sub [sub width 1] digit] digit]]] [mul digit 8]]]]]] [return value]
+ ]]
+ [fn r_cp_sum_case v [s:m p input:m n prior adler:b] [
+  [r_library_codec_load s p input n [ne n 0] -]
+  [let value [select adler [r_cp_adler prior input n] [r_cp_crc prior input n]]]
+  [r_l_in s [select adler 'adler32_update' 'crc32_update'] '4pu' prior p n 0 0 0 0 0]
+  [if adler [[r_t_expect s 's4' 0 value 0 0 nil p 0 0]] [[r_t_expect s '4' value 0 0 0 nil p 0 0]]]
+  [if [eq n 0] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_cp_sums v [s:m] [
+  [let c [getm [getm s 0] 0]] [let p [r_l_words s 626 + 0]] [let input [r_alloc c 5000]]
+  [copy input 0 '123456789' 0 9]
+  [r_need c [eq [r_cp_crc 0 input 9] 3421780262] r_internal 0 0 'independent CRC-32 check vector differs']
+  [r_need c [eq [r_cp_adler 1 input 9] 152961502] r_internal 0 0 'independent Adler-32 check vector differs']
+  [for split 0 10 [
+   [r_cp_sum_case s p input split 0 -] [r_cp_sum_case s p input split 1 +]
+   [let crc [r_cp_crc 0 input split]] [let adler [r_cp_adler 1 input split]]
+   [let tail [slice input split [sub 9 split]]]
+   [r_cp_sum_case s p tail [sub 9 split] crc -] [r_cp_sum_case s p tail [sub 9 split] adler +]
+   [r_l_in s 'adler32_combine' '44u' adler [r_cp_adler 1 tail [sub 9 split]] [sub 9 split] 0 0 0 0 0]
+   [r_t_expect s 's4' 0 152961502 0 0 nil p 0 0] [r_t_noaccess s] [drop tail]
+  ]]
+  [for at 0 5000 [[put8 input at [rem [add [mul at 197] [div at 7]] 256]]]]
+  [let seeds [r_l_list c '!1 [0 1 65520 4293984240 305419896 4294967295]']]
+  [let sizes [r_l_list c '!1 [0 1 2 9 257 4097]']]
+  [for si 0 6 [[for ni 0 6 [
+   [let seed [r_l_at seeds si]] [let n [r_l_at sizes ni]] [r_cp_sum_case s p input n seed -]
+   [if [r_cp_valid seed] [[r_cp_sum_case s p input n seed +]]]
+  ]]]]
+  [let residues [r_l_list c '!1 [0 1 65520 4293918720 4293984240]']]
+  [let lengths [r_l_list c '!1 [0 1 65520 65521 4294967296 18446744073709551615]']]
+  [for li 0 5 [[for ri 0 5 [[for ni 0 6 [
+   [let left [r_l_at residues li]] [let right [r_l_at residues ri]] [let n [r_l_at lengths ni]]
+   [r_l_access s p - -] [r_l_in s 'adler32_combine' '44u' left right n 0 0 0 0 0]
+   [r_t_expect s 's4' 0 [r_cp_combine left right n] 0 0 nil p 0 0] [r_t_noaccess s]
+  ]]]]]]
+  [let invalid [r_l_list c '!1 [65521 4293984256 4294967295]']]
+  [for vi 0 3 [
+   [let bad [r_l_at invalid vi]] [r_l_access s p - -]
+   [r_l_in s 'adler32_update' '4pu' bad p r_none 0 0 0 0 0] [r_t_expect s 's4' 3 0 0 0 nil p 0 0] [r_t_noaccess s]
+   [for side 0 2 [
+    [r_l_in s 'adler32_combine' '44u' [select [eq side 0] bad 1] [select [eq side 1] bad 1] r_none 0 0 0 0 0]
+    [r_t_expect s 's4' 3 0 0 0 nil p 0 0] [r_t_noaccess s]
+   ]]
+  ]]
+  [for operation 0 2 [[for scenario 0 3 [
+   [r_library_codec_load s p input 1 + -]
+   [if [eq scenario 0] [[r_l_access s p - -]]] [if [eq scenario 1] [[put8 [getm [r_l_region s p] 1] 8 0]]] [if [eq scenario 2] [[r_library_range_grant s p 0 0 + -]]]
+   [r_l_in s [select [eq operation 0] 'crc32_update' 'adler32_update'] '4pu' [select [eq operation 0] 0 1] p 1 0 0 0 0 0] [r_library_range_fault s]
+  ]]]]
+  [drop input] [drop seeds] [drop sizes] [drop residues] [drop lengths] [drop invalid] [ret]
+ ]]
+ [fn r_cp_pack_model v [input:m n policy gzip:b output:m stored:m fixed:m position:m model:m] [
+  [r_t_result model 3 0 0] [if [either [gt n 2049638230412172399] [gt policy 2]] [[ret]]]
+  [let a [r_d_stored_model input n stored]] [let b [r_d_fixed_model input n fixed position]]
+  [let kind [select [eq policy 1] 1 [select [eq policy 2] 2 [select [lt a b] 1 2]]]]
+  [let raw [select [eq kind 1] stored fixed]] [let count [select [eq kind 1] a b]] [let start [select gzip 10 2]]
+  [if gzip [
+   [put8 output 0 31] [put8 output 1 139] [put8 output 2 8] [put8 output 3 0]
+   [r_cp_put output 4 0 4 -] [put8 output 8 4] [put8 output 9 255]
+  ] [[put8 output 0 120] [put8 output 1 1]]]
+  [copy output start raw 0 count] [let trailer [add start count]]
+  [if gzip [
+   [r_cp_put output trailer [r_cp_crc 0 input n] 4 -] [r_cp_put output [add trailer 4] [and n 4294967295] 4 -]
+  ] [[r_cp_put output trailer [r_cp_adler 1 input n] 4 +]]]
+  [r_t_result model 0 [add trailer [select gzip 8 4]] kind] [ret]
+ ]]
+ [fn r_cp_pack_case v [s:m p q input:m n output:m stored:m fixed:m position:m model:m] [
+  [for gzip_case 0 2 [[for policy 0 3 [
+   [let gzip [ne gzip_case 0]] [r_cp_pack_model input n policy gzip output stored fixed position model] [let size [get64 model 8]] [let kind [get64 model 16]]
+   [for mode 0 4 [
+    [let capacity [select [eq mode 0] 0 [select [eq mode 1] [sub size 1] [select [eq mode 2] size r_none]]]]
+    [let short [lt capacity size]]
+    [r_library_codec_load s p input n [both [ne n 0] [not [both [eq policy 1] short]]] -]
+    [r_library_codec_load s q nil [select short 0 size] - +]
+    [r_l_in s [select gzip 'gzip_write' 'zlib_write'] 'pupu8' p n q capacity policy 0 0 0]
+    [r_t_expect s 'su8' [select short 2 0] size kind 0 [select short nil output] q 0 [select short 0 size]]
+    [if [either [eq n 0] [both [eq policy 1] short]] [[r_l_need s [eq [get64 [getm s 3] 32] 0] 0 'empty/stored-short wrapper read caller input']]]
+   ]]
+  ]]]] [ret]
+ ]]
+ [fn r_cp_pack_cases v [s:m] [
+  [let c [getm [getm s 0] 0]] [let p [r_l_words s 128 + 0]] [let q [r_l_words s 164 + 0]]
+  [let input [r_alloc c 1024]] [let output [r_alloc c 1312]] [let stored [r_alloc c 1200]] [let fixed [r_alloc c 1200]] [let position [r_alloc c 8]] [let model [r_alloc c 24]]
+  [r_cp_pack_case s p q input 0 output stored fixed position model]
+  [copy input 0 '123456789' 0 9] [r_cp_pack_case s p q input 9 output stored fixed position model]
+  [for scenario 0 4 [
+   [let n [select [eq scenario 0] 1 [select [eq scenario 1] 4 [select [eq scenario 2] 517 1024]]]]
+   [for at 0 n [[put8 input at [select [eq scenario 3] [rem [add [mul at 73] 19] 256] 65]]]]
+   [r_cp_pack_case s p q input n output stored fixed position model]
+  ]]
+  [for gzip_case 0 2 [
+   [for mode 0 3 [
+    [r_l_access s p - -] [r_l_access s q - -]
+    [r_l_in s [select [eq gzip_case 0] 'zlib_write' 'gzip_write'] 'pupu8' p [select [eq mode 0] 2049638230412172400 [select [eq mode 1] r_none 0]] q r_none [select [eq mode 2] 255 0] 0 0 0]
+    [r_t_expect s 'su8' 3 0 0 0 nil q 0 0] [r_t_noaccess s]
+   ]]
+   [for scenario 0 5 [
+    [r_library_codec_load s p input 1 + -] [r_library_codec_load s q nil 32 - +]
+    [if [eq scenario 0] [[r_l_access s p - -]]] [if [eq scenario 1] [[put8 [getm [r_l_region s p] 1] 8 0]]] [if [eq scenario 2] [[r_library_range_grant s p 0 0 + -]]]
+    [if [eq scenario 3] [[r_l_access s q - -]]] [if [eq scenario 4] [[r_library_range_grant s q 0 0 - +]]]
+    [r_l_in s [select [eq gzip_case 0] 'zlib_write' 'gzip_write'] 'pupu8' p 1 q 32 2 0 0 0] [r_library_range_fault s]
+   ]]
+  ]]
+  [r_library_codec_endian s p output input]
+  [drop input] [drop output] [drop stored] [drop fixed] [drop position] [drop model] [ret]
+ ]]
+ [fn r_cp_zhead v [input:m n model:m] [
+  [r_t_result model 3 0 0] [put64 model 24 0] [if [gt n 2305843009213693951] [[ret]]] [put64 model 0 4] [if [lt n 2] [[ret]]]
+  [let cmf [get8 input 0]] [let flg [get8 input 1]]
+  [if [either [ne [and cmf 15] 8] [either [gt [lsr cmf 4] 7] [ne [rem [add [mul cmf 256] flg] 31] 0]]] [[ret]]]
+  [if [ne [and flg 32] 0] [[put64 model 0 5] [ret]]]
+  [r_t_result model 0 [shl 1 [add [lsr cmf 4] 8]] [lsr flg 6]] [ret]
+ ]]
+ [fn r_cp_ghead v [input:m n model:m] [
+  [r_t_result model 3 0 0] [put64 model 24 0] [if [gt n 2305843009213693951] [[ret]]] [put64 model 0 4] [if [lt n 10] [[ret]]]
+  [if [either [ne [get8 input 0] 31] [either [ne [get8 input 1] 139] [either [ne [get8 input 2] 8] [gt [get8 input 3] 31]]]] [[ret]]]
+  [let flags [get8 input 3]] [let at 10]
+  [if [ne [and flags 4] 0] [
+   [if [lt [sub n at] 2] [[ret]]] [let extra [r_cp_get input at 2 -]] [set at [add at 2]]
+   [if [gt extra [sub n at]] [[ret]]] [set at [add at extra]]
+  ]]
+  [for option 0 2 [
+   [if [ne [and flags [select [eq option 0] 8 16]] 0] [
+    [while + [[if [eq at n] [[ret]]] [let byte [get8 input at]] [set at [add at 1]] [if [eq byte 0] [[break]]]]]
+   ]]
+  ]]
+  [if [ne [and flags 2] 0] [
+   [if [lt [sub n at] 2] [[ret]]] [if [ne [and [r_cp_crc 0 input at] 65535] [r_cp_get input at 2 -]] [[put64 model 0 6] [ret]]] [set at [add at 2]]
+  ]]
+  [r_t_result model 0 at [r_cp_get input 4 4 -]] [put64 model 24 flags] [ret]
+ ]]
+ [fn r_cp_gheader u64 [output:m flags variant] [
+  [put8 output 0 31] [put8 output 1 139] [put8 output 2 8] [put8 output 3 flags]
+  [r_cp_put output 4 [select [eq variant 0] 0 4275878552] 4 -] [put8 output 8 [select [eq variant 0] 4 255]] [put8 output 9 [select [eq variant 0] 255 3]]
+  [let at 10]
+  [if [ne [and flags 4] 0] [
+   [let n [select [eq variant 0] 0 3]] [r_cp_put output at n 2 -] [set at [add at 2]]
+   [for index 0 n [[put8 output at [select [eq index 0] 0 [select [eq index 1] 255 65]]] [set at [add at 1]]]]
+  ]]
+  [for option 0 2 [
+   [if [ne [and flags [select [eq option 0] 8 16]] 0] [
+    [if [ne variant 0] [[put8 output at 255] [put8 output [add at 1] 65] [set at [add at 2]]]]
+    [put8 output at 0] [set at [add at 1]]
+   ]]
+  ]]
+  [if [ne [and flags 2] 0] [[r_cp_put output at [and [r_cp_crc 0 output at] 65535] 2 -] [set at [add at 2]]]]
+  [return at]
+ ]]
+ [fn r_cp_zheader v [output:m bits level dictionary:b] [
+  [let cmf [add [mul [sub bits 8] 16] 8]] [let base [add [mul level 64] [select dictionary 32 0]]]
+  [put8 output 0 cmf] [put8 output 1 [add base [rem [sub 31 [rem [add [mul cmf 256] base] 31]] 31]]] [ret]
+ ]]
+ [fn r_cp_header_case v [s:m p input:m n gzip:b model:m] [
+  [if gzip [[r_cp_ghead input n model]] [[r_cp_zhead input n model]]]
+  [let grant n] [if [either [eq [get64 model 0] 0] [both [not gzip] [eq [get64 model 0] 5]]] [[set grant [select gzip [get64 model 8] 2]]]]
+  [r_library_codec_load s p input n [ne n 0] -] [r_library_range_grant s p 0 grant [ne grant 0] -]
+  [r_l_in s [select gzip 'gzip_header' 'zlib_header'] 'pu' p n 0 0 0 0 0 0]
+  [if gzip [
+   [r_t_expect s 'su48' [get64 model 0] [get64 model 8] [get64 model 16] [get64 model 24] nil p 0 0]
+  ] [[r_t_expect s 'su8' [get64 model 0] [get64 model 8] [get64 model 16] 0 nil p 0 0]]]
+  [if [eq n 0] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_cp_headers v [s:m p input:m model:m] [
+  [for bits 8 16 [[for level 0 4 [[for dictionary_case 0 2 [
+   [r_cp_zheader input bits level [ne dictionary_case 0]] [for at 2 8 [[put8 input at 165]]]
+   [r_cp_header_case s p input 2 - model] [r_cp_header_case s p input 8 - model]
+  ]]]]]]
+  [r_cp_zheader input 15 0 -] [r_cp_header_case s p input 0 - model] [r_cp_header_case s p input 1 - model]
+  [for invalid 0 5 [
+   [r_cp_zheader input 15 0 -]
+   [if [lt invalid 4] [[put8 input 0 [select [eq invalid 0] 112 [select [eq invalid 1] 119 [select [eq invalid 2] 121 248]]]]] [[put8 input 1 0]]]
+   [r_cp_header_case s p input 2 - model]
+  ]]
+  [for flags 0 32 [[for variant 0 2 [
+   [let size [r_cp_gheader input flags variant]] [r_cp_header_case s p input size + model]
+   [put8 input size 165] [r_cp_header_case s p input [add size 1] + model]
+   [for cut 0 size [[r_cp_header_case s p input cut + model]]]
+   [if [ne [and flags 2] 0] [
+    [put8 input [sub size 1] [xor [get8 input [sub size 1]] 1]] [r_cp_header_case s p input size + model]
+   ]]
+  ]]]]
+  [for invalid 0 7 [
+   [let size [r_cp_gheader input 0 1]]
+   [put8 input [select [lt invalid 3] invalid 3] [select [eq invalid 0] 0 [select [eq invalid 1] 138 [select [eq invalid 2] 7 [select [eq invalid 3] 32 [select [eq invalid 4] 64 [select [eq invalid 5] 128 255]]]]]]]
+   [r_cp_header_case s p input size + model]
+  ]]
+  [for flags_case 0 3 [
+   [let flags [select [eq flags_case 0] 4 [select [eq flags_case 1] 8 16]]] [let size [r_cp_gheader input flags 0]]
+   [if [eq flags 4] [[r_cp_put input 10 65535 2 -]] [[put8 input [sub size 1] 65]]]
+   [r_cp_header_case s p input size + model]
+  ]]
+  [for gzip_case 0 2 [
+   [r_l_access s p - -] [r_l_in s [select [eq gzip_case 0] 'zlib_header' 'gzip_header'] 'pu' p 2305843009213693952 0 0 0 0 0 0]
+   [if [eq gzip_case 0] [[r_t_expect s 'su8' 3 0 0 0 nil p 0 0]] [[r_t_expect s 'su48' 3 0 0 0 nil p 0 0]]] [r_t_noaccess s]
+   [for scenario 0 3 [
+    [r_cp_zheader input 15 0 -] [let n 2] [if [ne gzip_case 0] [[set n [r_cp_gheader input 31 1]]]]
+    [r_library_codec_load s p input n + -]
+    [if [eq scenario 0] [[r_l_access s p - -]]] [if [eq scenario 1] [[for at 8 [add n 8] [[put8 [getm [r_l_region s p] 1] at 0]]]]] [if [eq scenario 2] [[r_library_range_grant s p 0 0 + -]]]
+    [r_l_in s [select [eq gzip_case 0] 'zlib_header' 'gzip_header'] 'pu' p n 0 0 0 0 0 0] [r_library_range_fault s]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_cp_read_model v [input:m n capacity scratch gzip:b output:m work:m model:m] [
+  [if gzip [[r_cp_ghead input n model]] [[r_cp_zhead input n model]]]
+  [if [ne [get64 model 0] 0] [[put64 model 8 0] [put64 model 16 0] [put64 model 24 0] [ret]]]
+  [let start [select gzip [get64 model 8] 2]] [let window [select gzip 32768 [get64 model 8]]]
+  [let raw [slice input start [sub n start]]] [r_i_model raw [sub n start] capacity scratch window output work model] [drop raw]
+  [if [ne [get64 model 0] 0] [[ret]]]
+  [let trailer [add start [get64 model 8]]] [let width [select gzip 8 4]] [put64 model 8 0]
+  [if [gt width [sub n trailer]] [[put64 model 0 4] [ret]]]
+  [let written [get64 model 16]]
+  [if gzip [
+   [if [either [ne [r_cp_get input trailer 4 -] [r_cp_crc 0 output written]] [ne [r_cp_get input [add trailer 4] 4 -] [and written 4294967295]]] [[put64 model 0 6] [ret]]]
+  ] [
+   [if [ne [r_cp_get input trailer 4 +] [r_cp_adler 1 output written]] [[put64 model 0 6] [ret]]]
+  ]]
+  [put64 model 8 [add trailer width]] [ret]
+ ]]
+ [fn r_cp_frame u64 [raw:m raw_n decoded:m decoded_n gzip:b bits flags variant output:m] [
+  [let start 2] [if gzip [[set start [r_cp_gheader output flags variant]]] [[r_cp_zheader output bits 0 -]]]
+  [copy output start raw 0 raw_n] [let trailer [add start raw_n]]
+  [if gzip [
+   [r_cp_put output trailer [r_cp_crc 0 decoded decoded_n] 4 -] [r_cp_put output [add trailer 4] [and decoded_n 4294967295] 4 -]
+  ] [[r_cp_put output trailer [r_cp_adler 1 decoded decoded_n] 4 +]]]
+  [return [add trailer [select gzip 8 4]]]
+ ]]
+ [fn r_cp_read_case v [s:m p q w input:m n capacity scratch gzip:b output:m work:m model:m denial] [
+  [r_cp_read_model input n capacity scratch gzip output work model] [let prefix [get64 model 16]] [let memory [select [ne [get64 model 24] 0] 1056 0]]
+  [r_library_codec_load s p input n [ne n 0] -] [r_library_range_grant s p 0 [select [eq [get64 model 0] 0] [get64 model 8] n] [ne n 0] -]
+  [r_library_codec_load s q nil prefix + +] [for at 8 [add prefix 8] [[put8 [getm [r_l_region s q] 1] at 0]]]
+  [r_library_codec_load s w nil memory + +] [for at 8 [add memory 8] [[put8 [getm [r_l_region s w] 1] at 0]]]
+  [if [eq denial 1] [[r_l_access s q - +]]] [if [eq denial 2] [[r_l_access s q + -]]] [if [eq denial 3] [[r_l_access s w - +]]] [if [eq denial 4] [[r_l_access s w + -]]]
+  [r_l_in s [select gzip 'gzip_read' 'zlib_read'] 'pupupu' p n q capacity w scratch 0 0]
+  [r_i_observe s p q w output model [select [eq denial 0] 0 [select [eq denial 2] 1 2]]] [ret]
+ ]]
+ [fn r_cp_raw_fixture u64 [output:m plain:m fixture work:m] [
+  [let position [getm work 0]] [put64 position 0 0] [put8 plain 0 65]
+  [if [ge fixture 8] [[return [r_i_dynamic output plain [sub fixture 8] work]]]]
+  [if [le fixture 1] [[r_i_stored output position plain fixture + -]]]
+  [if [either [eq fixture 2] [eq fixture 3]] [
+   [for at 0 4 [[put8 plain at 65]]] [return [r_d_fixed_model plain [select [eq fixture 2] 1 4] output position]]
+  ]]
+  [if [eq fixture 4] [[r_d_bits output position 7 3]]]
+  [if [eq fixture 5] [[put8 output 0 3] [return 1]]]
+  [if [eq fixture 6] [
+   [r_i_stored output position plain 1 - -] [r_d_bits output position 3 3] [r_d_pair output position 3 1 -] [r_d_fixed_symbol output position 256]
+  ]]
+  [if [eq fixture 7] [[r_d_bits output position 3 3] [r_d_fixed_symbol output position 286] [r_d_fixed_symbol output position 256]]]
+  [r_d_align output position] [return [div [get64 position 0] 8]]
+ ]]
+ [fn r_cp_read_frame_cases v [s:m p q w input:m size gzip:b output:m work:m model:m] [
+  [r_cp_read_model input size r_none 1056 gzip output work model] [let count [get64 model 16]] [let valid [eq [get64 model 0] 0]]
+  [for mode 0 4 [
+   [let capacity [select [eq mode 0] 0 [select [eq mode 1] [select [eq count 0] 0 [sub count 1]] [select [eq mode 2] count r_none]]]]
+   [r_cp_read_case s p q w input size capacity 1056 gzip output work model 0]
+  ]]
+  [for mode 0 3 [[r_cp_read_case s p q w input size [add count 1] [select [eq mode 0] 0 [select [eq mode 1] 1055 r_none]] gzip output work model 0]]]
+  [if valid [
+   [let width [select gzip 8 4]]
+   [for cut 0 width [[r_cp_read_case s p q w input [sub size [add cut 1]] [add count 1] 1056 gzip output work model 0]]]
+   [put8 input size 165] [put8 input [add size 1] 90] [r_cp_read_case s p q w input [add size 2] [add count 1] 1056 gzip output work model 0]
+   [copy input size input 0 size] [r_cp_read_case s p q w input [mul size 2] [add count 1] 1056 gzip output work model 0]
+   [for field 0 [select gzip 2 1] [
+    [let at [sub size [select [both gzip [eq field 0]] 8 4]]] [let old [get8 input at]] [put8 input at [xor old 1]]
+    [r_cp_read_case s p q w input size [add count 1] 1056 gzip output work model 0] [put8 input at old]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_cp_read_cases v [s:m] [
+  [let c [getm [getm s 0] 0]] [let p [r_l_words s 512 + 0]] [let q [r_l_words s 256 - 0]] [let w [r_l_words s 132 - 0]]
+  [let input [r_alloc c 4096]] [let raw [r_alloc c 2048]] [let plain [r_alloc c 1024]] [let output [r_alloc c 2048]] [let model [r_alloc c 32]] [let work [r_refs c 12]]
+  [putm work 0 [r_alloc c 8]] [putm work 1 [r_alloc c 2304]] [putm work 2 [r_alloc c 256]] [putm work 3 [r_alloc c 152]] [putm work 4 [r_alloc c 2304]] [putm work 5 [r_alloc c 256]] [putm work 6 [r_alloc c 152]]
+  [for at 7 10 [[putm work at [r_alloc c 264]]]] [putm work 10 [r_alloc c 2544]] [putm work 11 [r_l_list c '!1 [16 17 18 0 8 7 9 6 10 5 11 4 12 3 13 2 14 1 15]']]
+  [r_cp_headers s p input model]
+  [for fixture 0 32 [
+   [let raw_n [r_cp_raw_fixture raw plain fixture work]] [r_i_model raw raw_n r_none 1056 32768 output work model] [let decoded_n [get64 model 16]]
+   [for gzip_case 0 2 [
+    [let gzip [ne gzip_case 0]] [let size [r_cp_frame raw raw_n output decoded_n gzip 15 0 0 input]]
+    [r_cp_read_frame_cases s p q w input size gzip output work model]
+   ]]
+  ]]
+  [let raw_n [r_cp_raw_fixture raw plain 2 work]] [put8 output 0 65]
+  [for flags 0 32 [
+   [let size [r_cp_frame raw raw_n output 1 + 15 flags 1 input]]
+   [r_cp_read_case s p q w input size 1 0 + output work model 0]
+   [if [ne [and flags 2] 0] [
+    [r_cp_ghead input size model] [let at [sub [get64 model 8] 1]] [put8 input at [xor [get8 input at] 1]]
+    [r_cp_read_case s p q w input size 0 0 + output work model 0]
+   ]]
+  ]]
+  [for gzip_case 0 2 [
+   [let gzip [ne gzip_case 0]] [let raw_size [r_cp_raw_fixture raw plain 2 work]] [put8 output 0 65]
+   [let size [r_cp_frame raw raw_size output 1 gzip 15 0 0 input]]
+   [r_cp_read_case s p q w input size 1 0 gzip output work model 1] [r_cp_read_case s p q w input size 1 0 gzip output work model 2]
+   [for scenario 0 3 [
+    [r_library_codec_load s p input size + -] [r_library_codec_load s q nil 4 + +] [r_library_codec_load s w nil 0 - -]
+    [if [eq scenario 0] [[r_l_access s p - -]]] [if [eq scenario 1] [[for at 8 [add size 8] [[put8 [getm [r_l_region s p] 1] at 0]]]]] [if [eq scenario 2] [[r_library_range_grant s p 0 0 + -]]]
+    [r_l_in s [select gzip 'gzip_read' 'zlib_read'] 'pupupu' p size q 4 w 0 0 0] [r_library_range_fault s]
+   ]]
+   [let dynamic_n [r_i_dynamic raw plain 7 work]] [r_i_model raw dynamic_n r_none 1056 32768 output work model]
+   [set size [r_cp_frame raw dynamic_n output [get64 model 16] gzip 15 0 0 input]]
+   [r_cp_read_case s p q w input size 1 1056 gzip output work model 3] [r_cp_read_case s p q w input size 1 1056 gzip output work model 4]
+   [for bad 0 2 [
+    [r_l_access s p - -] [r_l_access s q - -] [r_l_access s w - -]
+    [r_l_in s [select gzip 'gzip_read' 'zlib_read'] 'pupupu' p [select [eq bad 0] 2305843009213693952 r_none] q r_none w r_none 0 0]
+    [r_t_expect s 'suu' 3 0 0 0 nil q 0 0] [r_t_noaccess s]
+   ]]
+  ]]
+  [let position [getm work 0]] [put64 position 0 0] [r_d_bits raw position 3 3]
+  [for at 0 257 [[r_d_fixed_symbol raw position [rem at 256]]]]
+  [r_d_pair raw position 3 257 -] [r_d_fixed_symbol raw position 256] [r_d_align raw position] [let raw_size [div [get64 position 0] 8]]
+  [r_i_model raw raw_size r_none 0 32768 output work model] [let decoded_n [get64 model 16]]
+  [for bits 8 10 [
+   [let size [r_cp_frame raw raw_size output decoded_n - bits 0 0 input]]
+   [for capacity 257 261 [[r_cp_read_case s p q w input size capacity 0 - output work model 0]]]
+  ]]
+  [r_cp_zheader input 15 0 +] [for at 2 8 [[put8 input at 165]]]
+  [r_cp_read_case s p q w input 8 0 0 - output work model 0]
+  [let invalid_header_size [r_cp_gheader input 0 0]] [put8 input 3 32] [r_cp_read_case s p q w input 10 0 0 + output work model 0]
+  [drop input] [drop raw] [drop plain] [drop output] [drop model] [for at 0 12 [[drop [getm work at]]]] [drop work] [ret]
+ ]]
+ [fn r_cp_structure v [owner:m] [
+  [let c [getm owner 0]]
+  [for index 0 [r_refvec_len [getm owner 1]] [
+   [let part [r_refvec_get c [getm owner 1] index]] [let path [getm part 0]] [let parser [getm part 2]]
+   [let pack [r_bytes_equal path 'compression/pack.trame']] [let unpack [r_bytes_equal path 'compression/unpack.trame']] [let wrapper [either pack unpack]]
+   [let imports 0] [let row [r_node_get parser [r_field parser [r_root parser] 'decls'] 32]]
+   [while [ne row 0] [
+    [let tag [r_text parser [r_child parser row 0]]]
+    [r_need c [either [r_bytes_equal tag 'fn'] [both wrapper [r_bytes_equal tag 'import']]] r_divergence index [r_node_get parser row 8] 'pure compression provider imports or wrapper has unsupported declaration']
+    [if [r_bytes_equal tag 'import'] [
+     [let name [r_name parser [r_child parser row 1]]] [let bit 0]
+     [if [r_bytes_equal name [select pack 'deflate_raw' 'inflate_limited']] [[set bit 1]]]
+     [if [r_bytes_equal name [select pack 'write_le' 'read_le']] [[set bit 2]]]
+     [if [r_bytes_equal name [select pack 'write_be' 'read_be']] [[set bit 4]]]
+     [if [r_bytes_equal name 'adler32_update'] [[set bit 8]]]
+     [if [r_bytes_equal name 'crc32_update'] [[set bit 16]]]
+     [r_need c [both [ne bit 0] [eq [and imports bit] 0]] r_divergence index [r_node_get parser row 8] 'compression wrapper imports a duplicate or non-specified public procedure']
+     [set imports [or imports bit]]
+    ]]
+    [set row [r_node_get parser row 56]]
+   ]]
+   [r_need c [eq imports [select wrapper 31 0]] r_divergence index 0 'compression wrapper import set is incomplete']
+  ]] [ret]
+ ]]
+ [fn r_cp_endian v [s:m] [
+  [let c [getm [getm s 0] 0]] [let p [r_l_words s 8 + 0]] [let encoded [r_alloc c 32]] [let input [r_alloc c 64]]
+  [r_library_codec_endian s p encoded input] [drop encoded] [drop input] [ret]
+ ]]
+ [fn r_library_compression v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'binary/endian.trame\' \'compression/checksum.trame\' \'compression/deflate.trame\' \'compression/inflate.trame\' \'compression/pack.trame\' \'compression/unpack.trame\']']]
+  [r_t_contracts owner] [r_cp_structure owner]
+  [let endian [r_t_session owner 'binary/endian.trame']] [r_cp_endian endian] [r_l_drop endian]
+  [let checksum [r_t_session owner 'compression/checksum.trame']] [r_cp_sums checksum] [r_l_drop checksum]
+  [let deflate [r_t_session owner 'compression/deflate.trame']] [r_library_deflate_cases deflate] [r_l_drop deflate]
+  [let inflate [r_t_session owner 'compression/inflate.trame']] [r_library_inflate_cases inflate] [r_l_drop inflate]
+  [let pack [r_t_session owner 'compression/pack.trame']] [r_cp_pack_cases pack] [r_cp_sums pack] [r_library_deflate_cases pack] [r_l_drop pack]
+  [let unpack [r_t_session owner 'compression/unpack.trame']] [r_cp_read_cases unpack] [r_cp_endian unpack] [r_cp_sums unpack] [r_library_inflate_cases unpack] [r_l_drop unpack]
+  [r_t_report owner 'compression-controls'] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

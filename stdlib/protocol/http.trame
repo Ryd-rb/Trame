@@ -1,0 +1,342 @@
+!s1 (name Http entry http_request decls [
+  [fn hp_get [ptr u64] [u8] hp_get_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[offset i128]] [cast i128] [i]]
+      [locate [[addr ptr]] [off] [p offset]]
+      [byte [[ch u8]] [load u8] [addr]]
+    ] [return_entry ret [ch]]]
+  ]]
+  [fn hp_ows [u8] [bool] hp_ows_contract [
+    [entry [[ch u8]] [
+      [space [[sp bool]] [eq] [ch [u8 '32']]]
+      [horizontal [[ht bool]] [eq] [ch [u8 '9']]]
+      [either [[whitespace bool]] [or] [sp ht]]
+    ] [return_entry ret [whitespace]]]
+  ]]
+  [fn hp_tchar [u8] [bool] hp_tchar_contract [
+    [entry [[ch u8]] [
+      [low [[lower bool]] [lt] [ch [u8 '64']]]
+      [alphabet [[mask u64]] [select] [lower [u64 '288068722172624896'] [u64 '6341068274398134270']]]
+      [index [[bit u8]] [and] [ch [u8 '63']]]
+      [extract [[shifted u64]] [lsr] [mask bit]]
+      [flag [[result u64]] [and] [shifted [u64 '1']]]
+      [accept [[token bool]] [eq] [result [u64 '1']]]
+    ] [return_entry ret [token]]]
+  ]]
+  [fn hp_byte [ptr u64 u64 u64] [u16 u8] hp_byte_contract [
+    [entry [[p ptr] [n u64] [i u64] [limit u64]] [
+      [quota [[within bool]] [lt] [i limit]]
+    ] [check_entry if within [length [p n i]] [full []]]]
+    [length [[p ptr] [n u64] [i u64]] [
+      [data [[present bool]] [lt] [i n]]
+    ] [check_length if present [read [p i]] [short []]]]
+    [read [[p ptr] [i u64]] [
+      [load [[ch u8]] [call hp_get] [p i]]
+    ] [return_read ret [[u16 '0'] ch]]]
+    [full [] [] [return_full ret [[u16 '5'] [u8 '0']]]]
+    [short [] [] [return_short ret [[u16 '1'] [u8 '0']]]]
+  ]]
+  [fn hp_line [ptr u64 u64 u64] [u16 u64 u64] hp_line_contract [
+    [entry [[p ptr] [n u64] [i u64] [limit u64]] [
+      [index [[position bool]] [le] [i n]]
+      [bound [[budget bool]] [le] [i limit]]
+      [shape [[valid bool]] [and] [position budget]]
+    ] [check_entry if valid [loop [p n i limit]] [error [[u16 '3']]]]]
+    [loop [[p ptr] [n u64] [i u64] [limit u64]] [
+      [fetch [[s u16] [ch u8]] [call hp_byte] [p n i limit]]
+      [success [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_loop if ok [classify [p n i limit ch]] [error [s]]]]
+    [classify [[p ptr] [n u64] [i u64] [limit u64] [ch u8]] [
+      [cr [[end bool]] [eq] [ch [u8 '13']]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_classify if end [lf [p n i limit j]] [content [p n j limit ch]]]]
+    [content [[p ptr] [n u64] [j u64] [limit u64] [ch u8]] [
+      [lower [[lo bool]] [le] [[u8 '32'] ch]]
+      [upper [[hi bool]] [lt] [ch [u8 '127']]]
+      [visible [[ascii bool]] [and] [lo hi]]
+      [horizontal [[tab bool]] [eq] [ch [u8 '9']]]
+      [accept [[legal bool]] [or] [ascii tab]]
+    ] [check_content if legal [loop [p n j limit]] [error [[u16 '4']]]]]
+    [lf [[p ptr] [n u64] [i u64] [limit u64] [j u64]] [
+      [following [[t u16] [ch u8]] [call hp_byte] [p n j limit]]
+      [obtained [[good bool]] [eq] [t [u16 '0']]]
+    ] [check_lf if good [end [i j ch]] [error [t]]]]
+    [end [[i u64] [j u64] [ch u8]] [
+      [newline [[lf bool]] [eq] [ch [u8 '10']]]
+    ] [check_end if lf [done [i j]] [error [[u16 '4']]]]]
+    [done [[i u64] [j u64]] [
+      [after [[next u64]] [add] [j [u64 '1']]]
+    ] [return_done ret [[u16 '0'] i next]]]
+    [error [[s u16]] [] [return_error ret [s [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn hp_token [ptr u64 u64] [u64] hp_token_contract [
+    [entry [[p ptr] [i u64] [end u64]] [] [to_entry go [loop [p i end]]]]
+    [loop [[p ptr] [i u64] [end u64]] [
+      [pending [[more bool]] [lt] [i end]]
+    ] [check_loop if more [step [p i end]] [done [i]]]]
+    [step [[p ptr] [i u64] [end u64]] [
+      [read [[ch u8]] [call hp_get] [p i]]
+      [valid [[token bool]] [call hp_tchar] [ch]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_step if token [loop [p j end]] [done [i]]]]
+    [done [[i u64]] [] [return_done ret [i]]]
+  ]]
+  [fn hp_visible [ptr u64 u64] [bool] hp_visible_contract [
+    [entry [[p ptr] [i u64] [end u64]] [] [to_entry go [loop [p i end]]]]
+    [loop [[p ptr] [i u64] [end u64]] [
+      [pending [[more bool]] [lt] [i end]]
+    ] [check_loop if more [step [p i end]] [done []]]]
+    [step [[p ptr] [i u64] [end u64]] [
+      [read [[ch u8]] [call hp_get] [p i]]
+      [check [[space bool]] [call hp_ows] [ch]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_step if space [invalid []] [loop [p j end]]]]
+    [done [] [] [return_done ret [[bool +]]]]
+    [invalid [] [] [return_invalid ret [[bool -]]]]
+  ]]
+  [fn hp_word [ptr u64 u64 bool] [u64] hp_word_contract [
+    [entry [[p ptr] [i u64] [length u64] [fold bool]] [
+      [boundary [[stop u64]] [add] [i length]]
+    ] [to_entry go [loop [p i stop fold [u64 '0']]]]]
+    [loop [[p ptr] [i u64] [stop u64] [fold bool] [word u64]] [
+      [pending [[more bool]] [lt] [i stop]]
+    ] [check_loop if more [step [p i stop fold word]] [done [word]]]]
+    [step [[p ptr] [i u64] [stop u64] [fold bool] [word u64]] [
+      [character [[ch u8]] [call hp_get] [p i]]
+      [lower [[lo bool]] [le] [[u8 '65'] ch]]
+      [upper [[hi bool]] [le] [ch [u8 '90']]]
+      [capital [[upper bool]] [and] [lo hi]]
+      [normalize [[change bool]] [and] [upper fold]]
+      [flag [[bits u8]] [select] [change [u8 '32'] [u8 '0']]]
+      [merge [[byte u8]] [or] [ch bits]]
+      [promote [[part u64]] [cast u64] [byte]]
+      [scale [[prefix u64]] [shl] [word [u8 '8']]]
+      [append [[value u64]] [or] [prefix part]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_step go [loop [p j stop fold value]]]]
+    [done [[word u64]] [] [return_done ret [word]]]
+  ]]
+  [fn http_request_line [ptr u64 u64 u64] [u16 u64 u64 u64] http_request_line_contract [
+    [entry [[p ptr] [n u64] [i u64] [limit u64]] [
+      [line [[s u16] [end u64] [next u64]] [call hp_line] [p n i limit]]
+      [success [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [length [p i end next]] [error [s]]]]
+    [length [[p ptr] [i u64] [end u64] [next u64]] [
+      [room [[available u64]] [sub] [end i]]
+      [minimum [[fits bool]] [le] [[u64 '12'] available]]
+    ] [check_length if fits [syntax [p i end next]] [error [[u16 '4']]]]]
+    [syntax [[p ptr] [i u64] [end u64] [next u64]] [
+      [method [[m u64]] [call hp_token] [p i end]]
+      [nonempty [[name bool]] [lt] [i m]]
+      [start [[begin u64]] [add] [m [u64 '1']]]
+      [second [[final u64]] [sub] [end [u64 '9']]]
+      [target [[data bool]] [lt] [begin final]]
+      [shape [[good bool]] [and] [name data]]
+    ] [check_syntax if good [separators [p m begin final next]] [error [[u16 '4']]]]]
+    [separators [[p ptr] [m u64] [begin u64] [final u64] [next u64]] [
+      [left [[a u8]] [call hp_get] [p m]]
+      [right [[b u8]] [call hp_get] [p final]]
+      [one [[first bool]] [eq] [a [u8 '32']]]
+      [two [[last bool]] [eq] [b [u8 '32']]]
+      [spaces [[between bool]] [and] [first last]]
+      [version [[at u64]] [add] [final [u64 '1']]]
+      [word [[packed u64]] [call hp_word] [p at [u64 '8'] [bool -]]]
+      [protocol [[exact bool]] [eq] [packed [u64 '5211883372140375601']]]
+      [syntax [[grammar bool]] [and] [between exact]]
+      [span [[visible bool]] [call hp_visible] [p begin final]]
+      [accept [[match bool]] [and] [grammar visible]]
+    ] [check_separators if match [done [m final next]] [error [[u16 '4']]]]]
+    [done [[method u64] [target u64] [next u64]] [] [return_done ret [[u16 '0'] method target next]]]
+    [error [[status u16]] [] [return_error ret [status [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn hp_trim [ptr u64 u64] [u64 u64] hp_trim_contract [
+    [entry [[p ptr] [i u64] [end u64]] [] [to_entry go [left [p i end]]]]
+    [left [[p ptr] [i u64] [end u64]] [
+      [present [[nonempty bool]] [lt] [i end]]
+    ] [check_left if nonempty [leading [p i end]] [done [i end]]]]
+    [leading [[p ptr] [i u64] [end u64]] [
+      [get [[ch u8]] [call hp_get] [p i]]
+      [start [[leading bool]] [call hp_ows] [ch]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_leading if leading [left [p j end]] [right [p i end]]]]
+    [right [[p ptr] [i u64] [end u64]] [
+      [previous [[j u64]] [sub] [end [u64 '1']]]
+      [final [[ch u8]] [call hp_get] [p j]]
+      [finish [[trailing bool]] [call hp_ows] [ch]]
+    ] [check_right if trailing [right [p i j]] [done [i end]]]]
+    [done [[i u64] [end u64]] [] [return_done ret [i end]]]
+  ]]
+  [fn http_field [ptr u64 u64 u64] [u16 u64 u64 u64 u64] http_field_contract [
+    [entry [[p ptr] [n u64] [i u64] [limit u64]] [
+      [line [[s u16] [end u64] [next u64]] [call hp_line] [p n i limit]]
+      [success [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [begin [p i end next]] [error [s]]]]
+    [begin [[p ptr] [i u64] [end u64] [next u64]] [
+      [empty [[done bool]] [eq] [i end]]
+    ] [check_begin if done [accept [i i i next]] [key [p i end next]]]]
+    [key [[p ptr] [i u64] [end u64] [next u64]] [
+      [name [[j u64]] [call hp_token] [p i end]]
+      [present [[nonempty bool]] [lt] [i j]]
+      [space [[remains bool]] [lt] [j end]]
+      [shape [[valid bool]] [and] [nonempty remains]]
+    ] [check_key if valid [check [p j end next]] [error [[u16 '4']]]]]
+    [check [[p ptr] [j u64] [end u64] [next u64]] [
+      [read [[ch u8]] [call hp_get] [p j]]
+      [delimiter [[colon bool]] [eq] [ch [u8 '58']]]
+    ] [check_check if colon [value [p j end next]] [error [[u16 '4']]]]]
+    [value [[p ptr] [j u64] [end u64] [next u64]] [
+      [after [[start u64]] [add] [j [u64 '1']]]
+      [trim [[begin u64] [stop u64]] [call hp_trim] [p start end]]
+    ] [return_value ret [[u16 '0'] j begin stop next]]]
+    [accept [[j u64] [begin u64] [end u64] [next u64]] [] [return_accept ret [[u16 '0'] j begin end next]]]
+    [error [[status u16]] [] [return_error ret [status [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn hp_kind [ptr u64 u64] [u8] hp_kind_contract [
+    [entry [[p ptr] [i u64] [end u64]] [
+      [size [[length u64]] [sub] [end i]]
+      [is_host [[short bool]] [eq] [length [u64 '4']]]
+    ] [check_entry if short [host [p i]] [check [p i length]]]]
+    [host [[p ptr] [i u64]] [
+      [read [[word u64]] [call hp_word] [p i [u64 '4'] [bool +]]]
+      [name [[match bool]] [eq] [word [u64 '1752134516']]]
+      [kind [[result u8]] [select] [match [u8 '1'] [u8 '0']]]
+    ] [return_host ret [result]]]
+    [check [[p ptr] [i u64] [length u64]] [
+      [is_length [[medium bool]] [eq] [length [u64 '14']]]
+    ] [check_check if medium [length [p i]] [other [p i length]]]]
+    [length [[p ptr] [i u64]] [
+      [part [[j u64]] [add] [i [u64 '8']]]
+      [left [[a u64]] [call hp_word] [p i [u64 '8'] [bool +]]]
+      [right [[b u64]] [call hp_word] [p j [u64 '6'] [bool +]]]
+      [first [[x bool]] [eq] [a [u64 '7165066978366747693']]]
+      [second [[y bool]] [eq] [b [u64 '119182899770472']]]
+      [combine [[both bool]] [and] [x y]]
+      [known [[value u8]] [select] [both [u8 '2'] [u8 '0']]]
+    ] [return_length ret [value]]]
+    [other [[p ptr] [i u64] [length u64]] [
+      [is_transfer [[long bool]] [eq] [length [u64 '17']]]
+    ] [check_other if long [transfer [p i]] [ignore []]]]
+    [transfer [[p ptr] [i u64]] [
+      [middle [[j u64]] [add] [i [u64 '8']]]
+      [last [[k u64]] [add] [i [u64 '16']]]
+      [chunk_a [[a u64]] [call hp_word] [p i [u64 '8'] [bool +]]]
+      [chunk_b [[b u64]] [call hp_word] [p j [u64 '8'] [bool +]]]
+      [chunk_c [[c u64]] [call hp_word] [p k [u64 '1'] [bool +]]]
+      [prefix [[x bool]] [eq] [a [u64 '8390876182755042674']]]
+      [suffix [[y bool]] [eq] [b [u64 '3271142077704202606']]]
+      [tail [[z bool]] [eq] [c [u64 '103']]]
+      [pair [[start bool]] [and] [x y]]
+      [complete [[matched bool]] [and] [start z]]
+      [found [[id u8]] [select] [matched [u8 '3'] [u8 '0']]]
+    ] [return_transfer ret [id]]]
+    [ignore [] [] [return_ignore ret [[u8 '0']]]]
+  ]]
+  [fn hp_host [ptr u64 u64] [bool] hp_host_contract [
+    [entry [[p ptr] [i u64] [end u64]] [
+      [present [[nonempty bool]] [lt] [i end]]
+    ] [check_entry if nonempty [loop [p i end]] [invalid []]]]
+    [loop [[p ptr] [i u64] [end u64]] [
+      [read [[ch u8]] [call hp_get] [p i]]
+      [comma [[separated bool]] [eq] [ch [u8 '44']]]
+      [check [[space bool]] [call hp_ows] [ch]]
+      [illegal [[bad bool]] [or] [separated space]]
+    ] [check_loop if bad [invalid []] [advance [p i end]]]]
+    [advance [[p ptr] [i u64] [end u64]] [
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [pending [[more bool]] [lt] [j end]]
+    ] [check_advance if more [loop [p j end]] [done []]]]
+    [invalid [] [] [return_invalid ret [[bool -]]]]
+    [done [] [] [return_done ret [[bool +]]]]
+  ]]
+  [fn hp_length [ptr u64 u64] [bool u64] hp_length_contract [
+    [entry [[p ptr] [i u64] [end u64]] [
+      [present [[nonempty bool]] [lt] [i end]]
+    ] [check_entry if nonempty [loop [p i end [u128 '0']]] [invalid []]]]
+    [loop [[p ptr] [i u64] [end u64] [value u128]] [
+      [read [[ch u8]] [call hp_get] [p i]]
+      [lower [[lo bool]] [le] [[u8 '48'] ch]]
+      [upper [[hi bool]] [le] [ch [u8 '57']]]
+      [decimal [[digit bool]] [and] [lo hi]]
+    ] [check_loop if digit [step [p i end value ch]] [invalid []]]]
+    [step [[p ptr] [i u64] [end u64] [value u128] [ch u8]] [
+      [extend [[word u128]] [cast u128] [ch]]
+      [part [[x u128]] [sub] [word [u128 '48']]]
+      [scale [[prefix u128]] [mul] [value [u128 '10']]]
+      [append [[total u128]] [add] [prefix x]]
+      [range [[fits bool]] [le] [total [u128 '18446744073709551615']]]
+    ] [check_step if fits [continue [p i end total]] [invalid []]]]
+    [continue [[p ptr] [i u64] [end u64] [total u128]] [
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [pending [[more bool]] [lt] [j end]]
+    ] [check_continue if more [loop [p j end total]] [done [total]]]]
+    [invalid [] [] [return_invalid ret [[bool -] [u64 '0']]]]
+    [done [[total u128]] [
+      [narrow [[length u64]] [cast u64] [total]]
+    ] [return_done ret [[bool +] length]]]
+  ]]
+  [fn hp_header [ptr u64 u64 u64 u64 u64 bool bool u64] [u16 bool bool u64] hp_header_contract [
+    [entry [[p ptr] [i u64] [name_end u64] [start u64] [end u64] [bytes u64] [host bool] [known bool] [length u64]] [
+      [identify [[kind u8]] [call hp_kind] [p i name_end]]
+      [has_host [[authority bool]] [eq] [kind [u8 '1']]]
+    ] [check_entry if authority [host [p start end host known length]] [check [p start end bytes host known length kind]]]]
+    [host [[p ptr] [start u64] [end u64] [host bool] [known bool] [length u64]] [
+      [absent [[first bool]] [eq] [host [bool -]]]
+      [check [[valid bool]] [call hp_host] [p start end]]
+      [accept [[good bool]] [and] [first valid]]
+    ] [check_host if good [done [[bool +] known length]] [error [[u16 '4']]]]]
+    [check [[p ptr] [start u64] [end u64] [bytes u64] [host bool] [known bool] [length u64] [kind u8]] [
+      [has_length [[body bool]] [eq] [kind [u8 '2']]]
+    ] [check_check if body [length [p start end bytes host known]] [other [host known length kind]]]]
+    [length [[p ptr] [start u64] [end u64] [bytes u64] [host bool] [known bool]] [
+      [parse [[ok bool] [value u64]] [call hp_length] [p start end]]
+      [unique [[one bool]] [eq] [known [bool -]]]
+      [allowed [[valid bool]] [and] [ok one]]
+    ] [check_length if valid [limit [host value bytes]] [error [[u16 '4']]]]]
+    [limit [[host bool] [value u64] [bytes u64]] [
+      [quota [[fits bool]] [le] [value bytes]]
+    ] [check_limit if fits [done [host [bool +] value]] [error [[u16 '5']]]]]
+    [other [[host bool] [known bool] [length u64] [kind u8]] [
+      [transfer [[unsupported bool]] [eq] [kind [u8 '3']]]
+    ] [check_other if unsupported [error [[u16 '6']]] [done [host known length]]]]
+    [done [[host bool] [known bool] [length u64]] [] [return_done ret [[u16 '0'] host known length]]]
+    [error [[status u16]] [] [return_error ret [status [bool -] [bool -] [u64 '0']]]]
+  ]]
+  [fn http_request_head [ptr u64 u64 u64 u64 u64] [u16 u64 u64 u64] http_request_head_contract [
+    [entry [[p ptr] [n u64] [i u64] [limit u64] [fields u64] [bytes u64]] [
+      [start [[s u16] [method u64] [target u64] [next u64]] [call http_request_line] [p n i limit]]
+      [line [[valid bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if valid [loop [p n next limit fields bytes [u64 '0'] [bool -] [bool -] [u64 '0']]] [error [s]]]]
+    [loop [[p ptr] [n u64] [i u64] [limit u64] [fields u64] [bytes u64] [count u64] [host bool] [known bool] [length u64]] [
+      [field [[s u16] [name_end u64] [begin u64] [end u64] [next u64]] [call http_field] [p n i limit]]
+      [syntax [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_loop if ok [check [p n i limit fields bytes count host known length name_end begin end next]] [error [s]]]]
+    [check [[p ptr] [n u64] [i u64] [limit u64] [fields u64] [bytes u64] [count u64] [host bool] [known bool] [length u64] [name_end u64] [begin u64] [end u64] [next u64]] [
+      [final [[empty bool]] [eq] [i name_end]]
+    ] [check_check if empty [finish [host next length count]] [quota [p n i limit fields bytes count host known length name_end begin end next]]]]
+    [quota [[p ptr] [n u64] [i u64] [limit u64] [fields u64] [bytes u64] [count u64] [host bool] [known bool] [length u64] [name_end u64] [begin u64] [end u64] [next u64]] [
+      [maximum [[room bool]] [lt] [count fields]]
+    ] [check_quota if room [process [p n i limit fields bytes count host known length name_end begin end next]] [error [[u16 '5']]]]]
+    [process [[p ptr] [n u64] [i u64] [limit u64] [fields u64] [bytes u64] [count u64] [host bool] [known bool] [length u64] [name_end u64] [begin u64] [end u64] [next u64]] [
+      [interpret [[s u16] [new_host bool] [new_known bool] [value u64]] [call hp_header] [p i name_end begin end bytes host known length]]
+      [accepted [[good bool]] [eq] [s [u16 '0']]]
+      [increment [[k u64]] [add] [count [u64 '1']]]
+    ] [check_process if good [loop [p n next limit fields bytes k new_host new_known value]] [error [s]]]]
+    [finish [[host bool] [next u64] [length u64] [count u64]] [] [check_finish if host [done [next length count]] [error [[u16 '4']]]]]
+    [done [[body u64] [length u64] [count u64]] [] [return_done ret [[u16 '0'] body length count]]]
+    [error [[status u16]] [] [return_error ret [status [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn http_request [ptr u64 u64 u64 u64 u64] [u16 u64 u64 u64] http_request_contract [
+    [entry [[p ptr] [n u64] [i u64] [limit u64] [fields u64] [bytes u64]] [
+      [parse [[s u16] [body u64] [length u64] [count u64]] [call http_request_head] [p n i limit fields bytes]]
+      [success [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [check [n body length count]] [error [s]]]]
+    [check [[n u64] [body u64] [length u64] [count u64]] [
+      [remaining [[available u64]] [sub] [n body]]
+      [extent [[have bool]] [le] [length available]]
+    ] [check_check if have [finish [body length count]] [error [[u16 '1']]]]]
+    [finish [[body u64] [length u64] [count u64]] [
+      [after [[end u64]] [add] [body length]]
+    ] [return_finish ret [[u16 '0'] body end count]]]
+    [error [[status u16]] [] [return_error ret [status [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+])

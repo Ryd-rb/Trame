@@ -1,0 +1,62 @@
+!s1 (name Combinatorics entry binomial decls [
+  [fn binomial [u64 u64] [u64 bool] binomial_contract [
+    [entry [[n u64] [k u64]] [
+      [outside [[empty bool]] [lt] [n k]]
+    ] [domain if empty [finish [[u64 '0']]] [symmetry [n k]]]]
+    [symmetry [[n u64] [k u64]] [
+      [complement [[m u64]] [sub] [n k]]
+      [shorter [[left bool]] [le] [k m]]
+      [lower [[count u64]] [select] [left k m]]
+      [upper [[base u64]] [select] [left m k]]
+      [possible [[fits bool]] [le] [count [u64 '33']]]
+    ] [limit if fits [loop [base count [u64 '0'] [u64 '1']]] [bad []]]]
+    [loop [[base u64] [count u64] [i u64] [v u64]] [
+      [more [[next bool]] [lt] [i count]]
+    ] [test if next [step [base count i v]] [finish [v]]]]
+    [step [[base u64] [count u64] [i u64] [v u64]] [
+      [increment [[j u64]] [add] [i [u64 '1']]]
+      [factor [[f u64]] [add] [base j]]
+      [widen_factor [[x u128]] [cast u128] [f]]
+      [widen_acc [[y u128]] [cast u128] [v]]
+      [product [[p u128]] [mul] [x y]]
+      [size [[small bool]] [le] [p [u128 '18446744073709551615']]]
+    ] [width if small [word [base count j p]] [wide [base count j p]]]]
+    [word [[base u64] [count u64] [j u64] [p u128]] [
+      [narrow [[m u64]] [cast u64] [p]]
+      [quotient [[v u64]] [div] [m j]]
+    ] [again go [loop [base count j v]]]]
+    [wide [[base u64] [count u64] [j u64] [p u128]] [
+      [divisor [[d u128]] [cast u128] [j]]
+      [wide_quotient [[q u128]] [div] [p d]]
+      [representable [[ok bool]] [le] [q [u128 '18446744073709551615']]]
+    ] [check if ok [save [base count j q]] [bad []]]]
+    [save [[base u64] [count u64] [j u64] [q u128]] [
+      [value [[v u64]] [cast u64] [q]]
+    ] [repeat go [loop [base count j v]]]]
+    [finish [[v u64]] [] [done ret [v [bool +]]]]
+    [bad [] [] [fail ret [[u64 '0'] [bool -]]]]
+  ]]
+  [fn permutations [u64 u64] [u64 bool] permutations_contract [
+    [entry [[n u64] [k u64]] [
+      [outside [[empty bool]] [lt] [n k]]
+    ] [domain if empty [finish [[u64 '0']]] [bound [n k]]]]
+    [bound [[n u64] [k u64]] [
+      [possible [[fits bool]] [le] [k [u64 '20']]]
+    ] [limit if fits [loop [n k [u128 '1']]] [bad []]]]
+    [loop [[n u64] [k u64] [v u128]] [
+      [complete [[zero bool]] [eq] [k [u64 '0']]]
+    ] [test if zero [save [v]] [step [n k v]]]]
+    [step [[n u64] [k u64] [v u128]] [
+      [factor [[x u128]] [cast u128] [n]]
+      [product [[p u128]] [mul] [v x]]
+      [representable [[ok bool]] [le] [p [u128 '18446744073709551615']]]
+      [decrease [[m u64]] [sub] [n [u64 '1']]]
+      [remaining [[j u64]] [sub] [k [u64 '1']]]
+    ] [check if ok [loop [m j p]] [bad []]]]
+    [save [[p u128]] [
+      [narrow [[v u64]] [cast u64] [p]]
+    ] [pass go [finish [v]]]]
+    [finish [[v u64]] [] [done ret [v [bool +]]]]
+    [bad [] [] [fail ret [[u64 '0'] [bool -]]]]
+  ]]
+])

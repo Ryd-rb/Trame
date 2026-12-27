@@ -1,0 +1,79 @@
+!s1 (name ByteSearch entry find_byte decls [
+  [fn find_byte [ptr u64 u64 u8] [u16 u64] find_byte_contract [
+    [entry [[p ptr] [n u64] [i u64] [x u8]] [
+      [offset [[valid bool]] [le] [i n]]
+    ] [guard if valid [loop [p n i x]] [bad []]]]
+    [bad [] [] [invalid ret [[u16 '3'] [u64 '0']]]]
+    [loop [[p ptr] [n u64] [i u64] [x u8]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [test if more [read [p n i x]] [finish [n]]]]
+    [read [[p ptr] [n u64] [i u64] [x u8]] [
+      [extend [[d i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p d]]
+      [load_byte [[b u8]] [load u8] [q]]
+      [match [[hit bool]] [eq] [x b]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [repeat if hit [finish [i]] [loop [p n j x]]]]
+    [finish [[result u64]] [] [done ret [[u16 '0'] result]]]
+  ]]
+  [fn rfind_byte [ptr u64 u64 u8] [u16 u64] rfind_byte_contract [
+    [entry [[p ptr] [n u64] [i u64] [x u8]] [
+      [offset [[valid bool]] [le] [i n]]
+    ] [guard if valid [loop [p n i x n]] [bad []]]]
+    [bad [] [] [invalid ret [[u16 '3'] [u64 '0']]]]
+    [loop [[p ptr] [n u64] [i u64] [x u8] [k u64]] [
+      [remaining [[more bool]] [lt] [i k]]
+    ] [test if more [read [p n i x k]] [finish [n]]]]
+    [read [[p ptr] [n u64] [i u64] [x u8] [k u64]] [
+      [previous [[j u64]] [sub] [k [u64 '1']]]
+      [extend [[d i128]] [cast i128] [j]]
+      [locate [[q ptr]] [off] [p d]]
+      [load_byte [[b u8]] [load u8] [q]]
+      [match [[hit bool]] [eq] [x b]]
+    ] [repeat if hit [finish [j]] [loop [p n i x j]]]]
+    [finish [[result u64]] [] [done ret [[u16 '0'] result]]]
+  ]]
+  [fn count_byte [ptr u64 u64 u8] [u16 u64] count_byte_contract [
+    [entry [[p ptr] [n u64] [i u64] [x u8]] [
+      [offset [[valid bool]] [le] [i n]]
+    ] [guard if valid [loop [p n i x [u64 '0']]] [bad []]]]
+    [bad [] [] [invalid ret [[u16 '3'] [u64 '0']]]]
+    [loop [[p ptr] [n u64] [i u64] [x u8] [k u64]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [test if more [read [p n i x k]] [finish [k]]]]
+    [read [[p ptr] [n u64] [i u64] [x u8] [k u64]] [
+      [extend [[d i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p d]]
+      [load_byte [[b u8]] [load u8] [q]]
+      [match [[hit bool]] [eq] [x b]]
+      [increment [[step u64]] [select] [hit [u64 '1'] [u64 '0']]]
+      [accumulate [[total u64]] [add] [k step]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [repeat go [loop [p n j x total]]]]
+    [finish [[result u64]] [] [done ret [[u16 '0'] result]]]
+  ]]
+  [fn compare_bytes [ptr u64 ptr u64] [i64 u64] compare_bytes_contract [
+    [entry [[a ptr] [n u64] [b ptr] [m u64]] [
+      [shorter [[less bool]] [lt] [n m]]
+      [minimum [[end u64]] [select] [less n m]]
+      [equal [[same bool]] [eq] [n m]]
+      [nonempty [[other i64]] [select] [less [i64 '-1'] [i64 '1']]]
+      [fallback [[tie i64]] [select] [same [i64 '0'] other]]
+    ] [start go [loop [a b end tie [u64 '0']]]]]
+    [loop [[a ptr] [b ptr] [end u64] [tie i64] [i u64]] [
+      [available [[more bool]] [lt] [i end]]
+    ] [test if more [read [a b end tie i]] [finish [tie end]]]]
+    [read [[a ptr] [b ptr] [end u64] [tie i64] [i u64]] [
+      [extend [[d i128]] [cast i128] [i]]
+      [locate_left [[p ptr]] [off] [a d]]
+      [locate_right [[q ptr]] [off] [b d]]
+      [first [[x u8]] [load u8] [p]]
+      [second [[y u8]] [load u8] [q]]
+      [match [[hit bool]] [eq] [x y]]
+      [compare [[lt bool]] [lt] [x y]]
+      [order [[result i64]] [select] [lt [i64 '-1'] [i64 '1']]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [repeat if hit [loop [a b end tie j]] [finish [result i]]]]
+    [finish [[order i64] [i u64]] [] [done ret [order i]]]
+  ]]
+])

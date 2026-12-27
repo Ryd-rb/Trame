@@ -1,0 +1,218 @@
+!s1 (name Permute entry permutation_at_u64 decls [
+  [import mask_rank procedure mask_rank_contract]
+  [import mask_select procedure mask_select_contract]
+  [fn pm_shape [u64 u64 u64] [u16] pm_shape_contract [
+    [entry [[c u64] [n u64] [k u64]] [
+      [large [[wide bool]] [lt] [[u64 '2305843009213693951'] c]]
+      [range [[invalid bool]] [lt] [[u64 '64'] n]]
+      [shape [[bad bool]] [or] [wide invalid]]
+      [possible [[more bool]] [lt] [n k]]
+      [capacity [[short bool]] [lt] [c k]]
+      [room [[s u16]] [select] [short [u16 '2'] [u16 '0']]]
+      [choice [[t u16]] [select] [more [u16 '1'] s]]
+      [order [[code u16]] [select] [bad [u16 '3'] t]]
+    ] [return_entry ret [code]]]
+  ]]
+  [fn pm_bit [u64] [u64] pm_bit_contract [
+    [entry [[x u64]] [
+      [narrow [[count u8]] [cast u8] [x]]
+      [flag [[bit u64]] [shl] [[u64 '1'] count]]
+    ] [return_entry ret [bit]]]
+  ]]
+  [fn pm_all [u64] [u64] pm_all_contract [
+    [entry [[n u64]] [
+      [width [[bits u64]] [and] [n [u64 '63']]]
+      [endpoint [[bit u64]] [call pm_bit] [bits]]
+      [prefix [[low u64]] [sub] [bit [u64 '1']]]
+      [full [[all bool]] [eq] [n [u64 '64']]]
+      [set [[mask u64]] [select] [all [u64 '18446744073709551615'] low]]
+    ] [return_entry ret [mask]]]
+  ]]
+  [fn pm_cell [ptr u64] [ptr] pm_cell_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[index i128]] [cast i128] [i]]
+      [scale [[offset i128]] [mul] [index [i128 '8']]]
+      [step [[q ptr]] [off] [p offset]]
+    ] [return_entry ret [q]]]
+  ]]
+  [fn pm_choice [ptr u64 u64 u64] [u64 u64] pm_choice_contract [
+    [entry [[p ptr] [i u64] [n u64] [free u64]] [
+      [address [[q ptr]] [call pm_cell] [p i]]
+      [read [[x u64]] [load u64] [q]]
+      [test [[bounded bool]] [lt] [x n]]
+    ] [check_entry if bounded [check [x free]] [bad []]]]
+    [check [[x u64] [free u64]] [
+      [position [[bit u64]] [call pm_bit] [x]]
+      [available [[set u64]] [and] [bit free]]
+    ] [return_check ret [x set]]]
+    [bad [] [] [return_bad ret [[u64 '0'] [u64 '0']]]]
+  ]]
+  [fn pm_emit [ptr u64 u64 u64] [u64] pm_emit_contract [
+    [entry [[p ptr] [i u64] [free u64] [digit u64]] [
+      [pick [[x u64]] [call mask_select] [free digit]]
+      [address [[q ptr]] [call pm_cell] [p i]]
+      [write [] [store u64] [q x]]
+      [flag [[bit u64]] [call pm_bit] [x]]
+      [remove [[rest u64]] [xor] [free bit]]
+    ] [return_entry ret [rest]]]
+  ]]
+  [fn pm_scale [u64 u64 u64] [u64 u64] pm_scale_contract [
+    [entry [[n u64] [smallest u64] [ordinal u64]] [
+      [widen [[r u128]] [cast u128] [ordinal]]
+    ] [to_entry go [loop [n smallest r [u64 '1']]]]]
+    [loop [[n u64] [d u64] [r u128] [span u64]] [
+      [pending [[more bool]] [le] [d n]]
+    ] [check_loop if more [product [n d r span]] [invalid []]]]
+    [product [[n u64] [d u64] [r u128] [span u64]] [
+      [factor [[a u128]] [cast u128] [d]]
+      [width [[b u128]] [cast u128] [span]]
+      [grow [[size u128]] [mul] [a b]]
+      [bigger [[ready bool]] [lt] [r size]]
+    ] [check_product if ready [found [d span]] [increase [n d r size]]]]
+    [increase [[n u64] [d u64] [r u128] [size u128]] [
+      [narrow [[next u64]] [cast u64] [size]]
+      [advance [[j u64]] [add] [d [u64 '1']]]
+    ] [to_increase go [loop [n j r next]]]]
+    [invalid [] [] [return_invalid ret [[u64 '0'] [u64 '0']]]]
+    [found [[d u64] [span u64]] [] [return_found ret [d span]]]
+  ]]
+  [fn permutation_at_u64 [ptr u64 u64 u64 u64] [u16] permutation_at_u64_contract [
+    [entry [[p ptr] [c u64] [n u64] [k u64] [ordinal u64]] [
+      [shape [[s u16]] [call pm_shape] [c n k]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [count [p n k ordinal]] [done [s]]]]
+    [count [[p ptr] [n u64] [k u64] [ordinal u64]] [
+      [empty [[none bool]] [eq] [k [u64 '0']]]
+    ] [check_count if none [only [ordinal]] [locate [p n k ordinal]]]]
+    [only [[ordinal u64]] [
+      [first [[zero bool]] [eq] [ordinal [u64 '0']]]
+      [limit [[status u16]] [select] [zero [u16 '0'] [u16 '1']]]
+    ] [return_only ret [status]]]
+    [locate [[p ptr] [n u64] [k u64] [ordinal u64]] [
+      [unused [[remain u64]] [sub] [n k]]
+      [lower [[smallest u64]] [add] [remain [u64 '1']]]
+      [bounds [[start u64] [span u64]] [call pm_scale] [n smallest ordinal]]
+      [admitted [[fits bool]] [lt] [[u64 '0'] start]]
+    ] [check_locate if fits [seed [p n ordinal smallest start span]] [done [[u16 '1']]]]]
+    [seed [[p ptr] [n u64] [ordinal u64] [smallest u64] [start u64] [span u64]] [
+      [initial [[free u64]] [call pm_all] [n]]
+    ] [to_seed go [prefix [p free [u64 '0'] n ordinal smallest start span]]]]
+    [prefix [[p ptr] [free u64] [i u64] [d u64] [ordinal u64] [smallest u64] [start u64] [span u64]] [
+      [leading [[skip bool]] [lt] [start d]]
+    ] [check_prefix if skip [advance [p free i d ordinal smallest start span]] [emit [p free i d ordinal smallest span]]]]
+    [advance [[p ptr] [free u64] [i u64] [d u64] [ordinal u64] [smallest u64] [start u64] [span u64]] [
+      [zero_digit [[rest u64]] [call pm_emit] [p i free [u64 '0']]]
+      [skip_one [[low u64]] [sub] [d [u64 '1']]]
+      [move [[j u64]] [add] [i [u64 '1']]]
+    ] [to_advance go [prefix [p rest j low ordinal smallest start span]]]]
+    [emit [[p ptr] [free u64] [i u64] [d u64] [ordinal u64] [smallest u64] [span u64]] [
+      [order [[digit u64]] [div] [ordinal span]]
+      [suffix [[rest u64]] [rem] [ordinal span]]
+      [write [[next u64]] [call pm_emit] [p i free digit]]
+      [last [[finished bool]] [eq] [d smallest]]
+    ] [check_emit if finished [done [[u16 '0']]] [reduce [p next i d rest smallest span]]]]
+    [reduce [[p ptr] [free u64] [i u64] [d u64] [ordinal u64] [smallest u64] [span u64]] [
+      [radix [[low u64]] [sub] [d [u64 '1']]]
+      [width [[scale u64]] [div] [span low]]
+      [next_digit [[j u64]] [add] [i [u64 '1']]]
+    ] [to_reduce go [emit [p free j low ordinal smallest scale]]]]
+    [done [[s u16]] [] [return_done ret [s]]]
+  ]]
+  [fn permutation_rank_u64 [ptr u64 u64 u64] [u16 u64] permutation_rank_u64_contract [
+    [entry [[p ptr] [c u64] [n u64] [k u64]] [
+      [shape [[s u16]] [call pm_shape] [c n k]]
+      [ready [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [start [p n k]] [refuse [s]]]]
+    [start [[p ptr] [n u64] [k u64]] [
+      [first [[free u64]] [call pm_all] [n]]
+    ] [to_start go [accumulate [p n k [u64 '0'] free [u128 '0']]]]]
+    [accumulate [[p ptr] [n u64] [k u64] [i u64] [free u64] [rank u128]] [
+      [pending [[more bool]] [lt] [i k]]
+    ] [check_accumulate if more [item [p n k i free rank]] [finish [rank]]]]
+    [item [[p ptr] [n u64] [k u64] [i u64] [free u64] [rank u128]] [
+      [candidate [[x u64] [bit u64]] [call pm_choice] [p i n free]]
+      [valid [[found bool]] [lt] [[u64 '0'] bit]]
+    ] [check_item if found [advance [p n k i free rank x bit]] [refuse [[u16 '4']]]]]
+    [advance [[p ptr] [n u64] [k u64] [i u64] [free u64] [rank u128] [x u64] [bit u64]] [
+      [order [[digit u64]] [call mask_rank] [free x]]
+      [place [[value u128]] [cast u128] [digit]]
+      [available [[radix u64]] [sub] [n i]]
+      [widen [[factor u128]] [cast u128] [radix]]
+      [shift [[left u128]] [mul] [rank factor]]
+      [insert [[next u128]] [add] [left value]]
+      [limit [[marker u128]] [shl] [[u128 '1'] [u8 '64']]]
+      [range [[big bool]] [lt] [marker next]]
+      [bound [[result u128]] [select] [big marker next]]
+      [clear [[rest u64]] [xor] [free bit]]
+      [progress [[j u64]] [add] [i [u64 '1']]]
+    ] [to_advance go [accumulate [p n k j rest result]]]]
+    [finish [[rank u128]] [
+      [overflow [[large bool]] [lt] [[u128 '18446744073709551615'] rank]]
+    ] [check_finish if large [refuse [[u16 '5']]] [exact [rank]]]]
+    [exact [[rank u128]] [
+      [narrow [[value u64]] [cast u64] [rank]]
+    ] [return_exact ret [[u16 '0'] value]]]
+    [refuse [[s u16]] [] [return_refuse ret [s [u64 '0']]]]
+  ]]
+  [fn pm_validate [ptr u64 u64] [bool u64] pm_validate_contract [
+    [entry [[p ptr] [n u64] [k u64]] [
+      [full [[all u64]] [call pm_all] [n]]
+    ] [to_entry go [check [p n k [u64 '0'] all]]]]
+    [check [[p ptr] [n u64] [k u64] [i u64] [free u64]] [
+      [pending [[more bool]] [lt] [i k]]
+    ] [check_check if more [item [p n k i free]] [complete [free]]]]
+    [item [[p ptr] [n u64] [k u64] [i u64] [free u64]] [
+      [candidate [[x u64] [bit u64]] [call pm_choice] [p i n free]]
+      [valid [[found bool]] [lt] [[u64 '0'] bit]]
+      [clear [[rest u64]] [xor] [free bit]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_item if found [check [p n k j rest]] [invalid []]]]
+    [complete [[free u64]] [] [return_complete ret [[bool +] free]]]
+    [invalid [] [] [return_invalid ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn pm_after [ptr u64 u64] [bool] pm_after_contract [
+    [entry [[p ptr] [k u64] [free u64]] [] [to_entry go [search [p k free k]]]]
+    [search [[p ptr] [k u64] [free u64] [j u64]] [
+      [present [[any bool]] [lt] [[u64 '0'] j]]
+    ] [check_search if any [test [p k free j]] [suffix [p k free [u64 '0'] [bool -]]]]]
+    [test [[p ptr] [k u64] [free u64] [j u64]] [
+      [previous [[i u64]] [sub] [j [u64 '1']]]
+      [address [[q ptr]] [call pm_cell] [p i]]
+      [get [[x u64]] [load u64] [q]]
+      [current [[bit u64]] [call pm_bit] [x]]
+      [below [[prefix u64]] [sub] [bit [u64 '1']]]
+      [through [[used u64]] [or] [bit prefix]]
+      [larger [[later u64]] [inv] [used]]
+      [options [[higher u64]] [and] [free later]]
+      [release [[unused u64]] [or] [free bit]]
+      [possible [[found bool]] [lt] [[u64 '0'] higher]]
+    ] [check_test if found [pivot [p k q j unused higher]] [search [p k unused i]]]]
+    [pivot [[p ptr] [k u64] [q ptr] [j u64] [free u64] [higher u64]] [
+      [lowest [[y u64]] [call mask_select] [higher [u64 '0']]]
+      [save [] [store u64] [q y]]
+      [taken [[chosen u64]] [call pm_bit] [y]]
+      [remaining [[rest u64]] [xor] [free chosen]]
+    ] [to_pivot go [suffix [p k rest j [bool +]]]]]
+    [suffix [[p ptr] [k u64] [free u64] [i u64] [advanced bool]] [
+      [pending [[more bool]] [lt] [i k]]
+    ] [check_suffix if more [fill [p k free i advanced]] [done [advanced]]]]
+    [fill [[p ptr] [k u64] [free u64] [i u64] [advanced bool]] [
+      [next [[rest u64]] [call pm_emit] [p i free [u64 '0']]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_fill go [suffix [p k rest j advanced]]]]
+    [done [[advanced bool]] [] [return_done ret [advanced]]]
+  ]]
+  [fn permutation_next_u64 [ptr u64 u64 u64] [u16 bool] permutation_next_u64_contract [
+    [entry [[p ptr] [c u64] [n u64] [k u64]] [
+      [shape [[s u16]] [call pm_shape] [c n k]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [verify [p n k]] [refuse [s]]]]
+    [verify [[p ptr] [n u64] [k u64]] [
+      [check [[good bool] [free u64]] [call pm_validate] [p n k]]
+    ] [check_verify if good [advance [p k free]] [refuse [[u16 '4']]]]]
+    [advance [[p ptr] [k u64] [free u64]] [
+      [step [[moved bool]] [call pm_after] [p k free]]
+    ] [return_advance ret [[u16 '0'] moved]]]
+    [refuse [[s u16]] [] [return_refuse ret [s [bool -]]]]
+  ]]
+])

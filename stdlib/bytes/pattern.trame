@@ -1,0 +1,101 @@
+!s1 (name BytePattern entry match_bytes decls [
+  [fn pat_octet [ptr u64] [u8] pat_octet_contract [
+    [entry [[p ptr] [i u64]] [
+      [extend [[d i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p d]]
+      [value [[v u8]] [load u8] [q]]
+    ] [done ret [v]]]
+  ]]
+  [fn pat_slot [ptr u64] [ptr] pat_slot_contract [
+    [entry [[p ptr] [i u64]] [
+      [scale [[v u64]] [shl] [i [u8 '3']]]
+      [extend [[d i128]] [cast i128] [v]]
+      [locate [[q ptr]] [off] [p d]]
+    ] [done ret [q]]]
+  ]]
+  [fn pat_border [ptr u64] [u64] pat_border_contract [
+    [entry [[work ptr] [length u64]] [
+      [previous [[i u64]] [sub] [length [u64 '1']]]
+      [locate [[q ptr]] [call pat_slot] [work i]]
+      [load_border [[v u64]] [load u64] [q]]
+    ] [done ret [v]]]
+  ]]
+  [fn pat_extend [ptr ptr u64 u8] [u64] pat_extend_contract [
+    [entry [[needle ptr] [work ptr] [matched u64] [x u8]] []
+      [start go [loop [needle work matched x]]]]
+    [loop [[needle ptr] [work ptr] [k u64] [x u8]] [
+      [read [[y u8]] [call pat_octet] [needle k]]
+      [compare [[same bool]] [eq] [x y]]
+    ] [test if same [extend [k]] [miss [needle work k x]]]]
+    [extend [[k u64]] [
+      [increment [[v u64]] [add] [k [u64 '1']]]
+    ] [done ret [v]]]
+    [miss [[needle ptr] [work ptr] [k u64] [x u8]] [
+      [empty [[none bool]] [eq] [k [u64 '0']]]
+    ] [retry if none [stop []] [fallback [needle work k x]]]]
+    [fallback [[needle ptr] [work ptr] [k u64] [x u8]] [
+      [shorten [[j u64]] [call pat_border] [work k]]
+    ] [again go [loop [needle work j x]]]]
+    [stop [] [] [no_match ret [[u64 '0']]]]
+  ]]
+  [fn pat_table [ptr u64 ptr] [u64] pat_table_contract [
+    [entry [[needle ptr] [m u64] [work ptr]] [
+      [first [] [store u64] [work [u64 '0']]]
+    ] [start go [loop [needle m work [u64 '1'] [u64 '0']]]]]
+    [loop [[needle ptr] [m u64] [work ptr] [i u64] [k u64]] [
+      [end [[all bool]] [eq] [i m]]
+    ] [test if all [finish [k]] [step [needle m work i k]]]]
+    [step [[needle ptr] [m u64] [work ptr] [i u64] [k u64]] [
+      [read [[x u8]] [call pat_octet] [needle i]]
+      [advance [[v u64]] [call pat_extend] [needle work k x]]
+      [slot [[q ptr]] [call pat_slot] [work i]]
+      [save [] [store u64] [q v]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [again go [loop [needle m work j v]]]]
+    [finish [[v u64]] [] [done ret [v]]]
+  ]]
+  [fn match_bytes [ptr u64 u64 ptr u64 ptr u64 bool] [u16 u64 u64 u64] match_bytes_contract [
+    [entry [[p ptr] [n u64] [from u64] [needle ptr] [m u64] [work ptr] [c u64] [overlap bool]] [
+      [offset [[valid bool]] [le] [from n]]
+      [shape [[fits bool]] [le] [c [u64 '2305843009213693951']]]
+      [domain [[ok bool]] [and] [valid fits]]
+    ] [guard if ok [size [p n from needle m work c overlap]] [bad []]]]
+    [size [[p ptr] [n u64] [from u64] [needle ptr] [m u64] [work ptr] [c u64] [overlap bool]] [
+      [remaining [[left u64]] [sub] [n from]]
+      [empty [[none bool]] [eq] [m [u64 '0']]]
+    ] [zero if none [boundaries [from n left]] [possible [p n from needle m work c overlap left]]]]
+    [boundaries [[from u64] [n u64] [left u64]] [
+      [increment [[v u64]] [addw] [left [u64 '1']]]
+      [representable [[ok bool]] [lt] [left v]]
+    ] [check if ok [finish [from n v]] [overflow []]]]
+    [possible [[p ptr] [n u64] [from u64] [needle ptr] [m u64] [work ptr] [c u64] [overlap bool] [left u64]] [
+      [longer [[absent bool]] [lt] [left m]]
+    ] [skip if absent [finish [n n [u64 '0']]] [space [p n from needle m work c overlap]]]]
+    [space [[p ptr] [n u64] [from u64] [needle ptr] [m u64] [work ptr] [c u64] [overlap bool]] [
+      [capacity [[enough bool]] [le] [m c]]
+    ] [scratch if enough [prepare [p n from needle m work overlap]] [short []]]]
+    [prepare [[p ptr] [n u64] [from u64] [needle ptr] [m u64] [work ptr] [overlap bool]] [
+      [build [[border u64]] [call pat_table] [needle m work]]
+      [policy [[resume u64]] [select] [overlap border [u64 '0']]]
+    ] [start go [loop [p n from needle m work resume [u64 '0'] n n [u64 '0']]]]]
+    [loop [[p ptr] [n u64] [i u64] [needle ptr] [m u64] [work ptr] [resume u64] [k u64] [first u64] [last u64] [count u64]] [
+      [read [[x u8]] [call pat_octet] [p i]]
+      [scan [[v u64]] [call pat_extend] [needle work k x]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [complete [[hit bool]] [eq] [v m]]
+    ] [test if hit [found [p n j needle m work resume first count]] [advance [p n j needle m work resume v first last count]]]]
+    [found [[p ptr] [n u64] [j u64] [needle ptr] [m u64] [work ptr] [resume u64] [first u64] [count u64]] [
+      [begin [[at u64]] [sub] [j m]]
+      [initial [[new bool]] [eq] [count [u64 '0']]]
+      [earliest [[a u64]] [select] [new at first]]
+      [increase [[b u64]] [add] [count [u64 '1']]]
+    ] [record go [advance [p n j needle m work resume resume a at b]]]]
+    [advance [[p ptr] [n u64] [i u64] [needle ptr] [m u64] [work ptr] [resume u64] [k u64] [first u64] [last u64] [count u64]] [
+      [end [[all bool]] [eq] [i n]]
+    ] [again if all [finish [first last count]] [loop [p n i needle m work resume k first last count]]]]
+    [finish [[a u64] [b u64] [v u64]] [] [done ret [[u16 '0'] a b v]]]
+    [bad [] [] [invalid ret [[u16 '3'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [short [] [] [small ret [[u16 '2'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [overflow [] [] [large ret [[u16 '4'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+])

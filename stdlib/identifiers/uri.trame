@@ -1,0 +1,350 @@
+!s1 (name Uri entry uri_reference decls [
+  [import ipv6_read procedure ipv6_read_contract]
+  [fn ur_read [ptr u64] [u8] ur_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [extend [[offset i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p offset]]
+      [read [[value u8]] [load u8] [q]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn ur_alpha [u8] [bool] ur_alpha_contract [
+    [entry [[x u8]] [
+      [lower [[folded u8]] [or] [x [u8 '32']]]
+      [offset [[d u8]] [subw] [folded [u8 '97']]]
+      [test [[ok bool]] [lt] [d [u8 '26']]]
+    ] [return_entry ret [ok]]]
+  ]]
+  [fn ur_hex [u8] [bool] ur_hex_contract [
+    [entry [[x u8]] [
+      [value [[d u8]] [subw] [x [u8 '48']]]
+      [number [[digit bool]] [lt] [d [u8 '10']]]
+      [lower [[y u8]] [or] [x [u8 '32']]]
+      [index [[a u8]] [subw] [y [u8 '97']]]
+      [alpha [[letter bool]] [lt] [a [u8 '6']]]
+      [valid [[ok bool]] [or] [digit letter]]
+    ] [return_entry ret [ok]]]
+  ]]
+  [fn ur_seek [ptr u64 u64 u8 u8 u8] [u64] ur_seek_contract [
+    [scan [[p ptr] [i u64] [end u64] [a u8] [b u8] [c u8]] [
+      [left [[more bool]] [lt] [i end]]
+    ] [check_scan if more [byte [p i end a b c]] [done [i]]]]
+    [byte [[p ptr] [i u64] [end u64] [a u8] [b u8] [c u8]] [
+      [read [[x u8]] [call ur_read] [p i]]
+      [first [[fst bool]] [eq] [x a]]
+      [second [[snd bool]] [eq] [x b]]
+      [third [[last bool]] [eq] [x c]]
+      [either [[pair bool]] [or] [fst snd]]
+      [match [[found bool]] [or] [pair last]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_byte if found [done [i]] [scan [p j end a b c]]]]
+    [done [[i u64]] [] [return_done ret [i]]]
+  ]]
+  [fn ur_literal [u8 u8] [bool] ur_literal_contract [
+    [entry [[x u8] [mode u8]] [
+      [letter [[a bool]] [call ur_alpha] [x]]
+      [value [[d u8]] [subw] [x [u8 '48']]]
+      [digit [[b bool]] [lt] [d [u8 '10']]]
+      [alnum [[plain bool]] [or] [a b]]
+      [bit_index [[bit u8]] [and] [x [u8 '63']]]
+      [set [[bits u64]] [lsr] [[u64 '2882444301436977152'] bit]]
+      [mask [[low u64]] [and] [bits [u64 '1']]]
+      [member [[special bool]] [eq] [low [u64 '1']]]
+      [bound [[small bool]] [lt] [x [u8 '64']]]
+      [symbol [[punct bool]] [and] [small special]]
+      [underscore [[under bool]] [eq] [x [u8 '95']]]
+      [tilde [[wave bool]] [eq] [x [u8 '126']]]
+      [other [[sub bool]] [or] [under wave]]
+      [marks [[symbol bool]] [or] [punct sub]]
+      [base [[common bool]] [or] [plain symbol]]
+      [colon [[pair bool]] [eq] [x [u8 '58']]]
+      [extra [[allow_pair bool]] [lt] [[u8 '0'] mode]]
+      [user [[pair_ok bool]] [and] [pair allow_pair]]
+      [userinfo [[basic bool]] [or] [common pair_ok]]
+      [at [[tag bool]] [eq] [x [u8 '64']]]
+      [slash [[sep bool]] [eq] [x [u8 '47']]]
+      [path [[delimit bool]] [or] [tag sep]]
+      [range [[shifted u8]] [subw] [mode [u8 '2']]]
+      [hierarchical [[path bool]] [lt] [shifted [u8 '2']]]
+      [part [[path_extra bool]] [and] [delimit path]]
+      [question [[query bool]] [eq] [x [u8 '63']]]
+      [fields [[suffix bool]] [eq] [mode [u8 '3']]]
+      [query_only [[query_extra bool]] [and] [query suffix]]
+      [extra_marks [[more bool]] [or] [path_extra query_extra]]
+      [accept [[ok bool]] [or] [basic more]]
+    ] [return_entry ret [ok]]]
+  ]]
+  [fn ur_lex [ptr u64 u64 u8] [bool] ur_lex_contract [
+    [loop [[p ptr] [i u64] [end u64] [mode u8]] [
+      [remaining [[more bool]] [lt] [i end]]
+    ] [check_loop if more [byte [p i end mode]] [success []]]]
+    [byte [[p ptr] [i u64] [end u64] [mode u8]] [
+      [read [[x u8]] [call ur_read] [p i]]
+      [escape [[percent bool]] [eq] [x [u8 '37']]]
+    ] [check_byte if percent [escaped [p i end mode]] [literal [p i end mode x]]]]
+    [literal [[p ptr] [i u64] [end u64] [mode u8] [x u8]] [
+      [validate [[valid bool]] [call ur_literal] [x mode]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_literal if valid [loop [p j end mode]] [error []]]]
+    [escaped [[p ptr] [i u64] [end u64] [mode u8]] [
+      [length [[left u64]] [sub] [end i]]
+      [room [[fits bool]] [le] [[u64 '3'] left]]
+      [limit [[permitted bool]] [lt] [mode [u8 '4']]]
+      [allowed [[possible bool]] [and] [fits permitted]]
+    ] [check_escaped if possible [pair [p i end mode]] [error []]]]
+    [pair [[p ptr] [i u64] [end u64] [mode u8]] [
+      [first [[j u64]] [add] [i [u64 '1']]]
+      [second [[k u64]] [add] [i [u64 '2']]]
+      [read_a [[a u8]] [call ur_read] [p j]]
+      [read_b [[b u8]] [call ur_read] [p k]]
+      [high [[one bool]] [call ur_hex] [a]]
+      [low [[two bool]] [call ur_hex] [b]]
+      [both [[ok bool]] [and] [one two]]
+      [skip [[next u64]] [add] [i [u64 '3']]]
+    ] [check_pair if ok [loop [p next end mode]] [error []]]]
+    [success [] [] [return_success ret [[bool +]]]]
+    [error [] [] [return_error ret [[bool -]]]]
+  ]]
+  [fn ur_future [ptr u64 u64] [bool] ur_future_contract [
+    [entry [[p ptr] [start u64] [end u64]] [] [to_entry go [hex [p start end start]]]]
+    [hex [[p ptr] [start u64] [end u64] [i u64]] [
+      [left [[more bool]] [lt] [i end]]
+    ] [check_hex if more [digit [p start end i]] [invalid []]]]
+    [digit [[p ptr] [start u64] [end u64] [i u64]] [
+      [read [[x u8]] [call ur_read] [p i]]
+      [hex_digit [[digit bool]] [call ur_hex] [x]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_digit if digit [hex [p start end j]] [dot [p start end i j x]]]]
+    [dot [[p ptr] [start u64] [end u64] [i u64] [j u64] [x u8]] [
+      [first [[version bool]] [lt] [start i]]
+      [separator [[point bool]] [eq] [x [u8 '46']]]
+      [remaining [[any bool]] [lt] [j end]]
+      [syntax [[prefix bool]] [and] [version point]]
+      [test [[valid bool]] [and] [prefix any]]
+    ] [check_dot if valid [suffix [p j end]] [invalid []]]]
+    [suffix [[p ptr] [j u64] [end u64]] [
+      [check [[ok bool]] [call ur_lex] [p j end [u8 '4']]]
+    ] [return_suffix ret [ok]]]
+    [invalid [] [] [return_invalid ret [[bool -]]]]
+  ]]
+  [fn ur_bracket [ptr u64 u64] [bool] ur_bracket_contract [
+    [entry [[p ptr] [begin u64] [stop u64]] [
+      [remaining [[possible bool]] [lt] [begin stop]]
+    ] [check_entry if possible [literal [p begin stop]] [invalid []]]]
+    [literal [[p ptr] [begin u64] [stop u64]] [
+      [start [[x u8]] [call ur_read] [p begin]]
+      [fold [[y u8]] [or] [x [u8 '32']]]
+      [version [[future bool]] [eq] [y [u8 '118']]]
+      [advance [[j u64]] [add] [begin [u64 '1']]]
+    ] [check_literal if future [future [p j stop]] [ipv6 [p begin stop]]]]
+    [future [[p ptr] [j u64] [stop u64]] [
+      [validate [[accepted bool]] [call ur_future] [p j stop]]
+    ] [return_future ret [accepted]]]
+    [ipv6 [[p ptr] [begin u64] [stop u64]] [
+      [length [[n u64]] [sub] [stop begin]]
+      [extend [[delta i128]] [cast i128] [begin]]
+      [locate [[src ptr]] [off] [p delta]]
+      [parse [[s u16] [hi u64] [lo u64]] [call ipv6_read] [src n]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [return_ipv6 ret [ok]]]
+    [invalid [] [] [return_invalid ret [[bool -]]]]
+  ]]
+  [fn ur_host [ptr u64 u64] [bool u64] ur_host_contract [
+    [entry [[p ptr] [n u64] [start u64]] [
+      [left [[nonempty bool]] [lt] [start n]]
+    ] [check_entry if nonempty [first [p n start]] [empty [n]]]]
+    [empty [[n u64]] [] [return_empty ret [[bool +] n]]]
+    [first [[p ptr] [n u64] [start u64]] [
+      [read [[x u8]] [call ur_read] [p start]]
+      [opening [[bracket bool]] [eq] [x [u8 '91']]]
+    ] [check_first if bracket [close [p n start]] [name [p n start]]]]
+    [name [[p ptr] [n u64] [start u64]] [
+      [colon [[end u64]] [call ur_seek] [p start n [u8 '58'] [u8 '58'] [u8 '58']]]
+      [valid [[ok bool]] [call ur_lex] [p start end [u8 '0']]]
+    ] [return_name ret [ok end]]]
+    [close [[p ptr] [n u64] [start u64]] [
+      [inside [[begin u64]] [add] [start [u64 '1']]]
+      [search [[stop u64]] [call ur_seek] [p begin n [u8 '93'] [u8 '93'] [u8 '93']]]
+      [found [[done bool]] [lt] [stop n]]
+    ] [check_close if done [literal [p begin stop]] [fail []]]]
+    [literal [[p ptr] [begin u64] [stop u64]] [
+      [check [[allowed bool]] [call ur_bracket] [p begin stop]]
+      [after [[next u64]] [add] [stop [u64 '1']]]
+    ] [return_literal ret [allowed next]]]
+    [fail [] [] [return_fail ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn ur_port_text [ptr u64 u64] [bool] ur_port_text_contract [
+    [loop [[p ptr] [i u64] [end u64]] [
+      [remaining [[more bool]] [lt] [i end]]
+    ] [check_loop if more [byte [p i end]] [done []]]]
+    [byte [[p ptr] [i u64] [end u64]] [
+      [read [[x u8]] [call ur_read] [p i]]
+      [value [[d u8]] [subw] [x [u8 '48']]]
+      [digit [[valid bool]] [lt] [d [u8 '10']]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_byte if valid [loop [p j end]] [fail []]]]
+    [done [] [] [return_done ret [[bool +]]]]
+    [fail [] [] [return_fail ret [[bool -]]]]
+  ]]
+  [fn uri_authority [ptr u64] [u16 u64 u64] uri_authority_contract [
+    [entry [[p ptr] [n u64]] [
+      [prefix [[at u64]] [call ur_seek] [p [u64 '0'] n [u8 '64'] [u8 '64'] [u8 '64']]]
+      [info [[any bool]] [lt] [at n]]
+    ] [check_entry if any [user [p n at]] [host [p n [u64 '0']]]]]
+    [user [[p ptr] [n u64] [at u64]] [
+      [lex [[valid bool]] [call ur_lex] [p [u64 '0'] at [u8 '1']]]
+      [after [[start u64]] [add] [at [u64 '1']]]
+    ] [check_user if valid [host [p n start]] [invalid []]]]
+    [host [[p ptr] [n u64] [start u64]] [
+      [parse [[ok bool] [end u64]] [call ur_host] [p n start]]
+    ] [check_host if ok [suffix [p n start end]] [invalid []]]]
+    [suffix [[p ptr] [n u64] [start u64] [end u64]] [
+      [tail [[port bool]] [lt] [end n]]
+    ] [check_suffix if port [separator [p n start end]] [done [start end]]]]
+    [separator [[p ptr] [n u64] [start u64] [end u64]] [
+      [read [[x u8]] [call ur_read] [p end]]
+      [colon [[found bool]] [eq] [x [u8 '58']]]
+      [first [[i u64]] [add] [end [u64 '1']]]
+    ] [check_separator if found [number [p n start end i]] [invalid []]]]
+    [number [[p ptr] [n u64] [start u64] [end u64] [i u64]] [
+      [digits [[accepted bool]] [call ur_port_text] [p i n]]
+    ] [check_number if accepted [done [start end]] [invalid []]]]
+    [done [[start u64] [end u64]] [] [return_done ret [[u16 '0'] start end]]]
+    [invalid [] [] [return_invalid ret [[u16 '4'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn uri_port [ptr u64] [u16 u16] uri_port_contract [
+    [entry [[p ptr] [n u64]] [
+      [present [[any bool]] [lt] [[u64 '0'] n]]
+    ] [check_entry if any [loop [p n [u64 '0'] [u32 '0']]] [empty []]]]
+    [empty [] [] [return_empty ret [[u16 '1'] [u16 '0']]]]
+    [loop [[p ptr] [n u64] [i u64] [value u32]] [
+      [read [[x u8]] [call ur_read] [p i]]
+      [offset [[d u8]] [subw] [x [u8 '48']]]
+      [digit [[numeric bool]] [lt] [d [u8 '10']]]
+      [widen [[a u32]] [cast u32] [d]]
+      [multiply [[tens u32]] [mul] [value [u32 '10']]]
+      [combine [[v u32]] [add] [tens a]]
+      [limit [[fit bool]] [le] [v [u32 '65535']]]
+      [valid [[ok bool]] [and] [numeric fit]]
+    ] [check_loop if ok [advance [p n i v]] [invalid []]]]
+    [advance [[p ptr] [n u64] [i u64] [v u32]] [
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [remaining [[more bool]] [lt] [j n]]
+    ] [check_advance if more [loop [p n j v]] [done [v]]]]
+    [done [[v u32]] [
+      [narrow [[result u16]] [cast u16] [v]]
+    ] [return_done ret [[u16 '0'] result]]]
+    [invalid [] [] [return_invalid ret [[u16 '4'] [u16 '0']]]]
+  ]]
+  [fn ur_scheme [ptr u64] [bool u64] ur_scheme_contract [
+    [entry [[p ptr] [end u64]] [
+      [search [[stop u64]] [call ur_seek] [p [u64 '0'] end [u8 '47'] [u8 '58'] [u8 '58']]]
+      [found [[any bool]] [lt] [stop end]]
+    ] [check_entry if any [test [p stop]] [relative []]]]
+    [test [[p ptr] [stop u64]] [
+      [read [[x u8]] [call ur_read] [p stop]]
+      [colon [[absolute bool]] [eq] [x [u8 '58']]]
+    ] [check_test if absolute [size [p stop]] [relative []]]]
+    [relative [] [] [return_relative ret [[bool +] [u64 '0']]]]
+    [size [[p ptr] [stop u64]] [
+      [nonempty [[prefix bool]] [lt] [[u64 '0'] stop]]
+    ] [check_size if prefix [initial [p stop]] [invalid []]]]
+    [initial [[p ptr] [stop u64]] [
+      [head [[ch u8]] [call ur_read] [p [u64 '0']]]
+      [alpha [[letter bool]] [call ur_alpha] [ch]]
+    ] [check_initial if letter [loop [p stop [u64 '1']]] [invalid []]]]
+    [loop [[p ptr] [stop u64] [i u64]] [
+      [left [[more bool]] [lt] [i stop]]
+    ] [check_loop if more [byte [p stop i]] [done [stop]]]]
+    [byte [[p ptr] [stop u64] [i u64]] [
+      [next [[x u8]] [call ur_read] [p i]]
+      [class [[a bool]] [call ur_alpha] [x]]
+      [value [[d u8]] [subw] [x [u8 '48']]]
+      [number [[b bool]] [lt] [d [u8 '10']]]
+      [alnum [[plain bool]] [or] [a b]]
+      [plus [[c bool]] [eq] [x [u8 '43']]]
+      [hyphen [[e bool]] [eq] [x [u8 '45']]]
+      [point [[f bool]] [eq] [x [u8 '46']]]
+      [pair [[pair bool]] [or] [c e]]
+      [symbol [[mark bool]] [or] [pair f]]
+      [syntax [[valid bool]] [or] [plain mark]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_byte if valid [loop [p stop j]] [invalid []]]]
+    [done [[stop u64]] [
+      [after [[result u64]] [add] [stop [u64 '1']]]
+    ] [return_done ret [[bool +] result]]]
+    [invalid [] [] [return_invalid ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn ur_path [ptr u64 u64] [bool u64] ur_path_contract [
+    [entry [[p ptr] [after u64] [end u64]] [
+      [length [[n u64]] [sub] [end after]]
+      [minimum [[enough bool]] [le] [[u64 '2'] n]]
+    ] [check_entry if enough [prefix [p after end]] [absent [after]]]]
+    [prefix [[p ptr] [after u64] [end u64]] [
+      [second [[i u64]] [add] [after [u64 '1']]]
+      [left [[x u8]] [call ur_read] [p after]]
+      [right [[y u8]] [call ur_read] [p i]]
+      [first_slash [[a bool]] [eq] [x [u8 '47']]]
+      [second_slash [[b bool]] [eq] [y [u8 '47']]]
+      [two [[pair bool]] [and] [a b]]
+    ] [check_prefix if pair [authority [p after end]] [absent [after]]]]
+    [authority [[p ptr] [after u64] [end u64]] [
+      [start [[begin u64]] [add] [after [u64 '2']]]
+      [slash [[path u64]] [call ur_seek] [p begin end [u8 '47'] [u8 '47'] [u8 '47']]]
+      [extent [[len u64]] [sub] [path begin]]
+      [empty [[missing bool]] [eq] [len [u64 '0']]]
+    ] [check_authority if missing [absent [path]] [validate [p begin path len]]]]
+    [validate [[p ptr] [begin u64] [path u64] [len u64]] [
+      [extend [[at i128]] [cast i128] [begin]]
+      [locate [[q ptr]] [off] [p at]]
+      [parse [[status u16] [start u64] [end u64]] [call uri_authority] [q len]]
+      [success [[ok bool]] [eq] [status [u16 '0']]]
+    ] [return_validate ret [ok path]]]
+    [absent [[path u64]] [] [return_absent ret [[bool +] path]]]
+  ]]
+  [fn uri_reference [ptr u64] [u16 u64 u64 u64 u64] uri_reference_contract [
+    [entry [[p ptr] [n u64]] [
+      [hash [[frag u64]] [call ur_seek] [p [u64 '0'] n [u8 '35'] [u8 '35'] [u8 '35']]]
+      [question [[stop u64]] [call ur_seek] [p [u64 '0'] frag [u8 '63'] [u8 '63'] [u8 '63']]]
+      [prefix [[valid bool] [after u64]] [call ur_scheme] [p stop]]
+    ] [check_entry if valid [base [p n stop frag after]] [invalid []]]]
+    [base [[p ptr] [n u64] [stop u64] [frag u64] [after u64]] [
+      [hierarchy [[allowed bool] [path u64]] [call ur_path] [p after stop]]
+    ] [check_base if allowed [components [p n stop frag after path]] [invalid []]]]
+    [components [[p ptr] [n u64] [stop u64] [frag u64] [after u64] [path u64]] [
+      [query [[has_query bool]] [lt] [stop frag]]
+      [fragment [[has_hash bool]] [lt] [frag n]]
+      [query_offset [[q_delta u64]] [select] [has_query [u64 '1'] [u64 '0']]]
+      [hash_offset [[h_delta u64]] [select] [has_hash [u64 '1'] [u64 '0']]]
+      [query_start [[q u64]] [add] [stop q_delta]]
+      [hash_start [[h u64]] [add] [frag h_delta]]
+      [path_text [[a bool]] [call ur_lex] [p path stop [u8 '2']]]
+      [query_text [[b bool]] [call ur_lex] [p q frag [u8 '3']]]
+      [fragment_text [[c bool]] [call ur_lex] [p h n [u8 '3']]]
+      [first [[parts bool]] [and] [a b]]
+      [complete [[ok bool]] [and] [parts c]]
+      [query_mark [[mark u64]] [select] [has_query stop n]]
+    ] [check_components if ok [done [after path mark frag]] [invalid []]]]
+    [done [[after u64] [path u64] [mark u64] [frag u64]] [] [return_done ret [[u16 '0'] after path mark frag]]]
+    [invalid [] [] [return_invalid ret [[u16 '4'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn query_next [ptr u64 u64] [u16 u64 u64 u64 u64] query_next_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [cursor [[ok bool]] [le] [i n]]
+    ] [check_entry if ok [check [p n i]] [invalid []]]]
+    [check [[p ptr] [n u64] [i u64]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [check_check if more [scan [p n i]] [exhausted [n]]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [exhausted [[n u64]] [] [return_exhausted ret [[u16 '1'] n n n n]]]
+    [scan [[p ptr] [n u64] [i u64]] [
+      [boundary [[end u64]] [call ur_seek] [p i n [u8 '38'] [u8 '38'] [u8 '38']]]
+      [split [[key u64]] [call ur_seek] [p i end [u8 '61'] [u8 '61'] [u8 '61']]]
+      [assign [[has bool]] [lt] [key end]]
+      [delimiter [[closed bool]] [lt] [end n]]
+      [offset [[skip u64]] [select] [has [u64 '1'] [u64 '0']]]
+      [suffix [[step u64]] [select] [closed [u64 '1'] [u64 '0']]]
+      [value [[start u64]] [add] [key skip]]
+      [advance [[next u64]] [add] [end step]]
+    ] [return_scan ret [[u16 '0'] key start end next]]]
+  ]]
+])

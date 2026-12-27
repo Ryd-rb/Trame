@@ -1,0 +1,130 @@
+!s1 (name Roots entry f32_sqrt decls [
+  [fn f32_sqrt [u32] [u16 u32] f32_sqrt_contract [
+    [entry [[x u32]] [
+      [magnitude [[a u32]] [and] [x [u32 '2147483647']]]
+      [not_number [[nan bool]] [lt] [[u32 '2139095040'] a]]
+    ] [check_entry if nan [undefined [a]] [classified [x a]]]]
+    [undefined [[a u32]] [
+      [payload [[signal bool]] [lt] [a [u32 '2143289344']]]
+      [flag [[flags u16]] [select] [signal [u16 '1'] [u16 '0']]]
+    ] [return_undefined ret [flags [u32 '2143289344']]]]
+    [classified [[x u32] [a u32]] [
+      [is_zero [[zero bool]] [eq] [a [u32 '0']]]
+      [positive_infinity [[inf bool]] [eq] [x [u32 '2139095040']]]
+      [identity [[same bool]] [or] [zero inf]]
+    ] [check_classified if same [exact [x]] [check_sign [x a]]]]
+    [exact [[x u32]] [] [return_exact ret [[u16 '0'] x]]]
+    [check_sign [[x u32] [a u32]] [
+      [negative [[invalid bool]] [le] [[u32 '2147483648'] x]]
+    ] [check_check_sign if invalid [negative_value []] [unpack [a]]]]
+    [negative_value [] [] [return_negative_value ret [[u16 '1'] [u32 '2143289344']]]]
+    [unpack [[a u32]] [
+      [expand [[mag u64]] [cast u64] [a]]
+      [index [[e u64]] [lsr] [mag [u8 '23']]]
+      [fraction [[f u64]] [and] [mag [u64 '8388607']]]
+      [normal [[full bool]] [lt] [[u64 '0'] e]]
+    ] [check_unpack if full [direct [e f]] [lift [[u64 '257'] f]]]]
+    [direct [[e u64] [f u64]] [
+      [bias [[exp u64]] [add] [e [u64 '256']]]
+      [implicit [[mant u64]] [or] [f [u64 '8388608']]]
+    ] [to_direct go [prepare [exp mant]]]]
+    [lift [[e u64] [f u64]] [
+      [double [[mant u64]] [shl] [f [u8 '1']]]
+      [less [[exp u64]] [sub] [e [u64 '1']]]
+      [visible [[ready bool]] [le] [[u64 '8388608'] mant]]
+    ] [check_lift if ready [prepare [exp mant]] [lift [exp mant]]]]
+    [prepare [[e u64] [mant u64]] [
+      [adjust [[raw u64]] [sub] [e [u64 '129']]]
+      [parity [[low u64]] [and] [raw [u64 '1']]]
+      [position [[shift u64]] [add] [low [u64 '23']]]
+      [count [[k u8]] [cast u8] [shift]]
+      [scale [[field u64]] [lsr] [raw [u8 '1']]]
+      [radicand [[arg u64]] [shl] [mant k]]
+    ] [to_prepare go [approx [field arg [u64 '16777216']]]]]
+    [approx [[field u64] [a u64] [x u64]] [
+      [divide [[q u64]] [div] [a x]]
+      [improve [[step bool]] [lt] [q x]]
+    ] [check_approx if step [move [field a x q]] [round [field a x]]]]
+    [move [[field u64] [a u64] [x u64] [q u64]] [
+      [plus [[total u64]] [add] [x q]]
+      [bisect [[next u64]] [lsr] [total [u8 '1']]]
+    ] [to_move go [approx [field a next]]]]
+    [round [[field u64] [a u64] [x u64]] [
+      [square [[product u64]] [mul] [x x]]
+      [remain [[r u64]] [sub] [a product]]
+      [nearest [[up bool]] [lt] [x r]]
+      [increment [[one u64]] [select] [up [u64 '1'] [u64 '0']]]
+      [rounded [[top u64]] [add] [x one]]
+      [base [[below u64]] [sub] [field [u64 '1']]]
+      [shift [[prefix u64]] [shl] [below [u8 '23']]]
+      [join [[result u64]] [add] [prefix top]]
+      [reduce [[bits u32]] [cast u32] [result]]
+      [perfect [[whole bool]] [eq] [r [u64 '0']]]
+      [status [[flags u16]] [select] [whole [u16 '0'] [u16 '16']]]
+    ] [return_round ret [flags bits]]]
+  ]]
+  [fn f64_sqrt [u64] [u16 u64] f64_sqrt_contract [
+    [entry [[x u64]] [
+      [magnitude [[a u64]] [and] [x [u64 '9223372036854775807']]]
+      [not_number [[nan bool]] [lt] [[u64 '9218868437227405312'] a]]
+    ] [check_entry if nan [undefined [a]] [classified [x a]]]]
+    [undefined [[a u64]] [
+      [payload [[signal bool]] [lt] [a [u64 '9221120237041090560']]]
+      [flag [[flags u16]] [select] [signal [u16 '1'] [u16 '0']]]
+    ] [return_undefined ret [flags [u64 '9221120237041090560']]]]
+    [classified [[x u64] [a u64]] [
+      [is_zero [[zero bool]] [eq] [a [u64 '0']]]
+      [positive_infinity [[inf bool]] [eq] [x [u64 '9218868437227405312']]]
+      [identity [[same bool]] [or] [zero inf]]
+    ] [check_classified if same [exact [x]] [check_sign [x a]]]]
+    [exact [[x u64]] [] [return_exact ret [[u16 '0'] x]]]
+    [check_sign [[x u64] [a u64]] [
+      [negative [[invalid bool]] [le] [[u64 '9223372036854775808'] x]]
+    ] [check_check_sign if invalid [negative_value []] [unpack [a]]]]
+    [negative_value [] [] [return_negative_value ret [[u16 '1'] [u64 '9221120237041090560']]]]
+    [unpack [[mag u64]] [
+      [index [[e u64]] [lsr] [mag [u8 '52']]]
+      [fraction [[f u64]] [and] [mag [u64 '4503599627370495']]]
+      [normal [[full bool]] [lt] [[u64 '0'] e]]
+    ] [check_unpack if full [direct [e f]] [lift [[u64 '2049'] f]]]]
+    [direct [[e u64] [f u64]] [
+      [bias [[exp u64]] [add] [e [u64 '2048']]]
+      [implicit [[mant u64]] [or] [f [u64 '4503599627370496']]]
+    ] [to_direct go [prepare [exp mant]]]]
+    [lift [[e u64] [f u64]] [
+      [double [[mant u64]] [shl] [f [u8 '1']]]
+      [less [[exp u64]] [sub] [e [u64 '1']]]
+      [visible [[ready bool]] [le] [[u64 '4503599627370496'] mant]]
+    ] [check_lift if ready [prepare [exp mant]] [lift [exp mant]]]]
+    [prepare [[e u64] [mant u64]] [
+      [adjust [[raw u64]] [sub] [e [u64 '1025']]]
+      [parity [[low u64]] [and] [raw [u64 '1']]]
+      [position [[shift u64]] [add] [low [u64 '52']]]
+      [count [[k u8]] [cast u8] [shift]]
+      [scale [[field u64]] [lsr] [raw [u8 '1']]]
+      [widen [[large u128]] [cast u128] [mant]]
+      [radicand [[arg u128]] [shl] [large k]]
+    ] [to_prepare go [approx [field arg [u128 '9007199254740992']]]]]
+    [approx [[field u64] [a u128] [x u128]] [
+      [divide [[q u128]] [div] [a x]]
+      [improve [[step bool]] [lt] [q x]]
+    ] [check_approx if step [move [field a x q]] [round [field a x]]]]
+    [move [[field u64] [a u128] [x u128] [q u128]] [
+      [plus [[total u128]] [add] [x q]]
+      [bisect [[next u128]] [lsr] [total [u8 '1']]]
+    ] [to_move go [approx [field a next]]]]
+    [round [[field u64] [a u128] [x u128]] [
+      [square [[product u128]] [mul] [x x]]
+      [remain [[r u128]] [sub] [a product]]
+      [nearest [[up bool]] [lt] [x r]]
+      [increment [[one u128]] [select] [up [u128 '1'] [u128 '0']]]
+      [rounded [[top u128]] [add] [x one]]
+      [reduce [[sig u64]] [cast u64] [top]]
+      [base [[below u64]] [sub] [field [u64 '1']]]
+      [shift [[prefix u64]] [shl] [below [u8 '52']]]
+      [join [[result u64]] [add] [prefix sig]]
+      [perfect [[whole bool]] [eq] [r [u128 '0']]]
+      [status [[flags u16]] [select] [whole [u16 '0'] [u16 '16']]]
+    ] [return_round ret [flags result]]]
+  ]]
+])

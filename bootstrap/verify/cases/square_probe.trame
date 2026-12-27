@@ -1,0 +1,15 @@
+!s1 (name SquareProbe entry failure_probe_u64 decls [
+  [fn failure_probe_u64 [ptr u64] [u16] failure_probe_u64_contract [
+    [entry [[p ptr] [x u64]] [
+      [first [[floor u64]] [load u64] [p]]
+      [allowed [[valid bool]] [le] [floor x]]
+    ] [check_entry if valid [evaluate [x]] [unknown []]]]
+    [unknown [] [] [return_unknown ret [[u16 '65535']]]]
+    [evaluate [[x u64]] [
+      [wide [[y u128]] [cast u128] [x]]
+      [square [[value u128]] [mul] [y y]]
+      [limit [[overflow bool]] [lt] [[u128 '18446744073709551615'] value]]
+      [verdict [[state u16]] [select] [overflow [u16 '1'] [u16 '0']]]
+    ] [return_evaluate ret [state]]]
+  ]]
+])

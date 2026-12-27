@@ -1,0 +1,278 @@
+!s2 (name RecoveryLibraryInflateControls decls [
+ [fn r_i_bits u64 [input:m n position:m width] [
+  [let at [get64 position 0]] [if [gt width [sub [mul n 8] at]] [[return r_none]]] [let value 0]
+  [for bit 0 width [[let offset [add at bit]] [set value [or value [shl [and [lsr [get8 input [div offset 8]] [rem offset 8]] 1] bit]]]]]
+  [put64 position 0 [add at width]] [return value]
+ ]]
+ [fn r_i_tree b [lengths:m count limit single:b empty:b codes:m stats:m] [
+  [for at 0 33 [[put64 stats [mul at 8] 0]]] [let total 0] [let maximum 0]
+  [for symbol 0 count [
+   [let bits [r_l_at lengths symbol]] [if [gt bits limit] [[return -]]] [put64 stats [mul bits 8] [add [r_l_at stats bits] 1]]
+   [if [ne bits 0] [[set total [add total 1]] [if [gt bits maximum] [[set maximum bits]]]]]
+  ]] [put64 stats 256 maximum] [if [eq total 0] [[return empty]]] [let slots 1]
+  [for bits 1 [add limit 1] [[set slots [mul slots 2]] [if [gt [r_l_at stats bits] slots] [[return -]]] [set slots [sub slots [r_l_at stats bits]]]]]
+  [if [both [ne slots 0] [not [both single [both [eq total 1] [eq [r_l_at stats 1] 1]]]]] [[return -]]]
+  [for symbol 0 count [
+   [let bits [r_l_at lengths symbol]] [let code 0]
+   [if [ne bits 0] [[for prior 1 bits [[set code [add code [shl [r_l_at stats prior] [sub bits prior]]]]]] [let rank [add 16 bits]] [set code [add code [r_l_at stats rank]]] [put64 stats [mul rank 8] [add [r_l_at stats rank] 1]]]]
+   [put64 codes [mul symbol 8] code]
+  ]] [return +]
+ ]]
+ [fn r_i_symbol u64 [input:m n position:m lengths:m codes:m count maximum] [
+  [let code 0] [for bits 1 [add maximum 1] [
+   [let value [r_i_bits input n position 1]] [if [eq value r_none] [[return r_none]]] [set code [add [mul code 2] value]]
+   [for symbol 0 count [[if [both [eq [r_l_at lengths symbol] bits] [eq [r_l_at codes symbol] code]] [[return symbol]]]]]
+  ]] [return r_none]
+ ]]
+ [fn r_i_fixed v [work:m] [
+  [let ll [getm work 1]] [let dd [getm work 2]]
+  [for symbol 0 288 [[put64 ll [mul symbol 8] [select [le symbol 143] 8 [select [le symbol 255] 9 [select [le symbol 279] 7 8]]]]]]
+  [for symbol 0 32 [[put64 dd [mul symbol 8] 5]]]
+  [let valid_l [r_i_tree ll 288 15 - - [getm work 4] [getm work 7]]] [let valid_d [r_i_tree dd 32 15 - - [getm work 5] [getm work 8]]] [ret]
+ ]]
+ [fn r_i_model v [input:m n capacity scratch window output:m work:m model:m] [
+  [for at 0 4 [[put64 model [mul at 8] 0]]] [put64 model 0 3]
+  [if [either [gt n 2305843009213693951] [either [eq window 0] [gt window 32768]]] [[ret]]] [put64 model 0 4]
+  [let position [getm work 0]] [put64 position 0 0] [let written 0] [let ll [getm work 1]] [let dd [getm work 2]] [let cl [getm work 3]]
+  [while + [
+   [let header [r_i_bits input n position 3]] [if [eq header r_none] [[ret]]] [let final [and header 1]] [let kind [lsr header 1]] [if [eq kind 3] [[ret]]]
+   [if [eq kind 0] [
+    [put64 position 0 [mul [div [add [get64 position 0] 7] 8] 8]]
+    [let count [r_i_bits input n position 16]] [let inverse [r_i_bits input n position 16]]
+    [if [either [eq count r_none] [either [eq inverse r_none] [ne [xor count inverse] 65535]]] [[ret]]]
+    [let at [div [get64 position 0] 8]] [if [gt count [sub n at]] [[ret]]] [if [gt count [sub capacity written]] [[put64 model 0 2] [ret]]]
+    [copy output written input at count] [set written [add written count]] [put64 model 16 written] [put64 position 0 [add [get64 position 0] [mul count 8]]]
+   ] [
+    [if [eq kind 1] [[r_i_fixed work]] [
+     [if [lt scratch 1056] [[put64 model 0 1] [ret]]] [put64 model 24 1]
+     [let a [r_i_bits input n position 5]] [let b [r_i_bits input n position 5]] [let c [r_i_bits input n position 4]]
+     [if [either [eq a r_none] [either [eq b r_none] [eq c r_none]]] [[ret]]] [if [gt a 29] [[ret]]]
+     [let nl [add a 257]] [let nd [add b 1]] [let nc [add c 4]] [let order [getm work 11]]
+     [for symbol 0 19 [[put64 cl [mul symbol 8] 0]]]
+     [for index 0 nc [[let bits [r_i_bits input n position 3]] [if [eq bits r_none] [[ret]]] [put64 cl [mul [r_l_at order index] 8] bits]]]
+     [if [not [r_i_tree cl 19 7 - - [getm work 6] [getm work 9]]] [[ret]]]
+     [let all [getm work 10]] [let used 0] [let total [add nl nd]]
+     [while [lt used total] [
+      [let symbol [r_i_symbol input n position cl [getm work 6] 19 [get64 [getm work 9] 256]]] [if [eq symbol r_none] [[ret]]]
+      [if [lt symbol 16] [[put64 all [mul used 8] symbol] [set used [add used 1]]] [
+       [let value 0] [let bits [select [eq symbol 16] 2 [select [eq symbol 17] 3 7]]] [let base [select [eq symbol 18] 11 3]]
+       [if [eq symbol 16] [[if [eq used 0] [[ret]]] [set value [r_l_at all [sub used 1]]]]]
+       [let extra [r_i_bits input n position bits]] [if [eq extra r_none] [[ret]]] [let repeat [add base extra]] [if [gt repeat [sub total used]] [[ret]]]
+       [for at 0 repeat [[put64 all [mul used 8] value] [set used [add used 1]]]]
+      ]]
+     ]]
+     [for symbol 0 288 [[put64 ll [mul symbol 8] [select [lt symbol nl] [r_l_at all symbol] 0]]]]
+     [for symbol 0 32 [[put64 dd [mul symbol 8] [select [lt symbol nd] [r_l_at all [add nl symbol]] 0]]]]
+     [if [eq [r_l_at ll 256] 0] [[ret]]] [if [not [r_i_tree ll 288 15 + - [getm work 4] [getm work 7]]] [[ret]]] [if [not [r_i_tree dd 32 15 + + [getm work 5] [getm work 8]]] [[ret]]]
+    ]]
+    [while + [
+     [let symbol [r_i_symbol input n position ll [getm work 4] 288 [get64 [getm work 7] 256]]] [if [eq symbol r_none] [[ret]]]
+     [if [eq symbol 256] [[break]]] [if [lt symbol 256] [
+      [if [eq written capacity] [[put64 model 0 2] [ret]]] [put8 output written symbol] [set written [add written 1]] [put64 model 16 written]
+     ] [
+      [if [gt symbol 285] [[ret]]] [let extra [r_i_bits input n position [r_d_extra symbol]]] [if [eq extra r_none] [[ret]]] [let count [add [r_d_base symbol] extra]]
+      [let dist [r_i_symbol input n position dd [getm work 5] 32 [get64 [getm work 8] 256]]] [if [either [eq dist r_none] [ge dist 30]] [[ret]]]
+      [set extra [r_i_bits input n position [r_d_distance_extra dist]]] [if [eq extra r_none] [[ret]]] [let distance [add [r_d_distance_base dist] extra]]
+      [if [either [gt distance written] [gt distance window]] [[ret]]] [if [gt count [sub capacity written]] [[put64 model 0 2] [ret]]]
+      [for at 0 count [[put8 output written [get8 output [sub written distance]]] [set written [add written 1]]]] [put64 model 16 written]
+     ]]
+    ]]
+   ]]
+   [if [ne final 0] [[put64 model 0 0] [put64 model 8 [div [add [get64 position 0] 7] 8]] [ret]]]
+  ]]
+ ]]
+ [fn r_i_emit v [output:m position:m symbol lengths:m codes:m] [[r_d_code output position [r_l_at codes symbol] [r_l_at lengths symbol]] [ret]]]
+ [fn r_i_stored v [output:m position:m input:m n final:b padding:b] [
+  [r_d_bits output position [select final 1 0] 3] [while [ne [rem [get64 position 0] 8] 0] [[r_d_bits output position [select padding 1 0] 1]]]
+  [r_d_bits output position n 16] [r_d_bits output position [sub 65535 n] 16] [for at 0 n [[r_d_bits output position [get8 input at] 8]]] [ret]
+ ]]
+ [fn r_i_lengths v [output:m position:m all:m total mode cl:m codes:m] [
+  [let at 0] [while [lt at total] [
+   [let value [r_l_at all at]] [let run 1] [while [both [lt [add at run] total] [eq [r_l_at all [add at run]] value]] [[set run [add run 1]]]]
+   [if [both [eq mode 2] [both [gt at 0] [both [ge run 3] [eq value [r_l_at all [sub at 1]]]]]] [
+    [let take [select [gt run 6] 6 run]] [r_i_emit output position 16 cl codes] [r_d_bits output position [sub take 3] 2] [set at [add at take]] [continue]
+   ]]
+   [if [both [eq mode 1] [both [eq value 0] [ge run 3]]] [
+    [let big [ge run 11]] [let take [select big [select [gt run 138] 138 run] [select [gt run 10] 10 run]]]
+    [r_i_emit output position [select big 18 17] cl codes] [r_d_bits output position [sub take [select big 11 3]] [select big 7 3]] [set at [add at take]] [continue]
+   ]]
+   [r_i_emit output position value cl codes] [set at [add at 1]]
+  ]] [ret]
+ ]]
+ [fn r_i_dynamic u64 [output:m input:m fixture work:m] [
+  [let position [getm work 0]] [put64 position 0 0] [let ll [getm work 1]] [let dd [getm work 2]] [let cl [getm work 3]] [let nl 257] [let nd 1] [let nc 18] [let mode 1]
+  [for at 0 288 [[put64 ll [mul at 8] 0]]] [for at 0 32 [[put64 dd [mul at 8] 0]]] [for at 0 19 [[put64 cl [mul at 8] 0]]]
+  [put64 cl 0 2] [put64 cl 8 2] [put64 cl 16 3] [put64 cl 128 3] [put64 cl 136 3] [put64 cl 144 3]
+  [put64 ll [mul 65 8] 1] [put64 ll [mul 256 8] 1]
+  [if [eq fixture 1] [[put64 ll [mul 65 8] 0] [set mode 2]]]
+  [if [eq fixture 2] [[put64 ll [mul 65 8] 0] [put64 ll [mul 255 8] 1] [put64 dd 0 1] [put64 dd 8 1] [set nd 2] [set mode 2]]]
+  [if [either [both [ge fixture 3] [le fixture 5]] [eq fixture 14]] [
+   [put64 input 0 65] [r_i_stored output position input 1 - -] [put64 ll [mul 65 8] 0] [let symbol [select [eq fixture 4] 285 [select [eq fixture 5] 284 257]]] [set nl [add symbol 1]] [put64 ll [mul symbol 8] 1] [if [ne fixture 14] [[put64 dd 0 1]]]
+  ]]
+  [if [eq fixture 6] [[put64 ll 0 2] [put64 ll [mul 65 8] 2] [put64 ll [mul 256 8] 2] [put64 ll [mul 257 8] 2] [set nl 258] [put64 dd 0 1] [put64 dd 8 1] [set nd 2]]]
+  [if [eq fixture 7] [[put64 ll [mul 65 8] 0] [for at 0 15 [[put64 ll [mul at 8] [add at 1]]]] [put64 ll [mul 256 8] 15] [put64 dd 0 1] [for at 0 19 [[put64 cl [mul at 8] [select [lt at 13] 4 5]]]] [set nc 19] [set mode 0]]]
+  [if [eq fixture 8] [[put64 dd [mul 31 8] 1] [set nd 32]]]
+  [if [eq fixture 9] [[put64 ll [mul 256 8] 0] [put64 ll [mul 66 8] 1]]]
+  [if [eq fixture 10] [[put64 ll [mul 65 8] 0] [put64 ll [mul 256 8] 2]]]
+  [if [eq fixture 11] [[put64 dd 0 2]]]
+  [if [eq fixture 12] [[put64 ll [mul 66 8] 1]]]
+  [if [eq fixture 13] [[put64 ll [mul 65 8] 0] [put64 dd 0 1] [put64 dd 8 1] [put64 dd 16 1] [set nd 3]]]
+  [if [eq fixture 16] [[put64 ll [mul 65 8] 0] [put64 ll [mul 255 8] 1] [put64 dd 0 1]]]
+  [if [both [ge fixture 17] [le fixture 19]] [[for at 0 19 [[put64 cl [mul at 8] 0]]] [set nc 4] [if [eq fixture 18] [[put64 cl 0 1]] [[put64 cl 0 [select [eq fixture 17] 1 2]] [for at 16 19 [[put64 cl [mul at 8] [select [eq fixture 17] 1 2]]]]]]]]
+  [if [either [eq fixture 22] [eq fixture 23]] [[put64 ll [mul 65 8] 0] [put64 ll [mul [select [eq fixture 22] 141 148] 8] 1]]]
+  [r_d_bits output position 5 3] [r_d_bits output position [select [eq fixture 20] 30 [select [eq fixture 21] 31 [sub nl 257]]] 5] [r_d_bits output position [sub nd 1] 5] [r_d_bits output position [sub nc 4] 4]
+  [for index 0 nc [[r_d_bits output position [r_l_at cl [r_l_at [getm work 11] index]] 3]]]
+  [let cl_valid [r_i_tree cl 19 7 - - [getm work 6] [getm work 9]]] [if [not cl_valid] [[r_d_align output position] [return [div [get64 position 0] 8]]]]
+  [let all [getm work 10]] [for at 0 nl [[put64 all [mul at 8] [r_l_at ll at]]]] [for at 0 nd [[put64 all [mul [add nl at] 8] [r_l_at dd at]]]]
+  [if [eq fixture 15] [[r_i_emit output position 16 cl [getm work 6]] [r_d_bits output position 0 2]] [
+   [if [eq fixture 16] [
+    [for at 0 255 [[put64 all [mul at 8] 0]]] [r_i_lengths output position all 255 1 cl [getm work 6]] [r_i_emit output position 1 cl [getm work 6]] [r_i_emit output position 16 cl [getm work 6]] [r_d_bits output position 3 2] [r_d_bits output position 1 1]
+   ] [
+    [if [eq fixture 19] [[for at 0 [add nl nd] [[put64 all [mul at 8] 0]]]]]
+    [r_i_lengths output position all [add nl nd] mode cl [getm work 6]]
+    [let ll_valid [r_i_tree ll 288 15 + - [getm work 4] [getm work 7]]] [let dd_valid [r_i_tree dd 32 15 + + [getm work 5] [getm work 8]]]
+    [if [both ll_valid dd_valid] [
+     [if [eq fixture 1] [[r_i_emit output position 256 ll [getm work 4]]] [
+      [if [either [both [ge fixture 3] [le fixture 5]] [eq fixture 14]] [
+       [let symbol [select [eq fixture 4] 285 [select [eq fixture 5] 284 257]]] [r_i_emit output position symbol ll [getm work 4]] [r_d_bits output position [select [eq fixture 5] 31 0] [r_d_extra symbol]]
+       [if [ne fixture 14] [[r_i_emit output position 0 dd [getm work 5]]] [[r_d_bits output position 0 1]]]
+      ] [
+       [let literal [select [eq fixture 2] 255 [select [eq fixture 7] 14 [select [eq fixture 22] 141 [select [eq fixture 23] 148 65]]]]]
+       [r_i_emit output position literal ll [getm work 4]]
+       [if [eq fixture 6] [[r_i_emit output position 0 ll [getm work 4]] [r_i_emit output position 257 ll [getm work 4]] [r_i_emit output position 1 dd [getm work 5]]]]
+      ]]
+      [if [ne [r_l_at ll 256] 0] [[r_i_emit output position 256 ll [getm work 4]]]]
+     ]]
+    ] [[r_d_bits output position 0 2]]]
+   ]]
+  ]] [r_d_align output position] [return [div [get64 position 0] 8]]
+ ]]
+ [fn r_i_in v [s:m limited:b p n q c w sc window] [[r_l_in s [select limited 'inflate_limited' 'inflate_raw'] [select limited 'pupupuu' 'pupupu'] p n q c w sc window 0] [ret]]]
+ [fn r_i_observe v [s:m p q w output:m model:m fault_mode] [
+  [let before [r_l_snapshot s]] [let caught [r_refs [getm [getm s 0] 0] 1]] [attempt [r_l_run s] caught]
+  [if [ne [getm caught 0] nil] [
+   [r_l_snapshot_drop before] [let problem [getm caught 0]] [drop caught]
+   [if [eq fault_mode 0] [[r_library_codec_diagnostic s] [raise problem]]]
+   [r_l_need s [r_bytes_equal [getm problem 1] 'library-fault'] 0 'grant control raised an ordinary refusal/error rather than a checked fault']
+   [drop [getm problem 0]] [drop problem] [let faults [getm [getm s 0] 5]] [put64 faults 0 [add [get64 faults 0] 1]] [ret]
+  ]] [drop caught]
+  [r_l_need s [ne fault_mode 1] 0 'mandatory denied-access control unexpectedly completed normally']
+  [r_l_tuple s 'suu' [get64 model 0] [get64 model 8] [get64 model 16] 0 0 0]
+  [for identity 0 [r_refvec_len [getm s 2]] [
+   [let region [r_l_region s identity]] [let bytes [getm region 0]] [let marks [getm region 1]]
+   [let count [select [eq identity q] [get64 model 16] [select [eq identity w] [select [ne [get64 model 24] 0] 1056 0] 0]]]
+   [for at 0 [len bytes] [
+    [if [both [ge at 8] [lt at [add count 8]]] [
+     [if [eq identity q] [[r_l_need s [both [eq [get8 bytes at] [get8 output [sub at 8]]] [ne [get8 marks at] 0]] at 'inflated prefix byte or initialization differs']]]
+    ] [
+     [r_l_need s [both [eq [get8 bytes at] [get8 [getm before [mul identity 2]] at]] [eq [get8 marks at] [get8 [getm before [add [mul identity 2] 1]] at]]] at 'inflate changed input, remaining output, scratch tail or canary']
+    ]]
+   ]]
+  ]] [r_l_snapshot_drop before] [ret]
+ ]]
+ [fn r_i_case v [s:m p q w input:m n c sc window limited:b output:m work:m model:m denial] [
+  [r_i_model input n c sc window output work model] [let prefix [get64 model 16]] [let memory [select [ne [get64 model 24] 0] 1056 0]]
+  [r_library_codec_load s p input n + -] [r_library_range_grant s p 0 [select [eq [get64 model 0] 0] [get64 model 8] n] [ne n 0] -]
+  [r_library_codec_load s q nil prefix + +] [for at 8 [add prefix 8] [[put8 [getm [r_l_region s q] 1] at 0]]]
+  [r_library_codec_load s w nil memory + +] [for at 8 [add memory 8] [[put8 [getm [r_l_region s w] 1] at 0]]]
+  [if [eq denial 1] [[r_l_access s q - +]]] [if [eq denial 2] [[r_l_access s w - +]]] [if [eq denial 3] [[r_l_access s w + -]]]
+  [r_i_in s limited p n q c w sc window] [r_i_observe s p q w output model [select [eq denial 0] 0 2]] [ret]
+ ]]
+ [fn r_i_stream_cases v [s:m p q w input:m size output:m work:m model:m] [
+  [r_i_model input size r_none 1056 32768 output work model] [let count [get64 model 16]] [let valid [eq [get64 model 0] 0]]
+  [for mode 0 5 [[let c [select [eq mode 0] 0 [select [eq mode 1] 1 [select [eq mode 2] [select [eq count 0] 0 [sub count 1]] [select [eq mode 3] count [add count 1]]]]]] [r_i_case s p q w input size c 1056 32768 - output work model 0]]]
+  [for n 0 size [[r_i_case s p q w input n [add count 1] 1056 32768 - output work model 0]]]
+  [for mode 0 4 [[r_i_case s p q w input size [add count 1] [select [eq mode 0] 0 [select [eq mode 1] 1055 [select [eq mode 2] 1057 r_none]]] 32768 - output work model 0]]]
+  [if valid [
+   [put8 input size 255] [put8 input [add size 1] 0] [put8 input [add size 2] 85] [r_i_case s p q w input [add size 3] [add count 1] 1056 32768 - output work model 0]
+   [let bit [rem [get64 [getm work 0] 0] 8]] [if [ne bit 0] [[let old [get8 input [sub size 1]]] [for at bit 8 [[put8 input [sub size 1] [or [get8 input [sub size 1]] [shl 1 at]]]]] [r_i_case s p q w input size [add count 1] 1056 32768 - output work model 0] [put8 input [sub size 1] old]]]
+  ]] [ret]
+ ]]
+ [fn r_i_simple v [s:m p q w input:m raw:m output:m work:m model:m] [
+  [let position [getm work 0]]
+  [for fixture 0 12 [
+   [put64 position 0 0]
+   [if [lt fixture 3] [
+    [for at 0 fixture [[put8 raw at [add at 65]]]]
+    [r_i_stored input position raw fixture + [eq fixture 2]]
+   ]]
+   [if [eq fixture 3] [[r_d_bits input position 7 3]]]
+   [if [eq fixture 4] [
+    [put8 raw 0 65] [r_i_stored input position raw 1 - -]
+    [r_d_bits input position 3 3] [r_d_pair input position 3 1 -] [r_d_fixed_symbol input position 256]
+   ]]
+   [if [ge fixture 5] [
+    [r_d_bits input position 3 3]
+    [if [eq fixture 5] [[r_d_pair input position 3 1 -]]]
+    [if [either [eq fixture 6] [eq fixture 7]] [[r_d_fixed_symbol input position [add fixture 280]]]]
+    [if [ge fixture 8] [
+     [r_d_fixed_symbol input position 65]
+     [if [le fixture 9] [
+      [r_d_fixed_symbol input position 257] [r_d_code input position [add fixture 22] 5]
+     ] [
+      [r_d_pair input position 258 1 [eq fixture 10]]
+     ]]
+    ]]
+    [r_d_fixed_symbol input position 256]
+   ]]
+   [r_d_align input position] [r_i_stream_cases s p q w input [div [get64 position 0] 8] output work model]
+  ]]
+  [for ncase 0 4 [
+   [let n [select [eq ncase 0] 1 [select [eq ncase 1] 4 [select [eq ncase 2] 31 600]]]]
+   [for at 0 n [[put8 raw at [select [eq ncase 3] 65 [rem [add [mul at 73] 19] 256]]]]]
+   [let size [r_d_fixed_model raw n input position]] [r_i_stream_cases s p q w input size output work model]
+  ]]
+  [put8 raw 0 65] [put64 position 0 0] [r_i_stored input position raw 1 + -] [put8 input 3 [xor [get8 input 3] 1]] [r_i_stream_cases s p q w input [div [get64 position 0] 8] output work model]
+  [put64 position 0 0] [r_d_bits input position 2 3] [r_d_fixed_symbol input position 65] [r_d_fixed_symbol input position 256] [r_d_bits input position 3 3] [r_d_pair input position 3 1 -] [r_d_fixed_symbol input position 256] [r_d_align input position] [r_i_stream_cases s p q w input [div [get64 position 0] 8] output work model]
+  [put64 position 0 0] [r_d_bits input position 2 3] [r_d_fixed_symbol input position 256] [r_i_stored input position raw 1 + +] [r_i_stream_cases s p q w input [div [get64 position 0] 8] output work model] [ret]
+ ]]
+ [fn r_i_windows v [s:m p q w input:m output:m work:m model:m] [
+  [let position [getm work 0]] [put64 position 0 0] [r_d_bits input position 3 3] [r_d_fixed_symbol input position 65] [r_d_fixed_symbol input position 66] [r_d_pair input position 3 2 -] [r_d_fixed_symbol input position 256] [r_d_align input position] [let size [div [get64 position 0] 8]]
+  [for window 1 4 [[for c 2 6 [[r_i_case s p q w input size c 0 window + output work model 0]]]]]
+  [r_i_case s p q w input size 5 0 32768 + output work model 0]
+  [for bad 0 3 [[r_l_access s p - -] [r_l_access s q - -] [r_l_access s w - -] [r_i_in s + p [select [eq bad 2] 2305843009213693952 0] q r_none w r_none [select [eq bad 0] 0 [select [eq bad 1] 32769 32768]]] [r_t_expect s 'suu' 3 0 0 0 nil q 0 0] [r_t_noaccess s]]]
+  [r_i_in s - p 2305843009213693952 q r_none w r_none 32768] [r_t_expect s 'suu' 3 0 0 0 nil q 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_i_unused_prefixes v [s:m p q w input:m raw:m output:m work:m model:m] [
+  [for fixture_case 0 2 [
+   [let size [r_i_dynamic input raw [select [eq fixture_case 0] 1 14] work]]
+   [if [eq fixture_case 0] [
+    [r_i_model input size r_none 1056 32768 output work model]
+    [let bit [sub [get64 [getm work 0] 0] 1]]
+    [put8 input [div bit 8] [xor [get8 input [div bit 8]] [shl 1 [rem bit 8]]]]
+   ]]
+   [for extra 0 4 [[put8 input [add size extra] [select [eq extra 0] 255 [select [eq extra 1] 0 [select [eq extra 2] 85 170]]]]]]
+   [r_i_stream_cases s p q w input [add size 4] output work model]
+  ]] [ret]
+ ]]
+ [fn r_i_inflate_rights v [s:m p q w input:m raw:m output:m work:m model:m] [
+  [put8 raw 0 65] [let size [r_d_fixed_model raw 1 input [getm work 0]]]
+  [for scenario 0 4 [
+   [r_library_codec_load s p input size + -] [r_library_codec_load s q nil 4 + +] [r_library_codec_load s w nil 0 - -]
+   [if [eq scenario 0] [[r_l_access s p - -]]] [if [eq scenario 1] [[for at 8 [add size 8] [[put8 [getm [r_l_region s p] 1] at 0]]]]] [if [eq scenario 2] [[r_library_range_grant s p 0 0 + -]]] [if [eq scenario 3] [[r_l_access s q + -]]]
+   [r_i_in s - p size q 4 w 0 32768] [r_library_range_fault s]
+  ]]
+  [for at 0 4 [[put8 raw at 65]]] [set size [r_d_fixed_model raw 4 input [getm work 0]]] [r_i_case s p q w input size 4 0 32768 - output work model 1]
+  [set size [r_i_dynamic input raw 7 work]] [r_i_case s p q w input size 1 1056 32768 - output work model 2] [r_i_case s p q w input size 1 1056 32768 - output work model 3] [ret]
+ ]]
+ [fn r_i_model_controls v [c:m input:m output:m work:m model:m] [
+  [put8 input 0 3] [put8 input 1 0] [r_i_model input 2 0 0 32768 output work model] [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 8] 2] [eq [get64 model 16] 0]]] r_internal 0 0 'independent fixed empty decoder anchor differs']
+  [put8 input 0 115] [put8 input 1 4] [put8 input 2 0] [r_i_model input 3 1 0 32768 output work model] [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 16] 1] [eq [get8 output 0] 65]]] r_internal 0 0 'independent fixed A decoder anchor differs'] [ret]
+ ]]
+ [fn r_library_inflate_cases v [s:m] [
+  [let c [getm [getm s 0] 0]] [let p [r_l_words s 256 + 0]] [let q [r_l_words s 128 - 0]] [let w [r_l_words s 132 - 0]]
+  [let input [r_alloc c 2048]] [let raw [r_alloc c 1024]] [let output [r_alloc c 2048]] [let model [r_alloc c 32]] [let work [r_refs c 12]]
+  [putm work 0 [r_alloc c 8]] [putm work 1 [r_alloc c 2304]] [putm work 2 [r_alloc c 256]] [putm work 3 [r_alloc c 152]] [putm work 4 [r_alloc c 2304]] [putm work 5 [r_alloc c 256]] [putm work 6 [r_alloc c 152]]
+  [for at 7 10 [[putm work at [r_alloc c 264]]]] [putm work 10 [r_alloc c 2544]] [putm work 11 [r_l_list c '!1 [16 17 18 0 8 7 9 6 10 5 11 4 12 3 13 2 14 1 15]']]
+  [r_i_model_controls c input output work model] [r_i_simple s p q w input raw output work model]
+  [for fixture 0 24 [[let size [r_i_dynamic input raw fixture work]] [r_i_stream_cases s p q w input size output work model]]]
+  [let size [r_i_dynamic input raw 1 work]] [r_i_model input size r_none 1056 32768 output work model] [let bit [sub [get64 [getm work 0] 0] 1]] [put8 input [div bit 8] [xor [get8 input [div bit 8]] [shl 1 [rem bit 8]]]] [r_i_stream_cases s p q w input size output work model]
+  [r_i_unused_prefixes s p q w input raw output work model]
+  [r_i_windows s p q w input output work model] [r_i_inflate_rights s p q w input raw output work model]
+  [drop input] [drop raw] [drop output] [drop model] [for at 0 12 [[drop [getm work at]]]] [drop work] [ret]
+ ]]
+ [fn r_library_inflate v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'compression/inflate.trame\']']] [r_t_contracts owner] [r_a_standalone owner] [let s [r_t_session owner 'compression/inflate.trame']]
+  [r_library_inflate_cases s] [r_t_report owner 'inflate-controls'] [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

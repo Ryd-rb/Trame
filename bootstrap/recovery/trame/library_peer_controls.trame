@@ -1,0 +1,168 @@
+!s2 (name RecoveryLibraryPeerControls decls [
+ [fn r_pp_peek v [input:m n limit eof:b model:m] [
+  [r_t_result model 2 0 0]
+  [if [lt n 4] [
+   [if eof [[put64 model 0 [select [eq n 0] 1 4]]] [[put64 model 16 [sub 4 n]]]] [ret]
+  ]]
+  [let length 0] [for at 0 4 [[set length [add [mul length 256] [get8 input at]]]]]
+  [put64 model 0 5] [if [gt length limit] [[ret]]] [let end [add length 4]]
+  [if [lt n end] [[put64 model 0 [select eof 4 2]] [if [not eof] [[put64 model 16 [sub end n]]]] [ret]]]
+  [r_t_result model 0 end 0] [ret]
+ ]]
+ [fn r_pp_header v [output:m n] [[for at 0 4 [[put8 output at [and [lsr n [mul [sub 3 at] 8]] 255]]]] [ret]]]
+ [fn r_pp_prefix v [capacity n limit model:m] [
+  [r_t_result model 4 0 0] [if [gt n 4294967295] [[ret]]] [put64 model 0 5] [if [gt n limit] [[ret]]]
+  [put64 model 0 2] [if [lt capacity 4] [[ret]]] [r_t_result model 0 4 0] [ret]
+ ]]
+ [fn r_pp_peek_case v [s:m p input:m n limit eof:b base model:m] [
+  [r_pp_peek input n limit eof model] [let read [ge n 4]]
+  [r_library_codec_load s p nil [select read [add base 4] 0] read -]
+  [if read [[copy [getm [r_l_region s p] 0] [add base 8] input 0 4]]]
+  [r_library_range_grant s p [select read base 0] [select read [add base 4] 0] read -]
+  [r_l_in s 'frame_peek' 'puub' p n limit [r_l_b eof] 0 0 0 0] [put64 [getm s 4] 0 [add base 8]]
+  [r_t_expect s 'suu' [get64 model 0] [get64 model 8] [get64 model 16] 0 nil 0 0 0]
+  [if [not read] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_pp_prefix_case v [s:m q n limit capacity base output:m model:m] [
+  [r_pp_prefix capacity n limit model] [let written [select [eq [get64 model 0] 0] 4 0]]
+  [r_pp_header output n] [r_library_codec_load s q nil [select [ne written 0] [add base 4] 0] - [ne written 0]]
+  [if [ne written 0] [[r_library_range_grant s q base [add base 4] - +] [for at [add base 8] [add base 12] [[put8 [getm [r_l_region s q] 1] at 0]]]]]
+  [r_l_in s 'frame_prefix' 'puuu' q capacity n limit 0 0 0 0] [put64 [getm s 4] 0 [add base 8]]
+  [r_t_expect s 'su' [get64 model 0] [get64 model 8] 0 0 [select [ne written 0] output nil] q base written] [r_t_noread s]
+  [if [eq written 0] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_pp_frames v [s:m p q input:m output:m model:m] [
+  [let c [getm [getm s 0] 0]] [let lengths [r_l_list c '!1 [0 1 3 255 256 65535 65536 4294967295 4294967296 18446744073709551615]']]
+  [let sizes [r_l_list c '!1 [0 1 2 3 4 5 7 8 9 4294967299 18446744073709551615]']]
+  [for li 0 10 [
+   [let length [r_l_at lengths li]] [r_pp_header input length]
+   [for capacity_case 0 4 [
+    [let capacity [select [eq capacity_case 0] 0 [select [eq capacity_case 1] 3 [select [eq capacity_case 2] 4 r_none]]]]
+    [r_pp_prefix_case s q length r_none capacity 0 output model]
+    [r_pp_prefix_case s q length 0 capacity 1 output model]
+   ]]
+   [if [le length 4294967295] [
+    [for ni 0 11 [[for eof_case 0 2 [
+     [let n [r_l_at sizes ni]]
+     [r_pp_peek_case s p input n r_none [ne eof_case 0] 0 model]
+     [r_pp_peek_case s p input n 0 [ne eof_case 0] 1 model]
+     [if [ne length 0] [[r_pp_peek_case s p input n [sub length 1] [ne eof_case 0] 0 model]]]
+    ]]]]
+   ]]
+  ]] [drop lengths] [drop sizes] [ret]
+ ]]
+ [fn r_pp_deadline v [now until cap model:m] [
+  [r_t_result model 3 0 0] [if [eq cap 0] [[ret]]] [put64 model 0 1] [if [ge now until] [[ret]]]
+  [let delta [sub until now]] [let rounded [add [div delta 1000000] [select [ne [rem delta 1000000] 0] 1 0]]]
+  [r_t_result model 0 [r_min cap rounded] 0] [ret]
+ ]]
+ [fn r_pp_deadline_case v [s:m now until cap model:m] [
+  [r_pp_deadline now until cap model] [r_l_in s 'deadline_ms' 'uuu' now until cap 0 0 0 0 0]
+  [r_t_expect s 'su' [get64 model 0] [get64 model 8] 0 0 nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_pp_pump v [pending room closed limit now until model:m] [
+  [r_t_result model 3 0 0] [if [gt closed 3] [[ret]]]
+  [put64 model 0 4] [if [ne [and closed 2] 0] [[ret]]]
+  [put64 model 0 1] [if [both [ne [and closed 1] 0] [eq pending 0]] [[ret]]]
+  [put64 model 0 7] [if [ge now until] [[ret]]] [put64 model 0 5] [if [eq limit 0] [[ret]]]
+  [put64 model 0 2] [if [either [eq pending 0] [eq room 0]] [[ret]]]
+  [r_t_result model 0 [r_min limit [r_min pending room]] 0] [ret]
+ ]]
+ [fn r_pp_pump_case v [s:m p q input:m pending room closed limit now until output:m model:m] [
+  [r_pp_pump pending room closed limit now until model] [let done [get64 model 8]]
+  [r_library_codec_load s p input done [ne done 0] -] [r_library_codec_load s q nil done - [ne done 0]]
+  [for at 8 [add done 8] [[put8 [getm [r_l_region s q] 1] at 0]]]
+  [copy output 0 input 0 done]
+  [r_l_in s 'peer_pump' 'pupuuuuu' p pending q room closed limit now until]
+  [r_t_expect s 'su' [get64 model 0] done 0 0 [select [ne done 0] output nil] q 0 done]
+  [if [eq done 0] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_pp_times v [s:m model:m] [
+  [let c [getm [getm s 0] 0]] [let values [r_l_list c '!1 [0 1 999999 1000000 1000001 4294967296 18446744073709551614 18446744073709551615]']]
+  [for vi 0 8 [
+   [let value [r_l_at values vi]]
+   [for cap_case 0 4 [
+    [let cap [select [eq cap_case 3] r_none cap_case]]
+    [r_pp_deadline_case s 0 value cap model] [r_pp_deadline_case s value 0 cap model]
+    [r_pp_deadline_case s [sub r_none value] r_none cap model]
+   ]]
+  ]] [drop values] [ret]
+ ]]
+ [fn r_pp_peers v [s:m p q input:m output:m model:m] [
+  [for at 0 128 [[put8 input at [rem [add [mul at 23] 3] 256]]]]
+  [for pending 0 4 [[for room 0 4 [[for closed 0 6 [[for limit 0 3 [[for time 0 2 [
+   [r_pp_pump_case s p q input pending room closed limit 0 time output model]
+  ]]]]]]]]]]
+  [r_pp_pump_case s p q input r_none r_none 0 1 0 r_none output model]
+  [r_pp_pump_case s p q input r_none 1 1 r_none [sub r_none 1] r_none output model]
+  [r_pp_pump_case s p q input 0 r_none 1 0 r_none 0 output model]
+  [r_pp_pump_case s p q input 1 r_none r_none r_none 0 r_none output model]
+  [r_pp_pump_case s p q input 0 0 3 0 r_none 0 output model] [ret]
+ ]]
+ [fn r_pp_trace v [s:m p q input:m output:m model:m] [
+  [copy input 0 'abcde' 0 5]
+  [r_pp_pump_case s p q input 5 0 0 5 10 20 output model]
+  [r_pp_pump_case s p q input 5 3 1 5 10 20 output model]
+  [r_library_codec_load s p input 5 + -] [r_library_range_grant s p 3 5 + -] [r_library_codec_load s q nil 2 - +]
+  [for at 8 10 [[put8 [getm [r_l_region s q] 1] at 0]]]
+  [copy output 0 input 3 2] [r_l_in s 'peer_pump' 'pupuuuuu' p 2 q 3 1 r_none 11 20] [put64 [getm s 4] 0 11]
+  [r_t_expect s 'su' 0 2 0 0 output q 0 2]
+  [r_pp_pump_case s p q input 0 3 1 0 20 20 output model]
+  [copy input 0 'OK' 0 2] [r_pp_pump_case s q p input 2 5 0 2 10 20 output model] [ret]
+ ]]
+ [fn r_pp_faults v [frames:m fp fq peer:m p q input:m] [
+  [r_pp_header input 0]
+  [for mode 0 3 [
+   [r_library_codec_load frames fp input 4 + -]
+   [if [eq mode 0] [[r_l_access frames fp - -]]] [if [eq mode 1] [[put8 [getm [r_l_region frames fp] 1] 11 0]]] [if [eq mode 2] [[r_library_range_grant frames fp 0 3 + -]]]
+   [r_l_in frames 'frame_peek' 'puub' fp 4 r_none 0 0 0 0 0] [r_library_range_fault frames]
+  ]]
+  [for mode 0 2 [
+   [r_library_codec_load frames fq nil 4 - +]
+   [if [eq mode 0] [[r_l_access frames fq - -]] [[r_library_range_grant frames fq 0 3 - +]]]
+   [r_l_in frames 'frame_prefix' 'puuu' fq 4 0 r_none 0 0 0 0] [r_library_range_fault frames]
+  ]]
+  [copy input 0 'ABC' 0 3]
+  [for mode 0 5 [
+   [r_library_codec_load peer p input 3 + -] [r_library_codec_load peer q nil 3 - +]
+   [if [eq mode 0] [[r_l_access peer p - -]]] [if [eq mode 1] [[put8 [getm [r_l_region peer p] 1] 10 0]]] [if [eq mode 2] [[r_library_range_grant peer p 0 2 + -]]]
+   [if [eq mode 3] [[r_l_access peer q - -]]] [if [eq mode 4] [[r_library_range_grant peer q 0 2 - +]]]
+   [r_l_in peer 'peer_pump' 'pupuuuuu' p 3 q 3 0 3 0 1] [r_library_range_fault peer]
+  ]] [ret]
+ ]]
+ [fn r_pp_structure v [owner:m] [
+  [let c [getm owner 0]]
+  [for index 0 4 [
+   [let parser [getm [r_refvec_get c [getm owner 1] index] 2]] [let imports 0]
+   [let row [r_node_get parser [r_field parser [r_root parser] 'decls'] 32]]
+   [while [ne row 0] [
+    [let tag [r_text parser [r_child parser row 0]]]
+    [r_need c [either [r_bytes_equal tag 'fn'] [both [ge index 2] [r_bytes_equal tag 'import']]] r_divergence index [r_node_get parser row 8] 'peer/frame provider is not closed scalar code']
+    [if [r_bytes_equal tag 'import'] [
+     [let name [r_name parser [r_child parser row 1]]] [let bit 0]
+     [if [eq index 2] [[if [r_bytes_equal name 'read_be'] [[set bit 1]]] [if [r_bytes_equal name 'write_be'] [[set bit 2]]]] [[if [r_bytes_equal name 'copy_bytes'] [[set bit 1]]]]]
+     [r_need c [both [ne bit 0] [eq [and imports bit] 0]] r_divergence index [r_node_get parser row 8] 'peer/frame import duplicate or outside exact public API'] [set imports [or imports bit]]
+    ]]
+    [set row [r_node_get parser row 56]]
+   ]] [r_need c [eq imports [select [lt index 2] 0 [select [eq index 2] 3 1]]] r_divergence index 0 'peer/frame exact provider imports differ']
+  ]] [ret]
+ ]]
+ [fn r_pp_model_controls v [c:m input:m model:m] [
+  [r_pp_header input 4294967295] [r_pp_peek input 4 r_none - model]
+  [r_need c [both [eq [get64 model 0] 2] [eq [get64 model 16] 4294967295]] r_internal 0 0 'independent maximum frame missing-byte anchor differs']
+  [r_pp_deadline 0 r_none r_none model] [r_need c [eq [get64 model 8] 18446744073710] r_internal 0 0 'independent overflow-free millisecond ceiling anchor differs']
+  [r_pp_pump 0 0 1 0 r_none 0 model] [r_need c [eq [get64 model 0] 1] r_internal 0 0 'independent sender-EOF-before-timeout anchor differs'] [ret]
+ ]]
+ [fn r_library_peer v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'memory/bytes.trame\' \'binary/endian.trame\' \'protocol/frames.trame\' \'io/peer.trame\']']] [r_t_contracts owner] [r_pp_structure owner]
+  [let bytes [r_t_session owner 'memory/bytes.trame']] [r_vc_bytes bytes] [r_l_drop bytes]
+  [let endian [r_t_session owner 'binary/endian.trame']] [r_cp_endian endian] [r_l_drop endian]
+  [let frames [r_t_session owner 'protocol/frames.trame']] [r_cp_endian frames]
+  [let peer [r_t_session owner 'io/peer.trame']] [r_vc_bytes peer]
+  [let fp [r_l_words frames 16 + 0]] [let fq [r_l_words frames 16 - 0]] [let p [r_l_words peer 16 + 0]] [let q [r_l_words peer 16 - 0]]
+  [let input [r_alloc c 128]] [let output [r_alloc c 128]] [let model [r_alloc c 24]]
+  [r_pp_model_controls c input model] [r_pp_frames frames fp fq input output model] [r_pp_times peer model]
+  [r_pp_peers peer p q input output model] [r_pp_trace peer p q input output model] [r_pp_faults frames fp fq peer p q input]
+  [r_t_report owner 'peer-controls'] [drop input] [drop output] [drop model] [r_l_drop frames] [r_l_drop peer] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

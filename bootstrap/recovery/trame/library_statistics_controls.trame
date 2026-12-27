@@ -1,0 +1,198 @@
+!s2 (name RecoveryLibraryStatisticsControls decls [
+ [fn r_s_select_in v [s:m op p c n k num den] [
+  [if [eq op 0] [[r_l_in s 'select_nth_u64' 'puuu' p c n k 0 0 0 0]]]
+  [if [eq op 1] [[r_l_in s 'partial_sort_u64' 'puuu' p c n k 0 0 0 0]]]
+  [if [eq op 2] [[r_l_in s 'quantile_u64' 'puuuu' p c n num den 0 0 0]]]
+  [if [eq op 3] [[r_l_in s 'median_u64' 'puu' p c n 0 0 0 0 0]]] [ret]
+ ]]
+ [fn r_s_quantile_model v [sorted:m n num den model:m work:m] [
+  [r_t_result model 3 0 0] [if [either [eq den 0] [gt num den]] [[ret]]] [if [eq n 0] [[put64 model 0 1] [ret]]]
+  [let product [getm work 0]] [let divisor [getm work 1]] [let quotient [getm work 2]] [let remainder [getm work 3]]
+  [r_library_arithmetic_product product [sub n 1] num] [r_library_arithmetic_set divisor den] [r_library_arithmetic_divide product divisor quotient remainder]
+  [let i [get64 quotient 0]] [let r [get64 remainder 0]] [let lower [r_l_at sorted i]] [let upper [r_l_at sorted [select [lt [add i 1] n] [add i 1] i]]]
+  [r_library_arithmetic_product product [sub upper lower] r] [r_library_arithmetic_divide product divisor quotient remainder]
+  [r_t_result model 0 [add lower [get64 quotient 0]] [get64 remainder 0]] [ret]
+ ]]
+ [fn r_s_permutation v [s:m p sorted:m n counts:m] [
+  [for at 0 n [[put64 counts [mul at 8] 0]]]
+  [for at 0 n [
+   [let value [r_l_get s p at]] [let first 0] [let end n]
+   [while [lt first end] [[let mid [add first [div [sub end first] 2]]] [if [lt [r_l_at sorted mid] value] [[set first [add mid 1]]] [[set end mid]]]]]
+   [r_l_need s [both [lt first n] [eq [r_l_at sorted first] value]] at 'selection introduced a value outside original multiset']
+   [put64 counts [mul first 8] [add [r_l_at counts first] 1]]
+  ]]
+  [let first 0] [while [lt first n] [
+   [let end [add first 1]] [while [both [lt end n] [eq [r_l_at sorted end] [r_l_at sorted first]]] [[set end [add end 1]]]]
+   [r_l_need s [eq [r_l_at counts first] [sub end first]] first 'selection changed original value multiplicity'] [set first end]
+  ]] [ret]
+ ]]
+ [fn r_s_select_observe v [s:m p op n k status whole remainder sorted:m counts:m] [
+  [let before [r_l_snapshot s]] [r_l_run s]
+  [r_l_tuple s [select [eq op 1] 's' [select [eq op 0] 'su' 'suu']] status whole remainder 0 0 0]
+  [if [either [ne status 0] [both [eq op 1] [eq k 0]]] [
+   [r_t_noaccess s] [r_l_unchanged s before]
+  ] [
+   [r_s_permutation s p sorted n counts] [r_l_tail s before p n]
+   [if [eq op 0] [
+    [r_l_need s [eq [r_l_get s p k] whole] k 'selection result is not at requested position']
+    [for at 0 k [[r_l_need s [le [r_l_get s p at] whole] at 'selection has a greater predecessor']]]
+    [for at [add k 1] n [[r_l_need s [ge [r_l_get s p at] whole] at 'selection has a smaller successor']]]
+   ]]
+   [if [eq op 1] [[for at 0 k [[r_l_need s [eq [r_l_get s p at] [r_l_at sorted at]] at 'partial sort prefix is not the ascending smallest k values']]]]]
+  ]] [r_l_snapshot_drop before] [ret]
+ ]]
+ [fn r_s_select_case v [s:m p input:m sorted:m n op k num den model:m counts:m work:m] [
+  [let status 0] [let whole 0] [let remainder 0]
+  [if [eq op 0] [[set status [select [ge k n] 1 0]] [if [eq status 0] [[set whole [r_l_at sorted k]]]]]]
+  [if [eq op 1] [[set status [select [gt k n] 1 0]]]]
+  [if [ge op 2] [[r_s_quantile_model sorted n [select [eq op 3] 1 num] [select [eq op 3] 2 den] model work] [set status [get64 model 0]] [set whole [get64 model 8]] [set remainder [get64 model 16]]]]
+  [r_a_load s p input n] [r_s_select_in s op p [add n 3] n k num den]
+  [let caught [r_refs [getm [getm s 0] 0] 1]] [attempt [r_s_select_observe s p op n k status whole remainder sorted counts] caught]
+  [if [ne [getm caught 0] nil] [[r_library_codec_diagnostic s] [let problem [getm caught 0]] [drop caught] [raise problem]]] [drop caught] [ret]
+ ]]
+ [fn r_s_select_array v [s:m p input:m sorted:m n all_ranks:b model:m counts:m work:m] [
+  [r_a_sorted_reference input n sorted]
+  [let ranks [select all_ranks [add n 1] 8]]
+  [for ordinal 0 ranks [
+   [let k [select all_ranks ordinal [select [eq ordinal 0] 0 [select [eq ordinal 1] 1 [select [eq ordinal 2] [div n 4] [select [eq ordinal 3] [div n 2] [select [eq ordinal 4] [div [mul n 3] 4] [select [eq ordinal 5] [sub n 2] [select [eq ordinal 6] [sub n 1] n]]]]]]]]]
+   [r_s_select_case s p input sorted n 0 k 0 1 model counts work] [r_s_select_case s p input sorted n 1 k 0 1 model counts work]
+  ]]
+  [for ratio 0 10 [
+   [let den [select [lt ratio 2] 1 [select [eq ratio 2] 2 [select [lt ratio 5] 3 [select [eq ratio 5] 0 r_none]]]]]
+   [let num [select [eq ratio 0] 0 [select [eq ratio 1] 1 [select [eq ratio 2] 1 [select [eq ratio 3] 1 [select [eq ratio 4] 2 [select [eq ratio 5] 1 [select [eq ratio 6] 0 [select [eq ratio 7] 9223372036854775808 [select [eq ratio 8] [sub r_none 1] r_none]]]]]]]]]]
+   [r_s_select_case s p input sorted n 2 0 num den model counts work]
+  ]]
+  [r_s_select_case s p input sorted n 2 0 2 1 model counts work] [r_s_select_case s p input sorted n 3 0 0 1 model counts work] [ret]
+ ]]
+ [fn r_s_fold_model v [a:m b:m n op model:m work:m] [
+  [r_t_result model 0 0 0] [let product [getm work 0]] [let divisor [getm work 1]] [let quotient [getm work 2]] [let remainder [getm work 3]]
+  [if [eq op 0] [
+   [if [eq n 0] [[put64 model 0 1] [ret]]] [r_library_arithmetic_zero product] [for at 0 n [[r_library_arithmetic_add product [r_l_at a at]]]]
+   [r_library_arithmetic_set divisor n] [r_library_arithmetic_divide product divisor quotient remainder] [r_t_result model 0 [get64 quotient 0] [get64 remainder 0]] [ret]
+  ]]
+  [let value [select [eq op 1] 1 0]]
+  [for at 0 n [
+   [if [eq op 1] [[r_library_arithmetic_product product value [r_l_at a at]]] [[r_library_arithmetic_product product [r_l_at a at] [r_l_at b at]] [r_library_arithmetic_add product value]]]
+   [if [ne [get64 product 8] 0] [[put64 model 0 4] [ret]]] [set value [get64 product 0]]
+  ]] [put64 model 8 value] [ret]
+ ]]
+ [fn r_s_fold_in v [s:m op p c q d n] [
+  [if [eq op 0] [[r_l_in s 'mean_u64' 'puu' p c n 0 0 0 0 0]]]
+  [if [eq op 1] [[r_l_in s 'checked_product_u64' 'puu' p c n 0 0 0 0 0]]]
+  [if [eq op 2] [[r_l_in s 'checked_dot_u64' 'pupuu' p c q d n 0 0 0]]] [ret]
+ ]]
+ [fn r_s_fold_case v [s:m p q a:m b:m n model:m work:m] [
+  [for op 0 3 [
+   [r_a_load s p a n] [r_l_access s p + -] [r_a_load s q b n] [r_l_access s q + -] [r_s_fold_model a b n op model work]
+   [r_s_fold_in s op p [add n 3] q [add n 5] n] [r_t_expect s [select [eq op 0] 'suu' 'su'] [get64 model 0] [get64 model 8] [get64 model 16] 0 nil p 0 0]
+   [if [eq n 0] [[r_t_noaccess s]]]
+  ]]
+  [r_s_fold_model a a n 2 model work] [r_s_fold_in s 2 p n p n n] [r_t_expect s 'su' [get64 model 0] [get64 model 8] 0 0 nil p 0 0] [ret]
+ ]]
+ [fn r_s_small v [select:m p fold:m fp fq input:m other:m sorted:m model:m counts:m work:m] [
+  [let combinations 1]
+  [for n 0 5 [
+   [for code 0 combinations [
+    [r_a_code input n code] [for at 0 n [[put64 other [mul at 8] [select [eq [rem code 3] 0] [r_l_at input [sub [sub n 1] at]] [select [eq [rem code 3] 1] 1 [rem [add code at] 4]]]]]]
+    [r_s_select_array select p input sorted n + model counts work] [r_s_fold_case fold fp fq input other n model work]
+   ]] [set combinations [mul combinations 4]]
+  ]] [ret]
+ ]]
+ [fn r_s_pattern v [input:m other:m n pattern] [
+  [for at 0 n [
+   [let value [select [eq pattern 0] at [select [eq pattern 1] [sub n at] [select [eq pattern 2] 7 [select [eq pattern 3] [select [eq [rem at 2] 0] 0 r_none] [select [eq pattern 4] [select [lt at [div n 2]] at [sub [sub n 1] at]] [select [eq pattern 5] [rem [mul at 37] 17] [select [eq pattern 6] [select [eq at [div n 2]] r_none 0] [select [lt at [div n 2]] [add [select [eq [rem at 2] 0] 0 [div n 2]] [add [mul [div at 2] 2] 1]] [mul [add [sub at [div n 2]] 1] 2]]]]]]]]]]
+   [put64 input [mul at 8] value] [put64 other [mul at 8] [select [eq [rem at 3] 0] 0 [select [eq [rem at 3] 1] 1 value]]]
+  ]] [ret]
+ ]]
+ [fn r_s_large v [select:m p sorter:m sp fold:m fp fq input:m other:m sorted:m model:m counts:m work:m] [
+  [let c [getm [getm select 0] 0]] [let lengths [r_l_list c '!1 [16 17 31 32 63 64 65 257 1025]']]
+  [for ni 0 9 [[for pattern 0 8 [
+   [let n [r_l_at lengths ni]] [r_s_pattern input other n pattern]
+   [r_a_sort sorter sp input n 1030 sorted] [r_a_sort select p input n 1030 sorted]
+   [r_s_select_array select p input sorted n [le n 257] model counts work] [r_s_fold_case fold fp fq input other n model work]
+  ]]]] [drop lengths] [ret]
+ ]]
+ [fn r_s_overlap v [s:m p input:m model:m work:m] [
+  [for n 0 9 [
+   [for at 0 [add n 1] [[put64 input [mul at 8] [add at 1]]]] [r_a_load s p input [add n 1]] [r_l_access s p + -]
+   [let other [slice input 8 [mul n 8]]] [r_s_fold_model input other n 2 model work] [drop other]
+   [r_s_fold_in s 2 p n p n n] [put64 [getm s 4] 32 16] [r_t_expect s 'su' [get64 model 0] [get64 model 8] 0 0 nil p 0 0]
+  ]] [ret]
+ ]]
+ [fn r_s_metadata v [select:m p fold:m fp fq] [
+  [for scenario 0 6 [
+   [let c [select [eq scenario 0] 0 [select [eq scenario 1] 1 [select [eq scenario 2] 2305843009213693952 [select [eq scenario 3] r_none 2305843009213693951]]]]]
+   [let n [select [eq scenario 0] 1 [select [eq scenario 1] 2 [select [eq scenario 4] r_none 0]]]]
+   [let status [select [eq scenario 5] 0 3]] [r_l_access select p - -] [r_l_access fold fp - -] [r_l_access fold fq - -]
+   [for op 0 4 [
+    [r_s_select_in select op p c n 0 0 1]
+    [r_t_expect select [select [eq op 1] 's' [select [eq op 0] 'su' 'suu']] [select [eq status 0] [select [eq op 1] 0 1] 3] 0 0 0 nil p 0 0] [r_t_noaccess select]
+   ]]
+   [for op 0 3 [
+    [r_s_fold_in fold op fp c fq c n] [r_t_expect fold [select [eq op 0] 'suu' 'su'] [select [eq status 0] [select [eq op 0] 1 0] 3] [select [both [eq status 0] [eq op 1]] 1 0] 0 0 nil fp 0 0] [r_t_noaccess fold]
+   ]]
+  ]]
+  [for op 0 3 [
+   [r_l_access select p - -] [r_s_select_in select op p 3 3 [select [eq op 0] 3 [select [eq op 1] 4 0]] [select [eq op 2] 2 0] [select [eq op 2] 1 0]]
+   [r_t_expect select [select [eq op 1] 's' [select [eq op 0] 'su' 'suu']] [select [eq op 2] 3 1] 0 0 0 nil p 0 0] [r_t_noaccess select]
+  ]]
+  [for ratio 0 2 [[r_s_select_in select 2 p 0 0 0 1 [select [eq ratio 0] 0 1]] [r_t_expect select 'suu' [select [eq ratio 0] 3 1] 0 0 0 nil p 0 0] [r_t_noaccess select]]]
+  [r_s_select_in select 0 p 2305843009213693951 2305843009213693951 r_none 0 1] [r_t_expect select 'su' 1 0 0 0 nil p 0 0] [r_t_noaccess select]
+  [r_s_select_in select 1 p 2305843009213693951 2305843009213693951 0 0 1] [r_t_expect select 's' 0 0 0 0 nil p 0 0] [r_t_noaccess select]
+  [r_s_fold_in fold 2 fp 3 fq 2 3] [r_t_expect fold 'su' 3 0 0 0 nil fp 0 0] [r_t_noaccess fold]
+  [for which 0 2 [[r_s_fold_in fold 2 fp [select [eq which 0] 2305843009213693952 0] fq [select [eq which 1] r_none 0] 0] [r_t_expect fold 'su' 3 0 0 0 nil fp 0 0] [r_t_noaccess fold]]]
+  [ret]
+ ]]
+ [fn r_s_rights v [select:m p fold:m fp fq input:m other:m] [
+  [put64 input 0 3] [put64 input 8 1] [put64 input 16 2] [put64 other 0 5] [put64 other 8 6] [put64 other 16 7]
+  [for op 0 4 [[for scenario 0 4 [
+   [r_a_load select p input 3] [if [eq scenario 0] [[r_l_access select p - +]]] [if [eq scenario 1] [[for at 8 32 [[put8 [getm [r_l_region select p] 1] at 0]]]]] [if [eq scenario 2] [[r_a_extent select p 0]]]
+   [r_s_select_in select op p 3 3 [select [eq op 1] 2 1] 1 2] [if [eq scenario 3] [[put64 [getm select 4] 0 9]]] [r_library_range_fault select]
+  ]]]]
+  [for op 0 2 [[r_a_load select p input 3] [r_l_access select p + -] [r_s_select_in select op p 3 3 [select [eq op 0] 1 2] 1 2] [r_library_range_fault select]]]
+  [for op 0 3 [[for scenario 0 [select [eq op 2] 8 4] [
+   [r_a_load fold fp input 3] [r_l_access fold fp + -] [r_a_load fold fq other 3] [r_l_access fold fq + -]
+   [let target [select [lt scenario 4] fp fq]] [let kind [rem scenario 4]]
+   [if [eq kind 0] [[r_l_access fold target - -]]] [if [eq kind 1] [[for at 8 32 [[put8 [getm [r_l_region fold target] 1] at 0]]]]] [if [eq kind 2] [[r_a_extent fold target 0] [r_l_access fold target + -]]]
+   [r_s_fold_in fold op fp 3 fq 3 3] [if [eq kind 3] [[put64 [getm fold 4] [select [lt scenario 4] 0 32] 9]]] [r_library_range_fault fold]
+  ]]]] [ret]
+ ]]
+ [fn r_s_prefix v [s:m p q input:m other:m] [
+  [put64 input 0 r_none] [put64 input 8 2] [put64 input 16 0] [r_a_load s p input 3] [r_a_extent s p 2] [r_l_access s p + -]
+  [r_s_fold_in s 1 p 3 q 3 3] [r_t_expect s 'su' 4 0 0 0 nil p 0 0]
+  [put64 other 0 2] [put64 other 8 0] [put64 other 16 0] [r_a_load s p input 3] [r_a_extent s p 1] [r_l_access s p + -] [r_a_load s q other 3] [r_a_extent s q 1] [r_l_access s q + -]
+  [r_s_fold_in s 2 p 3 q 3 3] [r_t_expect s 'su' 4 0 0 0 nil p 0 0]
+  [put64 input 8 1] [put64 other 0 1] [put64 other 8 1] [r_a_load s p input 3] [r_a_extent s p 2] [r_l_access s p + -] [r_a_load s q other 3] [r_a_extent s q 2] [r_l_access s q + -]
+  [r_s_fold_in s 2 p 3 q 3 3] [r_t_expect s 'su' 4 0 0 0 nil p 0 0] [ret]
+ ]]
+ [fn r_s_model_controls v [c:m input:m other:m model:m work:m] [
+  [put64 input 0 0] [put64 input 8 r_none] [r_s_quantile_model input 2 1 2 model work]
+  [r_need c [both [both [eq [get64 model 0] 0] [eq [get64 model 8] 9223372036854775807]] [eq [get64 model 16] 1]] r_internal 0 0 'independent median full-word anchor differs']
+  [r_s_quantile_model input 2 [sub r_none 1] r_none model work]
+  [r_need c [both [eq [get64 model 8] [sub r_none 1]] [eq [get64 model 16] 0]] r_internal 0 0 'independent huge-ratio anchor differs']
+  [put64 input 0 0] [put64 input 8 2] [put64 input 16 9] [put64 input 24 10] [r_s_quantile_model input 4 1 4 model work]
+  [r_need c [both [eq [get64 model 8] 1] [eq [get64 model 16] 2]] r_internal 0 0 'independent interpolation denominator anchor differs']
+  [put64 input 0 r_none] [put64 input 8 0] [put64 input 16 1] [r_s_fold_model input other 3 0 model work]
+  [r_need c [both [eq [get64 model 8] 6148914691236517205] [eq [get64 model 16] 1]] r_internal 0 0 'independent wide mean anchor differs']
+  [put64 input 8 2] [put64 input 16 0] [r_s_fold_model input other 3 1 model work]
+  [r_need c [both [eq [get64 model 0] 4] [eq [get64 model 8] 0]] r_internal 0 0 'independent product overflow-before-zero anchor differs'] [ret]
+ ]]
+ [fn r_s_sort_edges v [s:m p input:m sorted:m] [
+  [for scenario 0 6 [
+   [let capacity [select [eq scenario 0] 0 [select [eq scenario 1] 2 [select [eq scenario 2] 2305843009213693952 [select [eq scenario 3] r_none [select [eq scenario 4] 0 2305843009213693951]]]]]]
+   [let n [select [eq scenario 0] 1 [select [eq scenario 1] 3 0]]]
+   [r_l_access s p - -] [r_l_in s 'sort_u64' 'puu' p capacity n 0 0 0 0 0]
+   [r_t_expect s 's' [select [lt scenario 4] 3 0] 0 0 0 nil p 0 0] [r_t_noaccess s]
+  ]]
+  [put64 input 0 7] [r_a_sort s p input 1 1030 sorted] [ret]
+ ]]
+ [fn r_library_statistics v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'algorithms/sort.trame\' \'algorithms/select.trame\' \'algorithms/fold.trame\']']] [r_t_contracts owner]
+  [let sorter [r_t_session owner 'algorithms/sort.trame']] [let select [r_t_session owner 'algorithms/select.trame']] [let fold [r_t_session owner 'algorithms/fold.trame']]
+  [let sp [r_l_words sorter 1030 + 0]] [let p [r_l_words select 1030 + 0]] [let fp [r_l_words fold 1030 + 0]] [let fq [r_l_words fold 1030 + 0]]
+  [let input [r_alloc c 8240]] [let other [r_alloc c 8240]] [let sorted [r_alloc c 8240]] [let counts [r_alloc c 8240]] [let model [r_alloc c 24]] [let work [r_refs c 4]] [for at 0 4 [[putm work at [r_alloc c 16]]]]
+  [r_library_arithmetic_model_controls c work] [r_s_model_controls c input other model work] [r_s_small select p fold fp fq input other sorted model counts work] [r_s_large select p sorter sp fold fp fq input other sorted model counts work]
+  [r_s_overlap fold fp input model work] [r_s_prefix fold fp fq input other] [r_s_metadata select p fold fp fq] [r_s_rights select p fold fp fq input other] [r_s_sort_edges sorter sp input sorted] [r_s_sort_edges select p input sorted] [r_t_report owner 'statistics-controls']
+  [drop input] [drop other] [drop sorted] [drop counts] [drop model] [for at 0 4 [[drop [getm work at]]]] [drop work] [r_l_drop sorter] [r_l_drop select] [r_l_drop fold] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

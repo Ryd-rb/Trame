@@ -1,0 +1,325 @@
+!s1 (name Versions entry semver_compare decls [
+  [fn sv_at [ptr u64] [ptr] sv_at_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[offset i128]] [cast i128] [i]]
+      [locate [[addr ptr]] [off] [p offset]]
+    ] [return_entry ret [addr]]]
+  ]]
+  [fn sv_read [ptr u64] [u8] sv_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [locate [[addr ptr]] [call sv_at] [p i]]
+      [octet [[x u8]] [load u8] [addr]]
+    ] [return_entry ret [x]]]
+  ]]
+  [fn sv_digit [u8] [bool] sv_digit_contract [
+    [entry [[x u8]] [
+      [lower [[lo bool]] [le] [[u8 '48'] x]]
+      [upper [[hi bool]] [le] [x [u8 '57']]]
+      [accept [[digits bool]] [and] [lo hi]]
+    ] [return_entry ret [digits]]]
+  ]]
+  [fn sv_token [ptr u64 u64] [u64 bool] sv_token_contract [
+    [entry [[p ptr] [n u64] [start u64]] [] [to_entry go [loop [p n start [bool +]]]]]
+    [loop [[p ptr] [n u64] [i u64] [number bool]] [
+      [pending [[more bool]] [lt] [i n]]
+    ] [check_loop if more [step [p n i number]] [done [i number]]]]
+    [step [[p ptr] [n u64] [i u64] [number bool]] [
+      [get [[x u8]] [call sv_read] [p i]]
+      [class [[digit bool]] [call sv_digit] [x]]
+      [dash [[hyphen bool]] [eq] [x [u8 '45']]]
+      [lower [[ch u8]] [or] [x [u8 '32']]]
+      [min [[lo bool]] [le] [[u8 '97'] ch]]
+      [max [[hi bool]] [le] [ch [u8 '122']]]
+      [letter [[alpha bool]] [and] [lo hi]]
+      [extra [[other bool]] [or] [hyphen alpha]]
+      [valid [[good bool]] [or] [digit other]]
+      [mode [[numeric bool]] [and] [number digit]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_step if good [loop [p n j numeric]] [done [i number]]]]
+    [done [[i u64] [number bool]] [] [return_done ret [i number]]]
+  ]]
+  [fn sv_number [ptr u64 u64] [bool] sv_number_contract [
+    [entry [[p ptr] [i u64] [end u64]] [
+      [size [[length u64]] [sub] [end i]]
+      [single [[short bool]] [eq] [length [u64 '1']]]
+      [first [[head u8]] [call sv_read] [p i]]
+      [leading [[zero bool]] [eq] [head [u8 '48']]]
+      [allowed [[nonzero bool]] [eq] [zero [bool -]]]
+      [accept [[valid bool]] [or] [nonzero short]]
+    ] [return_entry ret [valid]]]
+  ]]
+  [fn sv_core [ptr u64 u64] [bool u64] sv_core_contract [
+    [entry [[p ptr] [n u64] [i u64]] [] [to_entry go [loop [p n i i]]]]
+    [loop [[p ptr] [n u64] [start u64] [i u64]] [
+      [pending [[more bool]] [lt] [i n]]
+    ] [check_loop if more [step [p n start i]] [finish [p start i]]]]
+    [step [[p ptr] [n u64] [start u64] [i u64]] [
+      [get [[x u8]] [call sv_read] [p i]]
+      [digit [[decimal bool]] [call sv_digit] [x]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_step if decimal [loop [p n start j]] [finish [p start i]]]]
+    [finish [[p ptr] [start u64] [end u64]] [
+      [present [[nonempty bool]] [lt] [start end]]
+    ] [check_finish if nonempty [check [p start end]] [invalid []]]]
+    [check [[p ptr] [start u64] [end u64]] [
+      [canonical [[valid bool]] [call sv_number] [p start end]]
+    ] [return_check ret [valid end]]]
+    [invalid [] [] [return_invalid ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn sv_component [ptr u64 u64] [bool u64] sv_component_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [more [[exists bool]] [lt] [i n]]
+    ] [check_entry if exists [check [p n i]] [invalid []]]]
+    [check [[p ptr] [n u64] [i u64]] [
+      [get [[x u8]] [call sv_read] [p i]]
+      [separator [[dot bool]] [eq] [x [u8 '46']]]
+    ] [check_check if dot [number [p n i]] [invalid []]]]
+    [number [[p ptr] [n u64] [i u64]] [
+      [after [[j u64]] [add] [i [u64 '1']]]
+      [digits [[valid bool] [end u64]] [call sv_core] [p n j]]
+    ] [return_number ret [valid end]]]
+    [invalid [] [] [return_invalid ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn sv_labels [ptr u64 u64 bool] [bool u64] sv_labels_contract [
+    [entry [[p ptr] [n u64] [i u64] [pre bool]] [] [to_entry go [loop [p n i pre]]]]
+    [loop [[p ptr] [n u64] [i u64] [pre bool]] [
+      [scan [[end u64] [numeric bool]] [call sv_token] [p n i]]
+      [exists [[nonempty bool]] [lt] [i end]]
+    ] [check_loop if nonempty [kind [p n i end pre numeric]] [invalid []]]]
+    [kind [[p ptr] [n u64] [i u64] [end u64] [pre bool] [numeric bool]] [
+      [integer [[canonical bool]] [and] [pre numeric]]
+    ] [check_kind if canonical [check [p n i end pre]] [next [p n end pre]]]]
+    [check [[p ptr] [n u64] [i u64] [end u64] [pre bool]] [
+      [digits [[valid bool]] [call sv_number] [p i end]]
+    ] [check_check if valid [next [p n end pre]] [invalid []]]]
+    [next [[p ptr] [n u64] [end u64] [pre bool]] [
+      [pending [[more bool]] [lt] [end n]]
+    ] [check_next if more [looking [p n end pre]] [done [end]]]]
+    [looking [[p ptr] [n u64] [end u64] [pre bool]] [
+      [delimiter [[x u8]] [call sv_read] [p end]]
+      [separator [[dot bool]] [eq] [x [u8 '46']]]
+      [advance [[j u64]] [add] [end [u64 '1']]]
+    ] [check_looking if dot [loop [p n j pre]] [stop [end pre x]]]]
+    [stop [[end u64] [pre bool] [x u8]] [
+      [metadata [[plus bool]] [eq] [x [u8 '43']]]
+      [allowed [[build bool]] [and] [plus pre]]
+    ] [check_stop if build [done [end]] [invalid []]]]
+    [done [[end u64]] [] [return_done ret [[bool +] end]]]
+    [invalid [] [] [return_invalid ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn semver_parts [ptr u64] [u16 u64 u64 u64 u64] semver_parts_contract [
+    [entry [[p ptr] [n u64]] [
+      [major [[ok bool] [a u64]] [call sv_core] [p n [u64 '0']]]
+    ] [check_entry if ok [minor [p n a]] [invalid []]]]
+    [minor [[p ptr] [n u64] [a u64]] [
+      [second [[ok bool] [b u64]] [call sv_component] [p n a]]
+    ] [check_minor if ok [patch [p n a b]] [invalid []]]]
+    [patch [[p ptr] [n u64] [a u64] [b u64]] [
+      [third [[ok bool] [c u64]] [call sv_component] [p n b]]
+    ] [check_patch if ok [suffix [p n a b c]] [invalid []]]]
+    [suffix [[p ptr] [n u64] [a u64] [b u64] [c u64]] [
+      [pending [[more bool]] [lt] [c n]]
+    ] [check_suffix if more [kind [p n a b c]] [done [a b c c]]]]
+    [kind [[p ptr] [n u64] [a u64] [b u64] [c u64]] [
+      [get [[x u8]] [call sv_read] [p c]]
+      [dash [[pre bool]] [eq] [x [u8 '45']]]
+    ] [check_kind if pre [prerelease [p n a b c]] [other [p n a b c x]]]]
+    [other [[p ptr] [n u64] [a u64] [b u64] [c u64] [x u8]] [
+      [separator [[plus bool]] [eq] [x [u8 '43']]]
+    ] [check_other if plus [build [p n a b c c]] [invalid []]]]
+    [prerelease [[p ptr] [n u64] [a u64] [b u64] [c u64]] [
+      [start [[i u64]] [add] [c [u64 '1']]]
+      [labels [[ok bool] [d u64]] [call sv_labels] [p n i [bool +]]]
+    ] [check_prerelease if ok [remaining [p n a b c d]] [invalid []]]]
+    [remaining [[p ptr] [n u64] [a u64] [b u64] [c u64] [d u64]] [
+      [continue [[more bool]] [lt] [d n]]
+    ] [check_remaining if more [build [p n a b c d]] [done [a b c d]]]]
+    [build [[p ptr] [n u64] [a u64] [b u64] [c u64] [d u64]] [
+      [after [[j u64]] [add] [d [u64 '1']]]
+      [fields [[valid bool] [stop u64]] [call sv_labels] [p n j [bool -]]]
+    ] [check_build if valid [done [a b c d]] [invalid []]]]
+    [done [[a u64] [b u64] [c u64] [d u64]] [] [return_done ret [[u16 '0'] a b c d]]]
+    [invalid [] [] [return_invalid ret [[u16 '4'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn sv_sign [u64 u64] [i64] sv_sign_contract [
+    [entry [[a u64] [b u64]] [
+      [smaller [[less bool]] [lt] [a b]]
+      [larger [[more bool]] [lt] [b a]]
+      [positive [[value i64]] [select] [more [i64 '1'] [i64 '0']]]
+      [negative [[result i64]] [select] [less [i64 '-1'] value]]
+    ] [return_entry ret [result]]]
+  ]]
+  [fn sv_compare_field [ptr u64 u64 bool ptr u64 u64 bool] [i64] sv_compare_field_contract [
+    [entry [[p ptr] [i u64] [end u64] [number bool] [q ptr] [j u64] [stop u64] [digits bool]] [
+      [type [[same bool]] [eq] [number digits]]
+    ] [check_entry if same [size [p i end number q j stop]] [mixed [number]]]]
+    [mixed [[number bool]] [
+      [numeric [[order i64]] [select] [number [i64 '-1'] [i64 '1']]]
+    ] [return_mixed ret [order]]]
+    [size [[p ptr] [i u64] [end u64] [number bool] [q ptr] [j u64] [stop u64]] [
+      [left [[x u64]] [sub] [end i]]
+      [right [[y u64]] [sub] [stop j]]
+      [length [[order i64]] [call sv_sign] [x y]]
+      [tied [[equal bool]] [eq] [order [i64 '0']]]
+      [text [[lexical bool]] [eq] [number [bool -]]]
+      [scan [[loop bool]] [or] [equal lexical]]
+    ] [check_size if loop [compare [p i end q j stop order]] [done [order]]]]
+    [compare [[p ptr] [i u64] [end u64] [q ptr] [j u64] [stop u64] [order i64]] [
+      [first [[a bool]] [lt] [i end]]
+      [second [[b bool]] [lt] [j stop]]
+      [both [[more bool]] [and] [a b]]
+    ] [check_compare if more [step [p i end q j stop order]] [done [order]]]]
+    [step [[p ptr] [i u64] [end u64] [q ptr] [j u64] [stop u64] [order i64]] [
+      [read_a [[x u8]] [call sv_read] [p i]]
+      [read_b [[y u8]] [call sv_read] [q j]]
+      [match [[equal bool]] [eq] [x y]]
+      [advance_a [[next_i u64]] [add] [i [u64 '1']]]
+      [advance_b [[next_j u64]] [add] [j [u64 '1']]]
+    ] [check_step if equal [compare [p next_i end q next_j stop order]] [different [x y]]]]
+    [different [[x u8] [y u8]] [
+      [lower [[lt bool]] [lt] [x y]]
+      [which [[value i64]] [select] [lt [i64 '-1'] [i64 '1']]]
+    ] [return_different ret [value]]]
+    [done [[order i64]] [] [return_done ret [order]]]
+  ]]
+  [fn sv_precedence [ptr u64 u64 ptr u64 u64] [i64] sv_precedence_contract [
+    [entry [[p ptr] [i u64] [end u64] [q ptr] [j u64] [stop u64]] [
+      [first [[a bool]] [lt] [i end]]
+      [second [[b bool]] [lt] [j stop]]
+      [both [[compare bool]] [and] [a b]]
+    ] [check_entry if compare [loop [p i end q j stop]] [absent [a b]]]]
+    [absent [[a bool] [b bool]] [
+      [balance [[right i64]] [select] [b [i64 '1'] [i64 '0']]]
+      [missing [[order i64]] [select] [a [i64 '-1'] right]]
+    ] [return_absent ret [order]]]
+    [loop [[p ptr] [i u64] [end u64] [q ptr] [j u64] [stop u64]] [
+      [next_a [[x u64]] [add] [i [u64 '1']]]
+      [next_b [[y u64]] [add] [j [u64 '1']]]
+      [read_a [[u u64] [na bool]] [call sv_token] [p end x]]
+      [read_b [[v u64] [nb bool]] [call sv_token] [q stop y]]
+      [field [[order i64]] [call sv_compare_field] [p x u na q y v nb]]
+      [equal [[tied bool]] [eq] [order [i64 '0']]]
+    ] [check_loop if tied [continue [p u end q v stop]] [done [order]]]]
+    [continue [[p ptr] [i u64] [end u64] [q ptr] [j u64] [stop u64]] [
+      [left [[a bool]] [lt] [i end]]
+      [right [[b bool]] [lt] [j stop]]
+      [more [[pending bool]] [and] [a b]]
+    ] [check_continue if pending [loop [p i end q j stop]] [last [a b]]]]
+    [last [[a bool] [b bool]] [
+      [fewer [[small i64]] [select] [b [i64 '-1'] [i64 '0']]]
+      [extra [[result i64]] [select] [a [i64 '1'] small]]
+    ] [return_last ret [result]]]
+    [done [[order i64]] [] [return_done ret [order]]]
+  ]]
+  [fn sv_order [ptr u64 u64 u64 u64 ptr u64 u64 u64 u64] [i64] sv_order_contract [
+    [entry [[p ptr] [a u64] [b u64] [c u64] [d u64] [q ptr] [e u64] [f u64] [g u64] [h u64]] [
+      [major [[order i64]] [call sv_compare_field] [p [u64 '0'] a [bool +] q [u64 '0'] e [bool +]]]
+      [match [[equal bool]] [eq] [order [i64 '0']]]
+    ] [check_entry if equal [minor [p a b c d q e f g h]] [done [order]]]]
+    [minor [[p ptr] [a u64] [b u64] [c u64] [d u64] [q ptr] [e u64] [f u64] [g u64] [h u64]] [
+      [left [[start u64]] [add] [a [u64 '1']]]
+      [right [[begin u64]] [add] [e [u64 '1']]]
+      [middle [[order i64]] [call sv_compare_field] [p start b [bool +] q begin f [bool +]]]
+      [same [[tied bool]] [eq] [order [i64 '0']]]
+    ] [check_minor if tied [patch [p b c d q f g h]] [done [order]]]]
+    [patch [[p ptr] [b u64] [c u64] [d u64] [q ptr] [f u64] [g u64] [h u64]] [
+      [next [[i u64]] [add] [b [u64 '1']]]
+      [after [[j u64]] [add] [f [u64 '1']]]
+      [third [[order i64]] [call sv_compare_field] [p i c [bool +] q j g [bool +]]]
+      [unchanged [[equal bool]] [eq] [order [i64 '0']]]
+    ] [check_patch if equal [prerelease [p c d q g h]] [done [order]]]]
+    [prerelease [[p ptr] [c u64] [d u64] [q ptr] [g u64] [h u64]] [
+      [classify [[value i64]] [call sv_precedence] [p c d q g h]]
+    ] [return_prerelease ret [value]]]
+    [done [[order i64]] [] [return_done ret [order]]]
+  ]]
+  [fn semver_compare [ptr u64 ptr u64] [u16 i64] semver_compare_contract [
+    [entry [[p ptr] [n u64] [q ptr] [m u64]] [
+      [left [[s u16] [a u64] [b u64] [c u64] [d u64]] [call semver_parts] [p n]]
+      [success [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [right [p a b c d q m]] [bad []]]]
+    [right [[p ptr] [a u64] [b u64] [c u64] [d u64] [q ptr] [m u64]] [
+      [second [[s u16] [e u64] [f u64] [g u64] [h u64]] [call semver_parts] [q m]]
+      [valid [[good bool]] [eq] [s [u16 '0']]]
+    ] [check_right if good [compare [p a b c d q e f g h]] [bad []]]]
+    [compare [[p ptr] [a u64] [b u64] [c u64] [d u64] [q ptr] [e u64] [f u64] [g u64] [h u64]] [
+      [call_order [[value i64]] [call sv_order] [p a b c d q e f g h]]
+    ] [return_compare ret [[u16 '0'] value]]]
+    [bad [] [] [return_bad ret [[u16 '4'] [i64 '0']]]]
+  ]]
+  [fn sv_line [ptr u64 u64] [u64 u64] sv_line_contract [
+    [entry [[p ptr] [n u64] [start u64]] [] [to_entry go [read [p n start]]]]
+    [read [[p ptr] [n u64] [i u64]] [
+      [byte [[x u8]] [call sv_read] [p i]]
+      [line [[lf bool]] [eq] [x [u8 '10']]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_read if lf [finish [i j]] [more [p n j]]]]
+    [more [[p ptr] [n u64] [j u64]] [
+      [pending [[available bool]] [lt] [j n]]
+    ] [check_more if available [read [p n j]] [finish [j j]]]]
+    [finish [[end u64] [next u64]] [] [return_finish ret [end next]]]
+  ]]
+  [fn sv_rank [ptr u64 u64 u64 u64 ptr u64 u64 u64 u64 ptr u64 u64 u64 u64 bool ptr u64 u64 u64 u64 u64 u64] [i64] sv_rank_contract [
+    [entry [[s ptr] [a u64] [b u64] [c u64] [d u64] [l ptr] [la u64] [lb u64] [lc u64] [ld u64] [h ptr] [ha u64] [hb u64] [hc u64] [hd u64] [pre bool] [p ptr] [best u64] [x u64] [y u64] [z u64] [w u64] [ties u64]] [
+      [release [[final bool]] [eq] [c d]]
+      [policy [[accept bool]] [or] [pre final]]
+    ] [check_entry if accept [lower [s a b c d l la lb lc ld h ha hb hc hd p best x y z w ties]] [skip []]]]
+    [lower [[s ptr] [a u64] [b u64] [c u64] [d u64] [l ptr] [la u64] [lb u64] [lc u64] [ld u64] [h ptr] [ha u64] [hb u64] [hc u64] [hd u64] [p ptr] [best u64] [x u64] [y u64] [z u64] [w u64] [ties u64]] [
+      [minimum [[order i64]] [call sv_order] [s a b c d l la lb lc ld]]
+      [eligible [[after bool]] [le] [[i64 '0'] order]]
+    ] [check_lower if after [upper [s a b c d h ha hb hc hd p best x y z w ties]] [skip []]]]
+    [upper [[s ptr] [a u64] [b u64] [c u64] [d u64] [h ptr] [ha u64] [hb u64] [hc u64] [hd u64] [p ptr] [best u64] [x u64] [y u64] [z u64] [w u64] [ties u64]] [
+      [maximum [[order i64]] [call sv_order] [s a b c d h ha hb hc hd]]
+      [eligible_end [[before bool]] [lt] [order [i64 '0']]]
+    ] [check_upper if before [inside [s a b c d p best x y z w ties]] [skip []]]]
+    [inside [[s ptr] [a u64] [b u64] [c u64] [d u64] [p ptr] [best u64] [x u64] [y u64] [z u64] [w u64] [ties u64]] [
+      [initial [[first bool]] [eq] [ties [u64 '0']]]
+    ] [check_inside if first [winner []] [compare [s a b c d p best x y z w]]]]
+    [compare [[s ptr] [a u64] [b u64] [c u64] [d u64] [p ptr] [best u64] [x u64] [y u64] [z u64] [w u64]] [
+      [position [[q ptr]] [call sv_at] [p best]]
+      [prior [[order i64]] [call sv_order] [s a b c d q x y z w]]
+    ] [return_compare ret [order]]]
+    [winner [] [] [return_winner ret [[i64 '1']]]]
+    [skip [] [] [return_skip ret [[i64 '-1']]]]
+  ]]
+  [fn semver_pick [ptr u64 ptr u64 ptr u64 bool u64] [u16 u64 u64 u64 u64] semver_pick_contract [
+    [entry [[p ptr] [n u64] [l ptr] [left u64] [h ptr] [right u64] [pre bool] [quota u64]] [
+      [lower [[s u16] [la u64] [lb u64] [lc u64] [ld u64]] [call semver_parts] [l left]]
+      [first [[valid bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if valid [upper [p n l la lb lc ld h right pre quota]] [error [[u16 '4']]]]]
+    [upper [[p ptr] [n u64] [l ptr] [la u64] [lb u64] [lc u64] [ld u64] [h ptr] [right u64] [pre bool] [quota u64]] [
+      [higher [[s u16] [ha u64] [hb u64] [hc u64] [hd u64]] [call semver_parts] [h right]]
+      [second [[valid bool]] [eq] [s [u16 '0']]]
+    ] [check_upper if valid [bounds [p n l la lb lc ld h ha hb hc hd pre quota]] [error [[u16 '4']]]]]
+    [bounds [[p ptr] [n u64] [l ptr] [la u64] [lb u64] [lc u64] [ld u64] [h ptr] [ha u64] [hb u64] [hc u64] [hd u64] [pre bool] [quota u64]] [
+      [order [[direction i64]] [call sv_order] [l la lb lc ld h ha hb hc hd]]
+      [range [[positive bool]] [lt] [direction [i64 '0']]]
+    ] [check_bounds if positive [loop [p n l la lb lc ld h ha hb hc hd pre quota [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]] [error [[u16 '3']]]]]
+    [loop [[p ptr] [n u64] [l ptr] [la u64] [lb u64] [lc u64] [ld u64] [h ptr] [ha u64] [hb u64] [hc u64] [hd u64] [pre bool] [quota u64] [i u64] [index u64] [best u64] [ordinal u64] [until u64] [x u64] [y u64] [z u64] [w u64] [ties u64]] [
+      [pending [[more bool]] [lt] [i n]]
+    ] [check_loop if more [budget [p n l la lb lc ld h ha hb hc hd pre quota i index best ordinal until x y z w ties]] [finish [best ordinal until ties]]]]
+    [budget [[p ptr] [n u64] [l ptr] [la u64] [lb u64] [lc u64] [ld u64] [h ptr] [ha u64] [hb u64] [hc u64] [hd u64] [pre bool] [quota u64] [i u64] [index u64] [best u64] [ordinal u64] [until u64] [x u64] [y u64] [z u64] [w u64] [ties u64]] [
+      [space [[room bool]] [lt] [index quota]]
+    ] [check_budget if room [record [p n l la lb lc ld h ha hb hc hd pre quota i index best ordinal until x y z w ties]] [error [[u16 '5']]]]]
+    [record [[p ptr] [n u64] [l ptr] [la u64] [lb u64] [lc u64] [ld u64] [h ptr] [ha u64] [hb u64] [hc u64] [hd u64] [pre bool] [quota u64] [i u64] [index u64] [best u64] [ordinal u64] [until u64] [x u64] [y u64] [z u64] [w u64] [ties u64]] [
+      [find [[end u64] [next u64]] [call sv_line] [p n i]]
+      [start [[current ptr]] [call sv_at] [p i]]
+      [size [[length u64]] [sub] [end i]]
+      [parse [[status u16] [a u64] [b u64] [c u64] [d u64]] [call semver_parts] [current length]]
+      [ok [[good bool]] [eq] [status [u16 '0']]]
+    ] [check_record if good [rank [p n l la lb lc ld h ha hb hc hd pre quota i index best ordinal until x y z w ties end next current a b c d]] [error [[u16 '4']]]]]
+    [rank [[p ptr] [n u64] [l ptr] [la u64] [lb u64] [lc u64] [ld u64] [h ptr] [ha u64] [hb u64] [hc u64] [hd u64] [pre bool] [quota u64] [i u64] [index u64] [best u64] [ordinal u64] [until u64] [x u64] [y u64] [z u64] [w u64] [ties u64] [end u64] [next u64] [current ptr] [a u64] [b u64] [c u64] [d u64]] [
+      [rate [[value i64]] [call sv_rank] [current a b c d l la lb lc ld h ha hb hc hd pre p best x y z w ties]]
+      [newer [[replace bool]] [lt] [[i64 '0'] value]]
+      [equal [[draw bool]] [eq] [value [i64 '0']]]
+      [bump [[one_more u64]] [add] [ties [u64 '1']]]
+      [additional [[updated u64]] [select] [draw one_more ties]]
+      [advance [[j u64]] [add] [index [u64 '1']]]
+    ] [check_rank if replace [loop [p n l la lb lc ld h ha hb hc hd pre quota next j i index end a b c d [u64 '1']]] [loop [p n l la lb lc ld h ha hb hc hd pre quota next j best ordinal until x y z w updated]]]]
+    [finish [[best u64] [ordinal u64] [until u64] [ties u64]] [
+      [found [[match bool]] [lt] [[u64 '0'] ties]]
+    ] [check_finish if match [done [best ordinal until ties]] [error [[u16 '1']]]]]
+    [done [[best u64] [ordinal u64] [until u64] [ties u64]] [] [return_done ret [[u16 '0'] ordinal best until ties]]]
+    [error [[status u16]] [] [return_error ret [status [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+])

@@ -1,0 +1,66 @@
+!s1 (name Division entry floor_div_rem decls [
+  [fn div_truncated [i64 i64] [i64 i64 bool] div_truncated_contract [
+    [entry [[a i64] [b i64]] [
+      [zero [[z bool]] [eq] [b [i64 '0']]]
+      [lowest [[m bool]] [eq] [a [i64 '-9223372036854775808']]]
+      [negative_one [[n bool]] [eq] [b [i64 '-1']]]
+      [overflow [[x bool]] [and] [m n]]
+      [exclude [[bad bool]] [or] [z x]]
+    ] [guard if bad [error []] [calculate [a b]]]]
+    [error [] [] [fail ret [[i64 '0'] [i64 '0'] [bool -]]]]
+    [calculate [[a i64] [b i64]] [
+      [quotient [[q i64]] [div] [a b]]
+      [remainder [[r i64]] [rem] [a b]]
+    ] [done ret [q r [bool +]]]]
+  ]]
+  [fn floor_div_rem [i64 i64] [i64 i64 bool] floor_div_rem_contract [
+    [entry [[a i64] [b i64]] [
+      [divide [[q i64] [r i64] [ok bool]] [call div_truncated] [a b]]
+      [exact [[zero bool]] [eq] [r [i64 '0']]]
+      [inexact [[part bool]] [inv] [zero]]
+      [negative_r [[rn bool]] [lt] [r [i64 '0']]]
+      [negative_b [[bn bool]] [lt] [b [i64 '0']]]
+      [opposite [[neg bool]] [xor] [rn bn]]
+      [condition [[adjust bool]] [and] [part neg]]
+    ] [choose if adjust [lower [q r b]] [keep [q r ok]]]]
+    [keep [[q i64] [r i64] [ok bool]] [] [done ret [q r ok]]]
+    [lower [[q i64] [r i64] [b i64]] [
+      [decrement [[x i64]] [sub] [q [i64 '1']]]
+      [offset [[y i64]] [add] [r b]]
+    ] [rounded ret [x y [bool +]]]]
+  ]]
+  [fn ceil_div_rem [i64 i64] [i64 i64 bool] ceil_div_rem_contract [
+    [entry [[a i64] [b i64]] [
+      [divide [[q i64] [r i64] [ok bool]] [call div_truncated] [a b]]
+      [exact [[zero bool]] [eq] [r [i64 '0']]]
+      [inexact [[part bool]] [inv] [zero]]
+      [negative_r [[rn bool]] [lt] [r [i64 '0']]]
+      [negative_b [[bn bool]] [lt] [b [i64 '0']]]
+      [same [[pos bool]] [eq] [rn bn]]
+      [condition [[adjust bool]] [and] [part pos]]
+    ] [choose if adjust [raise [q r b]] [keep [q r ok]]]]
+    [keep [[q i64] [r i64] [ok bool]] [] [done ret [q r ok]]]
+    [raise [[q i64] [r i64] [b i64]] [
+      [increment [[x i64]] [add] [q [i64 '1']]]
+      [offset [[y i64]] [sub] [r b]]
+    ] [rounded ret [x y [bool +]]]]
+  ]]
+  [fn euclidean_div_rem [i64 i64] [i64 i64 bool] euclidean_div_rem_contract [
+    [entry [[a i64] [b i64]] [
+      [divide [[q i64] [r i64] [ok bool]] [call div_truncated] [a b]]
+      [negative_r [[adjust bool]] [lt] [r [i64 '0']]]
+    ] [choose if adjust [round [q r b]] [keep [q r ok]]]]
+    [keep [[q i64] [r i64] [ok bool]] [] [done ret [q r ok]]]
+    [round [[q i64] [r i64] [b i64]] [
+      [negative_b [[neg bool]] [lt] [b [i64 '0']]]
+    ] [direction if neg [raise [q r b]] [lower [q r b]]]]
+    [raise [[q i64] [r i64] [b i64]] [
+      [increment [[x i64]] [add] [q [i64 '1']]]
+      [subtract [[y i64]] [sub] [r b]]
+    ] [up ret [x y [bool +]]]]
+    [lower [[q i64] [r i64] [b i64]] [
+      [decrement [[x i64]] [sub] [q [i64 '1']]]
+      [add_back [[y i64]] [add] [r b]]
+    ] [down ret [x y [bool +]]]]
+  ]]
+])

@@ -1,0 +1,209 @@
+!s1 (name Traversal entry chain_at decls [
+  [fn it_pos [u64 u64] [u128] it_pos_contract [
+    [entry [[hi u64] [lo u64]] [
+      [more [[a u128]] [cast u128] [hi]]
+      [less [[b u128]] [cast u128] [lo]]
+      [upper [[h u128]] [shl] [a [u8 '64']]]
+      [total [[index u128]] [or] [h b]]
+    ] [return_entry ret [index]]]
+  ]]
+  [fn chain_at [u64 u64 u64 u64] [u16 u64 bool] chain_at_contract [
+    [entry [[m u64] [n u64] [hi u64] [lo u64]] [
+      [rank [[index u128]] [call it_pos] [hi lo]]
+      [first [[left u128]] [cast u128] [m]]
+      [initial [[early bool]] [lt] [index left]]
+    ] [check_entry if early [prefix [lo]] [suffix [index left n]]]]
+    [prefix [[lo u64]] [] [return_prefix ret [[u16 '0'] lo [bool -]]]]
+    [suffix [[index u128] [left u128] [n u64]] [
+      [skip [[delta u128]] [sub] [index left]]
+      [last [[right u128]] [cast u128] [n]]
+      [valid [[exists bool]] [lt] [delta right]]
+    ] [check_suffix if exists [found [delta]] [missing []]]]
+    [found [[delta u128]] [
+      [narrow [[position u64]] [cast u64] [delta]]
+    ] [return_found ret [[u16 '0'] position [bool +]]]]
+    [missing [] [] [return_missing ret [[u16 '1'] [u64 '0'] [bool -]]]]
+  ]]
+  [fn product_at [u64 u64 u64 u64] [u16 u64 u64] product_at_contract [
+    [entry [[rows u64] [cols u64] [hi u64] [lo u64]] [
+      [rank [[index u128]] [call it_pos] [hi lo]]
+      [height [[m u128]] [cast u128] [rows]]
+      [width [[n u128]] [cast u128] [cols]]
+      [count [[size u128]] [mul] [m n]]
+      [valid [[exists bool]] [lt] [index size]]
+    ] [check_entry if exists [select [index n]] [missing []]]]
+    [select [[index u128] [n u128]] [
+      [row [[x u128]] [div] [index n]]
+      [column [[y u128]] [rem] [index n]]
+      [outer [[i u64]] [cast u64] [x]]
+      [inner [[j u64]] [cast u64] [y]]
+    ] [return_select ret [[u16 '0'] i j]]]
+    [missing [] [] [return_missing ret [[u16 '1'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn take_after [u64 u64 u64] [u64 u64] take_after_contract [
+    [entry [[n u64] [skip u64] [take u64]] [
+      [inside [[within bool]] [lt] [skip n]]
+      [first [[i u64]] [select] [within skip n]]
+      [remaining [[left u64]] [sub] [n i]]
+      [some [[partial bool]] [lt] [take left]]
+      [length [[count u64]] [select] [partial take left]]
+      [last [[j u64]] [add] [i count]]
+    ] [return_entry ret [i j]]]
+  ]]
+  [fn it_at [ptr u64] [ptr] it_at_contract [
+    [entry [[p ptr] [i u64]] [
+      [scale [[bytes u64]] [shl] [i [u8 '3']]]
+      [extend [[d i128]] [cast i128] [bytes]]
+      [address [[q ptr]] [off] [p d]]
+    ] [return_entry ret [q]]]
+  ]]
+  [fn it_read [ptr u64] [u64] it_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [locate [[q ptr]] [call it_at] [p i]]
+      [read [[value u64]] [load u64] [q]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn enumerate_u64 [ptr u64 u64 u64] [u16 u64 u64] enumerate_u64_contract [
+    [entry [[p ptr] [n u64] [start u64] [i u64]] [
+      [extent [[valid bool]] [le] [n [u64 '2305843009213693951']]]
+    ] [check_entry if valid [bounds [p n start i]] [refuse [[u16 '3']]]]]
+    [bounds [[p ptr] [n u64] [start u64] [i u64]] [
+      [index [[exists bool]] [lt] [i n]]
+    ] [check_bounds if exists [check [p start i]] [refuse [[u16 '1']]]]]
+    [check [[p ptr] [start u64] [i u64]] [
+      [room [[capacity u64]] [sub] [[u64 '18446744073709551615'] start]]
+      [possible [[fits bool]] [le] [i capacity]]
+    ] [check_check if fits [fetch [p start i]] [refuse [[u16 '4']]]]]
+    [fetch [[p ptr] [start u64] [i u64]] [
+      [label [[index u64]] [add] [start i]]
+      [read [[x u64]] [call it_read] [p i]]
+    ] [return_fetch ret [[u16 '0'] index x]]]
+    [refuse [[s u16]] [] [return_refuse ret [s [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn zip_longest_u64 [ptr u64 ptr u64 u64 u64] [u16 u64 u64 u8] zip_longest_u64_contract [
+    [entry [[p ptr] [m u64] [q ptr] [n u64] [i u64] [fill u64]] [
+      [first [[a bool]] [le] [m [u64 '2305843009213693951']]]
+      [last [[b bool]] [le] [n [u64 '2305843009213693951']]]
+      [shape [[valid bool]] [and] [a b]]
+    ] [check_entry if valid [begin [p m q n i fill]] [refuse [[u16 '3']]]]]
+    [begin [[p ptr] [m u64] [q ptr] [n u64] [i u64] [fill u64]] [
+      [prefix [[left bool]] [lt] [i m]]
+      [suffix [[right bool]] [lt] [i n]]
+    ] [check_begin if left [read [p q i fill right]] [tail [q i fill right]]]]
+    [tail [[q ptr] [i u64] [fill u64] [right bool]] [] [check_tail if right [one [q i fill]] [refuse [[u16 '1']]]]]
+    [one [[q ptr] [i u64] [fill u64]] [
+      [only_right [[y u64]] [call it_read] [q i]]
+    ] [return_one ret [[u16 '0'] fill y [u8 '2']]]]
+    [read [[p ptr] [q ptr] [i u64] [fill u64] [right bool]] [
+      [first_value [[x u64]] [call it_read] [p i]]
+    ] [check_read if right [both [q i x]] [single [x fill]]]]
+    [single [[x u64] [fill u64]] [] [return_single ret [[u16 '0'] x fill [u8 '1']]]]
+    [both [[q ptr] [i u64] [x u64]] [
+      [last_value [[y u64]] [call it_read] [q i]]
+    ] [return_both ret [[u16 '0'] x y [u8 '3']]]]
+    [refuse [[s u16]] [] [return_refuse ret [s [u64 '0'] [u64 '0'] [u8 '0']]]]
+  ]]
+  [fn run_u64 [ptr u64 u64] [u16 u64 u64] run_u64_contract [
+    [entry [[p ptr] [n u64] [from u64]] [
+      [extent [[bounded bool]] [le] [n [u64 '2305843009213693951']]]
+      [index [[within bool]] [le] [from n]]
+      [shape [[valid bool]] [and] [bounded within]]
+    ] [check_entry if valid [bounds [p n from]] [bad []]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+    [bounds [[p ptr] [n u64] [from u64]] [
+      [available [[exists bool]] [lt] [from n]]
+    ] [check_bounds if exists [begin [p n from]] [missing []]]]
+    [missing [] [] [return_missing ret [[u16 '1'] [u64 '0'] [u64 '0']]]]
+    [begin [[p ptr] [n u64] [from u64]] [
+      [read [[x u64]] [call it_read] [p from]]
+      [advance [[i u64]] [add] [from [u64 '1']]]
+    ] [to_begin go [loop [p n i x]]]]
+    [loop [[p ptr] [n u64] [i u64] [x u64]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [check_loop if more [check [p n i x]] [done [x i]]]]
+    [check [[p ptr] [n u64] [i u64] [x u64]] [
+      [next [[y u64]] [call it_read] [p i]]
+      [compare [[same bool]] [eq] [x y]]
+      [step [[j u64]] [add] [i [u64 '1']]]
+    ] [check_check if same [loop [p n j x]] [done [x i]]]]
+    [done [[x u64] [i u64]] [] [return_done ret [[u16 '0'] x i]]]
+  ]]
+  [fn it_choose_shape [u64 u64 u64 bool] [u16] it_choose_shape_contract [
+    [entry [[c u64] [n u64] [k u64] [repeat bool]] [
+      [large [[bad bool]] [lt] [[u64 '2305843009213693951'] c]]
+      [many [[enough bool]] [le] [k n]]
+      [source [[exists bool]] [lt] [[u64 '0'] n]]
+      [reuse [[possible bool]] [and] [repeat exists]]
+      [available [[any bool]] [or] [enough possible]]
+      [storage [[space bool]] [le] [k c]]
+      [capacity [[wanted u16]] [select] [space [u16 '0'] [u16 '2']]]
+      [combinations [[s u16]] [select] [any wanted [u16 '1']]]
+      [status [[out u16]] [select] [bad [u16 '3'] s]]
+    ] [return_entry ret [out]]]
+  ]]
+  [fn it_fill [ptr u64 bool u64 u64] [] it_fill_contract [
+    [loop [[p ptr] [k u64] [repeat bool] [i u64] [value u64]] [
+      [remaining [[more bool]] [lt] [i k]]
+    ] [check_loop if more [write [p k repeat i value]] [done []]]]
+    [write [[p ptr] [k u64] [repeat bool] [i u64] [value u64]] [
+      [locate [[q ptr]] [call it_at] [p i]]
+      [put [] [store u64] [q value]]
+      [increment [[after u64]] [add] [value [u64 '1']]]
+      [select_value [[next u64]] [select] [repeat value after]]
+      [step [[j u64]] [add] [i [u64 '1']]]
+    ] [to_write go [loop [p k repeat j next]]]]
+    [done [] [] [return_done ret []]]
+  ]]
+  [fn combination_first_u64 [ptr u64 u64 u64 bool] [u16] combination_first_u64_contract [
+    [entry [[p ptr] [c u64] [n u64] [k u64] [repeat bool]] [
+      [shape [[s u16]] [call it_choose_shape] [c n k repeat]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [fill [p k repeat]] [refuse [s]]]]
+    [fill [[p ptr] [k u64] [repeat bool]] [
+      [first [] [call it_fill] [p k repeat [u64 '0'] [u64 '0']]]
+    ] [return_fill ret [[u16 '0']]]]
+    [refuse [[s u16]] [] [return_refuse ret [s]]]
+  ]]
+  [fn combination_next_u64 [ptr u64 u64 u64 bool] [u16 bool] combination_next_u64_contract [
+    [entry [[p ptr] [c u64] [n u64] [k u64] [repeat bool]] [
+      [shape [[s u16]] [call it_choose_shape] [c n k repeat]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [begin [p n k repeat]] [refuse [s]]]]
+    [begin [[p ptr] [n u64] [k u64] [repeat bool]] [
+      [size [[empty bool]] [eq] [k [u64 '0']]]
+    ] [check_begin if empty [end []] [start [p n k repeat]]]]
+    [end [] [] [return_end ret [[u16 '0'] [bool -]]]]
+    [start [[p ptr] [n u64] [k u64] [repeat bool]] [
+      [width [[needed u64]] [select] [repeat [u64 '1'] k]]
+      [maximum [[base u64]] [sub] [n needed]]
+    ] [to_start go [loop [p n k repeat [u64 '0'] [u64 '0'] base [u64 '0'] [u64 '0']]]]]
+    [loop [[p ptr] [n u64] [k u64] [repeat bool] [i u64] [minimum u64] [base u64] [pivot u64] [next u64]] [
+      [load [[x u64]] [call it_read] [p i]]
+      [order [[ordered bool]] [le] [minimum x]]
+      [range [[valid bool]] [lt] [x n]]
+      [both [[good bool]] [and] [ordered valid]]
+    ] [check_loop if good [scan [p n k repeat i base pivot next x]] [refuse [[u16 '3']]]]]
+    [scan [[p ptr] [n u64] [k u64] [repeat bool] [i u64] [base u64] [pivot u64] [next u64] [x u64]] [
+      [increment [[after u64]] [add] [x [u64 '1']]]
+      [lower [[bottom u64]] [select] [repeat x after]]
+      [index [[delta u64]] [select] [repeat [u64 '0'] i]]
+      [upper [[limit u64]] [add] [base delta]]
+      [choice [[can bool]] [lt] [x limit]]
+      [step [[j u64]] [add] [i [u64 '1']]]
+      [position [[pos u64]] [select] [can j pivot]]
+      [value [[value u64]] [select] [can after next]]
+      [remaining [[more bool]] [lt] [j k]]
+    ] [check_scan if more [loop [p n k repeat j bottom base pos value]] [last [p k repeat pos value]]]]
+    [last [[p ptr] [k u64] [repeat bool] [pos u64] [value u64]] [
+      [progress [[advanced bool]] [lt] [[u64 '0'] pos]]
+    ] [check_last if advanced [update [p k repeat pos value]] [reset [p k repeat]]]]
+    [update [[p ptr] [k u64] [repeat bool] [pos u64] [value u64]] [
+      [offset [[start u64]] [sub] [pos [u64 '1']]]
+      [change [] [call it_fill] [p k repeat start value]]
+    ] [return_update ret [[u16 '0'] [bool +]]]]
+    [reset [[p ptr] [k u64] [repeat bool]] [
+      [wrap [] [call it_fill] [p k repeat [u64 '0'] [u64 '0']]]
+    ] [return_reset ret [[u16 '0'] [bool -]]]]
+    [refuse [[s u16]] [] [return_refuse ret [s [bool -]]]]
+  ]]
+])

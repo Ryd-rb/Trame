@@ -1,0 +1,197 @@
+!s2 (name RecoveryLibraryTraversalControls decls [
+ [fn r_it_chain_model v [m n hi lo model:m] [
+  [r_t_result model 1 0 0]
+  [if [both [eq hi 0] [lt lo m]] [[r_t_result model 0 lo 0] [ret]]]
+  [let borrow [lt lo m]] [let rest [subw lo m]] [let upper [subw hi [select borrow 1 0]]]
+  [if [both [eq upper 0] [lt rest n]] [[r_t_result model 0 rest 1]]] [ret]
+ ]]
+ [fn r_it_product_model v [rows cols hi lo work:m model:m] [
+  [r_t_result model 1 0 0] [if [either [eq rows 0] [eq cols 0]] [[ret]]]
+  [let num [getm work 0]] [let den [getm work 1]] [let quotient [getm work 2]] [let remainder [getm work 3]]
+  [put64 num 0 lo] [put64 num 8 hi] [r_library_arithmetic_set den cols]
+  [r_library_arithmetic_divide num den quotient remainder]
+  [if [both [eq [get64 quotient 8] 0] [lt [get64 quotient 0] rows]] [[r_t_result model 0 [get64 quotient 0] [get64 remainder 0]]]] [ret]
+ ]]
+ [fn r_it_meta_case v [s:m m n hi lo work:m model:m] [
+  [r_it_chain_model m n hi lo model] [r_l_in s 'chain_at' 'uuuu' m n hi lo 0 0 0 0]
+  [r_t_expect s 'sub' [get64 model 0] [get64 model 8] [get64 model 16] 0 nil 0 0 0] [r_t_noaccess s]
+  [r_it_product_model m n hi lo work model] [r_l_in s 'product_at' 'uuuu' m n hi lo 0 0 0 0]
+  [r_t_expect s 'suu' [get64 model 0] [get64 model 8] [get64 model 16] 0 nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_it_metadata v [s:m model:m work:m] [
+  [let c [getm [getm s 0] 0]] [let sizes [r_l_list c '!1 [0 1 2 3 4294967296 9223372036854775808 18446744073709551614 18446744073709551615]']]
+  [let product [r_alloc c 16]]
+  [for mi 0 8 [[for ni 0 8 [
+   [let m [r_l_at sizes mi]] [let n [r_l_at sizes ni]]
+   [r_it_meta_case s m n 0 0 work model] [r_it_meta_case s m n 0 1 work model]
+   [r_it_meta_case s m n 1 0 work model] [r_it_meta_case s m n r_none r_none work model]
+   [r_library_arithmetic_product product m n] [let hi [get64 product 8]] [let lo [get64 product 0]]
+   [r_it_meta_case s m n hi lo work model]
+   [if [either [ne hi 0] [ne lo 0]] [[r_it_meta_case s m n [subw hi [select [eq lo 0] 1 0]] [subw lo 1] work model]]]
+   [r_it_meta_case s m n [add hi [select [eq lo r_none] 1 0]] [addw lo 1] work model]
+   [r_it_meta_case s m n 0 m work model]
+  ]]]]
+  [for ni 0 8 [[for si 0 8 [[for ti 0 8 [
+   [let n [r_l_at sizes ni]] [let skip [r_l_at sizes si]] [let take [r_l_at sizes ti]] [let begin [r_min skip n]]
+   [let end n] [if [lt take [sub n begin]] [[set end [add begin take]]]]
+   [r_l_in s 'take_after' 'uuu' n skip take 0 0 0 0 0] [r_t_expect s 'uu' begin end 0 0 nil 0 0 0] [r_t_noaccess s]
+  ]]]]]]
+  [drop sizes] [drop product] [ret]
+ ]]
+ [fn r_it_enumerate_case v [s:m p values:m n start i] [
+  [let status 0] [let label 0] [let value 0]
+  [if [gt n 2305843009213693951] [[set status 3]] [
+   [if [ge i n] [[set status 1]] [
+    [if [gt i [sub r_none start]] [[set status 4]] [[set label [add start i]] [set value [r_l_at values i]]]]
+   ]]
+  ]]
+  [let first 0] [let extent 0] [if [eq status 0] [[set first [mul i 8]] [set extent [add i 1]]]]
+  [r_a_load s p values extent]
+  [r_library_range_grant s p first [mul extent 8] [eq status 0] -]
+  [r_l_in s 'enumerate_u64' 'puuu' p n start i 0 0 0 0]
+  [r_t_expect s 'suu' status label value 0 nil p 0 0] [if [ne status 0] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_it_zip_case v [s:m p q left:m m right:m n i fill alias:b] [
+  [let status 0] [let x 0] [let y 0] [let mask 0]
+  [if [either [gt m 2305843009213693951] [gt n 2305843009213693951]] [[set status 3]] [
+   [if [both [ge i m] [ge i n]] [[set status 1]] [
+    [set x [select [lt i m] [r_l_at left i] fill]] [set y [select [lt i n] [r_l_at [select alias left right] i] fill]]
+    [set mask [add [select [lt i m] 1 0] [select [lt i n] 2 0]]]
+   ]]
+  ]]
+  [let first 0] [let extent 0] [if [eq status 0] [[set first [mul i 8]] [set extent [add i 1]]]]
+  [r_a_load s p left extent] [r_a_load s q right extent]
+  [let lp [both [eq status 0] [either [lt i m] [both alias [lt i n]]]]] [let rp [both [eq status 0] [both [not alias] [lt i n]]]]
+  [r_library_range_grant s p [select lp first 0] [select lp [mul extent 8] 0] lp -]
+  [r_library_range_grant s q [select rp first 0] [select rp [mul extent 8] 0] rp -]
+  [r_l_in s 'zip_longest_u64' 'pupuuu' p m [select alias p q] n i fill 0 0]
+  [r_t_expect s 'suu8' status x y mask nil p 0 0] [if [ne status 0] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_it_run_case v [s:m p values:m n from] [
+  [let status 0] [let value 0] [let next 0]
+  [if [either [gt n 2305843009213693951] [gt from n]] [[set status 3]] [
+   [if [eq from n] [[set status 1]] [
+    [set value [r_l_at values from]] [set next [add from 1]]
+    [while [both [lt next n] [eq [r_l_at values next] value]] [[set next [add next 1]]]]
+   ]]
+  ]]
+  [r_a_load s p values [select [eq status 0] n 0]]
+  [let end [select [eq status 0] [add next [select [lt next n] 1 0]] 0]]
+  [let first 0] [if [eq status 0] [[set first [mul from 8]]]]
+  [r_library_range_grant s p first [mul end 8] [eq status 0] -]
+  [r_l_in s 'run_u64' 'puu' p n from 0 0 0 0 0] [r_t_expect s 'suu' status value next 0 nil p 0 0]
+  [if [ne status 0] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_it_words v [s:m p q left:m right:m] [
+  [for at 0 12 [[put64 left [mul at 8] [select [eq [rem at 3] 0] r_none [div at 3]]] [put64 right [mul at 8] [add at 100]]]]
+  [for n 0 9 [[for i 0 11 [
+   [r_it_enumerate_case s p left n 0 i] [r_it_enumerate_case s p left n r_none i]
+   [r_it_enumerate_case s p left n [sub r_none i] i]
+  ]]]]
+  [r_it_enumerate_case s p left 2305843009213693952 0 0] [r_it_enumerate_case s p left 1 0 r_none]
+  [for m 0 6 [[for n 0 6 [[for i 0 8 [[for alias_case 0 2 [
+   [r_it_zip_case s p q left m right n i r_none [ne alias_case 0]]
+  ]]]]]]]]
+  [r_it_zip_case s p q left 2305843009213693952 right 0 0 7 -] [r_it_zip_case s p q left 0 right 2305843009213693952 0 7 -]
+  [r_it_zip_case s p q left 1 right 1 r_none 7 -]
+  [for pattern 0 4 [
+   [for at 0 12 [[put64 left [mul at 8] [select [eq pattern 0] 65 [select [eq pattern 1] [div at 3] [select [eq pattern 2] [rem at 2] r_none]]]]]]
+   [for n 0 10 [[for from 0 [add n 2] [[r_it_run_case s p left n from]]]]]
+  ]]
+  [r_it_run_case s p left 2305843009213693952 0] [r_it_run_case s p left 1 r_none] [ret]
+ ]]
+ [fn r_it_choices_shape u64 [c n k repeat:b] [
+  [if [gt c 2305843009213693951] [[return 3]]]
+  [if [select repeat [both [eq n 0] [gt k 0]] [gt k n]] [[return 1]]]
+  [if [gt k c] [[return 2]]] [return 0]
+ ]]
+ [fn r_it_choices_model v [values:m c n k repeat:b first:b output:m model:m] [
+  [let status [r_it_choices_shape c n k repeat]] [r_t_result model status 0 0] [if [ne status 0] [[ret]]]
+  [if [not first] [
+   [for at 0 k [
+    [let x [r_l_at values at]] [if [ge x n] [[put64 model 0 3] [ret]]]
+    [if [gt at 0] [[if [select repeat [lt x [r_l_at values [sub at 1]]] [le x [r_l_at values [sub at 1]]]] [[put64 model 0 3] [ret]]]]]
+   ]]
+   [copy output 0 values 0 [mul k 8]] [let at k]
+   [while [gt at 0] [
+    [set at [sub at 1]] [let limit [sub n 1]] [if [not repeat] [[set limit [add [sub n k] at]]]]
+    [if [lt [r_l_at values at] limit] [
+     [put64 output [mul at 8] [add [r_l_at values at] 1]]
+     [for tail [add at 1] k [[put64 output [mul tail 8] [add [r_l_at output [sub tail 1]] [select repeat 0 1]]]]]
+     [put64 model 8 1] [ret]
+    ]]
+   ]]
+  ]]
+  [for at 0 k [[put64 output [mul at 8] [select repeat 0 at]]]] [ret]
+ ]]
+ [fn r_it_choice_case v [s:m p values:m c n k repeat:b first:b output:m model:m] [
+  [r_it_choices_model values c n k repeat first output model] [let status [get64 model 0]] [let shape [r_it_choices_shape c n k repeat]]
+  [let extent 0] [if [eq shape 0] [[set extent [mul k 8]]]] [let written [select [eq status 0] extent 0]]
+  [r_a_load s p values [div extent 8]]
+  [r_library_range_grant s p 0 extent [both [eq shape 0] [both [not first] [ne k 0]]] [both [eq status 0] [ne k 0]]]
+  [if first [
+   [for at 8 [add written 8] [[put8 [getm [r_l_region s p] 1] at 0]]]
+   [r_l_in s 'combination_first_u64' 'puuub' p c n k [r_l_b repeat] 0 0 0]
+   [r_library_range_expect s 's' status 0 0 [select [eq status 0] output nil] p 0 written]
+  ] [
+   [r_l_in s 'combination_next_u64' 'puuub' p c n k [r_l_b repeat] 0 0 0]
+   [r_library_range_expect s 'sb' status [get64 model 8] 0 [select [eq status 0] output nil] p 0 written]
+  ]]
+  [if [either [ne shape 0] [eq k 0]] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_it_combinations v [s:m p values:m output:m model:m] [
+  [for repeat_case 0 2 [[for n 0 6 [[for k 0 7 [
+   [let repeat [ne repeat_case 0]] [r_it_choice_case s p values k n k repeat + output model]
+   [if [eq [get64 model 0] 0] [
+    [copy values 0 output 0 [mul k 8]] [let turns 0]
+    [while + [
+     [r_it_choice_case s p values k n k repeat - output model] [set turns [add turns 1]]
+     [r_l_need s [le turns 512] turns 'independent combination enumeration failed to terminate']
+     [if [eq [get64 model 8] 0] [[break]]] [copy values 0 output 0 [mul k 8]]
+    ]]
+   ]]
+   [if [gt k 0] [[r_it_choice_case s p values [sub k 1] n k repeat + output model] [r_it_choice_case s p values [sub k 1] n k repeat - output model]]]
+  ]]]]]]
+  [for repeat_case 0 2 [
+   [let repeat [ne repeat_case 0]]
+   [r_it_choice_case s p values 2305843009213693952 0 1 repeat + output model] [r_it_choice_case s p values 2305843009213693952 0 1 repeat - output model]
+   [r_it_choice_case s p values 0 r_none 0 repeat + output model] [r_it_choice_case s p values 0 r_none 0 repeat - output model]
+   [r_it_choice_case s p values 0 r_none r_none repeat + output model] [r_it_choice_case s p values 0 r_none r_none repeat - output model]
+   [r_it_choice_case s p values 0 0 r_none repeat + output model] [r_it_choice_case s p values 0 0 r_none repeat - output model]
+   [for scenario 0 4 [
+    [for at 0 3 [[put64 values [mul at 8] [select repeat 0 at]]]]
+    [if [eq scenario 0] [[put64 values 0 4]]] [if [eq scenario 1] [[put64 values 8 0]]] [if [eq scenario 2] [[put64 values 8 3] [put64 values 16 2]]] [if [eq scenario 3] [[put64 values 16 r_none]]]
+    [r_it_choice_case s p values 3 4 3 repeat - output model]
+   ]]
+   [for at 0 3 [[put64 values [mul at 8] [add [sub r_none 3] at]]]] [r_it_choice_case s p values 3 r_none 3 repeat - output model]
+   [for at 0 3 [[put64 values [mul at 8] [select repeat [sub r_none 1] [add [sub r_none 3] at]]]]]
+   [r_it_choice_case s p values 3 r_none 3 repeat - output model]
+  ]] [ret]
+ ]]
+ [fn r_it_faults v [s:m p q values:m] [
+  [for operation 0 5 [[for scenario 0 3 [
+   [for at 0 3 [[put64 values [mul at 8] at]]] [r_a_load s p values 3] [r_a_load s q values 3]
+   [if [eq scenario 0] [[r_l_access s p - -]]] [if [eq scenario 1] [[for at 8 32 [[put8 [getm [r_l_region s p] 1] at 0]]]]] [if [eq scenario 2] [[r_library_range_grant s p 0 0 + +]]]
+   [if [eq operation 0] [[r_l_in s 'enumerate_u64' 'puuu' p 3 0 0 0 0 0 0]]]
+   [if [eq operation 1] [[r_l_in s 'zip_longest_u64' 'pupuuu' p 3 q 3 0 0 0 0]]]
+   [if [eq operation 2] [[r_l_in s 'run_u64' 'puu' p 3 0 0 0 0 0 0]]]
+   [if [eq operation 3] [[r_l_in s 'combination_next_u64' 'puuub' p 3 4 3 0 0 0 0]]]
+   [if [eq operation 4] [
+    [r_l_access s p + -] [if [eq scenario 1] [[r_l_access s p + -]]]
+    [r_l_in s 'combination_first_u64' 'puuub' p 3 4 3 0 0 0 0]
+   ]]
+   [r_library_range_fault s]
+  ]]]]
+  [for at 0 3 [[put64 values [mul at 8] at]]] [r_a_load s p values 3] [r_a_load s q values 3] [r_l_access s q - -]
+  [r_l_in s 'zip_longest_u64' 'pupuuu' p 3 q 3 0 0 0 0] [r_library_range_fault s]
+  [r_a_load s p values 3] [r_l_access s p + -]
+  [r_l_in s 'combination_next_u64' 'puuub' p 3 4 3 0 0 0 0] [r_library_range_fault s] [ret]
+ ]]
+ [fn r_library_traversal v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'algorithms/iterate.trame\']']] [r_t_contracts owner] [r_a_standalone owner] [let s [r_t_session owner 'algorithms/iterate.trame']]
+  [let p [r_l_words s 12 + 0]] [let q [r_l_words s 12 + 0]] [let values [r_alloc c 96]] [let right [r_alloc c 96]] [let output [r_alloc c 96]] [let model [r_alloc c 24]] [let work [r_refs c 4]]
+  [for at 0 4 [[putm work at [r_alloc c 16]]]]
+  [r_it_metadata s model work] [r_it_words s p q values right] [r_it_combinations s p values output model] [r_it_faults s p q values] [r_t_report owner 'traversal-controls']
+  [drop values] [drop right] [drop output] [drop model] [for at 0 4 [[drop [getm work at]]]] [drop work] [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

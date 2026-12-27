@@ -1,0 +1,124 @@
+!s1 (name Aggregate entry product_layout decls [
+  [fn variant_tag [u64 u64 u64] [u16 u64] variant_tag_contract [
+    [entry [[n u64] [w u64] [t u64]] [
+      [nonempty [[any bool]] [lt] [[u64 '0'] n]]
+      [small [[one bool]] [le] [n [u64 '256']]]
+      [half [[two bool]] [le] [n [u64 '65536']]]
+      [word [[four bool]] [le] [n [u64 '4294967296']]]
+      [large [[high u64]] [select] [four [u64 '4'] [u64 '8']]]
+      [wide [[mid u64]] [select] [two [u64 '2'] high]]
+      [minimum [[need u64]] [select] [one [u64 '1'] mid]]
+      [natural [[auto bool]] [eq] [w [u64 '0']]]
+      [width [[actual u64]] [select] [auto need w]]
+      [byte [[isbyte bool]] [eq] [actual [u64 '1']]]
+      [short [[ishalf bool]] [eq] [actual [u64 '2']]]
+      [uint [[isword bool]] [eq] [actual [u64 '4']]]
+      [long [[islong bool]] [eq] [actual [u64 '8']]]
+      [low [[narrow bool]] [or] [isbyte ishalf]]
+      [upper [[extended bool]] [or] [isword islong]]
+      [power [[legal bool]] [or] [narrow extended]]
+      [fit [[enough bool]] [le] [need actual]]
+      [sized [[valid bool]] [and] [legal enough]]
+      [metadata [[ok bool]] [and] [valid any]]
+    ] [check_entry if ok [tag [n actual t]] [invalid []]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [u64 '0']]]]
+    [tag [[n u64] [width u64] [t u64]] [
+      [present [[inside bool]] [lt] [t n]]
+    ] [check_tag if inside [done [width]] [missing []]]]
+    [missing [] [] [return_missing ret [[u16 '1'] [u64 '0']]]]
+    [done [[width u64]] [] [return_done ret [[u16 '0'] width]]]
+  ]]
+  [fn ag_field [ptr ptr u64] [u64 u64 bool] ag_field_contract [
+    [entry [[p ptr] [a ptr] [i u64]] [
+      [widen [[index i128]] [cast i128] [i]]
+      [scale [[offset i128]] [mul] [index [i128 '8']]]
+      [field [[cell ptr]] [off] [p offset]]
+      [boundary [[limit ptr]] [off] [a offset]]
+      [length [[size u64]] [load u64] [cell]]
+      [alignment [[align u64]] [load u64] [limit]]
+      [nonzero [[positive bool]] [lt] [[u64 '0'] align]]
+      [previous [[mask u64]] [subw] [align [u64 '1']]]
+      [clear [[bits u64]] [and] [align mask]]
+      [power [[single bool]] [eq] [bits [u64 '0']]]
+      [check [[valid bool]] [and] [positive single]]
+    ] [return_entry ret [size align valid]]]
+  ]]
+  [fn ag_pad [u128 u64] [u128] ag_pad_contract [
+    [entry [[x u128] [a u64]] [
+      [less [[mask u64]] [sub] [a [u64 '1']]]
+      [extend [[m u128]] [cast u128] [mask]]
+      [round [[upper u128]] [add] [x m]]
+      [residue [[bits u128]] [and] [upper m]]
+      [aligned [[y u128]] [sub] [upper bits]]
+    ] [return_entry ret [y]]]
+  ]]
+  [fn ag_finish [u128 u128 u64] [u16 u64 u64 u64] ag_finish_contract [
+    [entry [[offset u128] [end u128] [align u64]] [
+      [pad [[total u128]] [call ag_pad] [end align]]
+      [fits [[ok bool]] [le] [total [u128 '18446744073709551615']]]
+    ] [check_entry if ok [done [offset total align]] [large []]]]
+    [large [] [] [return_large ret [[u16 '4'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [done [[start u128] [size u128] [align u64]] [
+      [first [[at u64]] [cast u64] [start]]
+      [stride [[bytes u64]] [cast u64] [size]]
+    ] [return_done ret [[u16 '0'] at bytes align]]]
+  ]]
+  [fn product_layout [ptr ptr u64 u64] [u16 u64 u64 u64] product_layout_contract [
+    [entry [[p ptr] [a ptr] [n u64] [k u64]] [
+      [metadata [[valid bool]] [le] [n [u64 '2305843009213693951']]]
+    ] [check_entry if valid [seek [p a n k]] [invalid []]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [seek [[p ptr] [a ptr] [n u64] [k u64]] [
+      [known [[found bool]] [le] [k n]]
+    ] [check_seek if found [scan [p a n k [u64 '0'] [u128 '0'] [u128 '0'] [u64 '1']]] [missing []]]]
+    [missing [] [] [return_missing ret [[u16 '1'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [scan [[p ptr] [a ptr] [n u64] [k u64] [i u64] [offset u128] [end u128] [align u64]] [
+      [pending [[more bool]] [lt] [i n]]
+    ] [check_scan if more [next [p a n k i offset end align]] [finish [n k offset end align]]]]
+    [next [[p ptr] [a ptr] [n u64] [k u64] [i u64] [offset u128] [end u128] [align u64]] [
+      [read [[size u64] [b u64] [ok bool]] [call ag_field] [p a i]]
+    ] [check_next if ok [extend [p a n k i offset end align size b]] [invalid []]]]
+    [extend [[p ptr] [a ptr] [n u64] [k u64] [i u64] [offset u128] [end u128] [align u64] [size u64] [b u64]] [
+      [position [[start u128]] [call ag_pad] [end b]]
+      [choose [[selected bool]] [eq] [i k]]
+      [capture [[loc u128]] [select] [selected start offset]]
+      [length [[len u128]] [cast u128] [size]]
+      [after [[stop u128]] [add] [start len]]
+      [stricter [[greater bool]] [lt] [align b]]
+      [joint [[boundary u64]] [select] [greater b align]]
+      [forward [[j u64]] [add] [i [u64 '1']]]
+    ] [to_extend go [scan [p a n k j loc stop boundary]]]]
+    [finish [[n u64] [k u64] [offset u128] [end u128] [align u64]] [
+      [last [[tail bool]] [eq] [n k]]
+      [where [[at u128]] [select] [tail end offset]]
+      [resolve [[status u16] [start u64] [total u64] [boundary u64]] [call ag_finish] [at end align]]
+    ] [return_finish ret [status start total boundary]]]
+  ]]
+  [fn sum_layout [ptr ptr u64 u64 u64] [u16 u64 u64 u64] sum_layout_contract [
+    [entry [[p ptr] [a ptr] [n u64] [w u64] [t u64]] [
+      [metadata [[valid bool]] [le] [n [u64 '2305843009213693951']]]
+    ] [check_entry if valid [resolve [p a n w t]] [invalid [[u16 '3']]]]]
+    [invalid [[status u16]] [] [return_invalid ret [status [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [resolve [[p ptr] [a ptr] [n u64] [w u64] [t u64]] [
+      [tag [[status u16] [width u64]] [call variant_tag] [n w t]]
+      [admit [[known bool]] [eq] [status [u16 '0']]]
+    ] [check_resolve if known [scan [p a n [u64 '0'] [u64 '0'] width]] [invalid [status]]]]
+    [scan [[p ptr] [a ptr] [n u64] [i u64] [largest u64] [align u64]] [
+      [pending [[more bool]] [lt] [i n]]
+    ] [check_scan if more [next [p a n i largest align]] [finish [largest align]]]]
+    [next [[p ptr] [a ptr] [n u64] [i u64] [largest u64] [align u64]] [
+      [read [[size u64] [b u64] [ok bool]] [call ag_field] [p a i]]
+      [larger [[bigger bool]] [lt] [largest size]]
+      [payload [[amount u64]] [select] [bigger size largest]]
+      [stricter [[greater bool]] [lt] [align b]]
+      [joint [[boundary u64]] [select] [greater b align]]
+      [forward [[j u64]] [add] [i [u64 '1']]]
+    ] [check_next if ok [scan [p a n j amount boundary]] [invalid [[u16 '3']]]]]
+    [finish [[largest u64] [align u64]] [
+      [length [[len u128]] [cast u128] [largest]]
+      [displace [[offset u128]] [cast u128] [align]]
+      [after [[end u128]] [add] [offset len]]
+      [result [[status u16] [start u64] [total u64] [boundary u64]] [call ag_finish] [offset end align]]
+    ] [return_finish ret [status start total boundary]]]
+  ]]
+])

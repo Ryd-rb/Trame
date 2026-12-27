@@ -1,0 +1,142 @@
+!s1 (name Reduction entry checked_sum_u64 decls [
+  [fn reduce_shape [u64 u64] [bool] reduce_shape_contract [
+    [entry [[c u64] [n u64]] [
+      [extent [[ok bool]] [le] [c [u64 '2305843009213693951']]]
+      [prefix [[fits bool]] [le] [n c]]
+      [both [[valid bool]] [and] [ok fits]]
+    ] [done ret [valid]]]
+  ]]
+  [fn reduce_at [ptr u64] [ptr] reduce_at_contract [
+    [entry [[p ptr] [i u64]] [
+      [scale [[bytes u64]] [shl] [i [u8 '3']]]
+      [extend [[d i128]] [cast i128] [bytes]]
+      [locate [[q ptr]] [off] [p d]]
+    ] [done ret [q]]]
+  ]]
+  [fn checked_sum_u64 [ptr u64 u64] [u16 u64] checked_sum_u64_contract [
+    [entry [[p ptr] [c u64] [n u64]] [
+      [shape [[ok bool]] [call reduce_shape] [c n]]
+    ] [guard if ok [loop [p n [u64 '0'] [u64 '0']]] [bad []]]]
+    [bad [] [] [invalid ret [[u16 '3'] [u64 '0']]]]
+    [loop [[p ptr] [n u64] [i u64] [sum u64]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [test if more [read [p n i sum]] [finish [sum]]]]
+    [read [[p ptr] [n u64] [i u64] [sum u64]] [
+      [address [[q ptr]] [call reduce_at] [p i]]
+      [value [[x u64]] [load u64] [q]]
+      [accumulate [[total u64]] [addw] [sum x]]
+      [carry [[wrap bool]] [lt] [total sum]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [repeat if wrap [large []] [loop [p n j total]]]]
+    [large [] [] [overflow ret [[u16 '4'] [u64 '0']]]]
+    [finish [[sum u64]] [] [done ret [[u16 '0'] sum]]]
+  ]]
+  [fn prefix_sum_u64 [ptr u64 u64] [u16 u64] prefix_sum_u64_contract [
+    [entry [[p ptr] [c u64] [n u64]] [
+      [preflight [[s u16] [sum u64]] [call checked_sum_u64] [p c n]]
+      [fits [[ok bool]] [eq] [s [u16 '0']]]
+      [multiple [[pair bool]] [lt] [[u64 '1'] n]]
+      [work [[compute bool]] [and] [ok pair]]
+    ] [guard if compute [first [p n]] [finish [s sum]]]]
+    [first [[p ptr] [n u64]] [
+      [initial [[x u64]] [load u64] [p]]
+    ] [start go [loop [p n [u64 '1'] x]]]]
+    [loop [[p ptr] [n u64] [i u64] [sum u64]] [
+      [address [[q ptr]] [call reduce_at] [p i]]
+      [value [[x u64]] [load u64] [q]]
+      [accumulate [[total u64]] [add] [sum x]]
+      [write [] [store u64] [q total]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [remaining [[more bool]] [lt] [j n]]
+    ] [repeat if more [loop [p n j total]] [finish [[u16 '0'] total]]]]
+    [finish [[s u16] [sum u64]] [] [done ret [s sum]]]
+  ]]
+  [fn difference_u64 [ptr u64 u64] [u16] difference_u64_contract [
+    [entry [[p ptr] [c u64] [n u64]] [
+      [shape [[ok bool]] [call reduce_shape] [c n]]
+    ] [guard if ok [valid [p n]] [bad []]]]
+    [bad [] [] [invalid ret [[u16 '3']]]]
+    [valid [[p ptr] [n u64]] [
+      [multiple [[pair bool]] [lt] [[u64 '1'] n]]
+    ] [work if pair [first [p n]] [finish []]]]
+    [first [[p ptr] [n u64]] [
+      [initial [[x u64]] [load u64] [p]]
+    ] [start go [check [p n [u64 '1'] x]]]]
+    [check [[p ptr] [n u64] [i u64] [prev u64]] [
+      [address [[q ptr]] [call reduce_at] [p i]]
+      [value [[x u64]] [load u64] [q]]
+      [descending [[less bool]] [lt] [x prev]]
+    ] [test if less [negative []] [advance [p n i x q]]]]
+    [negative [] [] [underflow ret [[u16 '4']]]]
+    [advance [[p ptr] [n u64] [i u64] [x u64] [q ptr]] [
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [remaining [[more bool]] [lt] [j n]]
+    ] [again if more [check [p n j x]] [loop [p i x q]]]]
+    [loop [[p ptr] [i u64] [x u64] [q ptr]] [
+      [previous [[j u64]] [sub] [i [u64 '1']]]
+      [left [[r ptr]] [call reduce_at] [p j]]
+      [preceding [[y u64]] [load u64] [r]]
+      [difference [[d u64]] [sub] [x y]]
+      [write [] [store u64] [q d]]
+      [room [[more bool]] [lt] [[u64 '0'] j]]
+    ] [repeat if more [loop [p j y r]] [finish []]]]
+    [finish [] [] [done ret [[u16 '0']]]]
+  ]]
+  [fn minmax_index_u64 [ptr u64 u64] [u16 u64 u64] minmax_index_u64_contract [
+    [entry [[p ptr] [c u64] [n u64]] [
+      [shape [[ok bool]] [call reduce_shape] [c n]]
+    ] [guard if ok [valid [p n]] [bad []]]]
+    [bad [] [] [invalid ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+    [valid [[p ptr] [n u64]] [
+      [nonempty [[any bool]] [lt] [[u64 '0'] n]]
+    ] [work if any [first [p n]] [empty []]]]
+    [empty [] [] [absent ret [[u16 '1'] [u64 '0'] [u64 '0']]]]
+    [first [[p ptr] [n u64]] [
+      [initial [[x u64]] [load u64] [p]]
+    ] [start go [loop [p n [u64 '1'] x x [u64 '0'] [u64 '0']]]]]
+    [loop [[p ptr] [n u64] [i u64] [lo u64] [hi u64] [a u64] [b u64]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [test if more [read [p n i lo hi a b]] [finish [a b]]]]
+    [read [[p ptr] [n u64] [i u64] [lo u64] [hi u64] [a u64] [b u64]] [
+      [address [[q ptr]] [call reduce_at] [p i]]
+      [value [[x u64]] [load u64] [q]]
+      [smaller [[less bool]] [lt] [x lo]]
+      [larger [[greater bool]] [lt] [hi x]]
+      [minimum [[low u64]] [select] [less x lo]]
+      [maximum [[high u64]] [select] [greater x hi]]
+      [first_min [[l u64]] [select] [less i a]]
+      [first_max [[h u64]] [select] [greater i b]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [repeat go [loop [p n j low high l h]]]]
+    [finish [[a u64] [b u64]] [] [done ret [[u16 '0'] a b]]]
+  ]]
+  [fn iota_u64 [ptr u64 u64 u64 u64] [u16] iota_u64_contract [
+    [entry [[p ptr] [c u64] [n u64] [start u64] [step u64]] [
+      [shape [[ok bool]] [call reduce_shape] [c n]]
+    ] [guard if ok [valid [p n start step]] [bad []]]]
+    [bad [] [] [invalid ret [[u16 '3']]]]
+    [valid [[p ptr] [n u64] [start u64] [step u64]] [
+      [nonempty [[any bool]] [lt] [[u64 '0'] n]]
+    ] [work if any [first [p n start step]] [finish []]]]
+    [first [[p ptr] [n u64] [start u64] [step u64]] [
+      [last [[i u64]] [sub] [n [u64 '1']]]
+      [single [[one bool]] [eq] [i [u64 '0']]]
+    ] [check if one [loop [p i i start step]] [range [p i start step]]]]
+    [range [[p ptr] [last u64] [start u64] [step u64]] [
+      [available [[room u64]] [sub] [[u64 '18446744073709551615'] start]]
+      [max_step [[limit u64]] [div] [room last]]
+      [fit [[ok bool]] [le] [step limit]]
+    ] [test if ok [loop [p [u64 '0'] last start step]] [large []]]]
+    [large [] [] [overflow ret [[u16 '4']]]]
+    [loop [[p ptr] [i u64] [last u64] [x u64] [step u64]] [
+      [address [[q ptr]] [call reduce_at] [p i]]
+      [write [] [store u64] [q x]]
+      [remaining [[more bool]] [lt] [i last]]
+    ] [continue if more [advance [p i last x step]] [finish []]]]
+    [advance [[p ptr] [i u64] [last u64] [x u64] [step u64]] [
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [increment [[y u64]] [add] [x step]]
+    ] [repeat go [loop [p j last y step]]]]
+    [finish [] [] [done ret [[u16 '0']]]]
+  ]]
+])

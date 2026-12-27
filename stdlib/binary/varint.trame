@@ -1,0 +1,67 @@
+!s1 (name Varint entry read_uvarint decls [
+  [fn read_uvarint [ptr u64 u64] [u16 u64 u64] read_uvarint_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [offset [[ok bool]] [le] [i n]]
+    ] [guard if ok [loop [p n i i [u8 '0'] [u64 '0']]] [bad [i]]]]
+    [bad [[i u64]] [] [invalid ret [[u16 '3'] [u64 '0'] i]]]
+    [loop [[p ptr] [n u64] [i u64] [k u64] [shift u8] [v u64]] [
+      [available [[more bool]] [lt] [k n]]
+    ] [size if more [read [p n i k shift v]] [short [i]]]]
+    [short [[i u64]] [] [truncated ret [[u16 '1'] [u64 '0'] i]]]
+    [read [[p ptr] [n u64] [i u64] [k u64] [shift u8] [v u64]] [
+      [extend [[d i128]] [cast i128] [k]]
+      [locate [[q ptr]] [off] [p d]]
+      [load_byte [[b u8]] [load u8] [q]]
+      [limit_byte [[tenth bool]] [eq] [shift [u8 '63']]]
+      [high [[excess bool]] [lt] [[u8 '1'] b]]
+      [overflow [[large bool]] [and] [tenth excess]]
+      [continued [[later bool]] [lt] [i k]]
+      [empty [[zero bool]] [eq] [b [u8 '0']]]
+      [nonminimal [[padded bool]] [and] [later zero]]
+      [validate [[fail bool]] [or] [large padded]]
+    ] [check if fail [malformed [i]] [merge [p n i k shift v b]]]]
+    [malformed [[i u64]] [] [refuse ret [[u16 '4'] [u64 '0'] i]]]
+    [merge [[p ptr] [n u64] [i u64] [k u64] [shift u8] [v u64] [b u8]] [
+      [low [[digit u8]] [and] [b [u8 '127']]]
+      [widen [[x u64]] [cast u64] [digit]]
+      [place [[h u64]] [shl] [x shift]]
+      [append [[value u64]] [or] [v h]]
+      [next [[j u64]] [add] [k [u64 '1']]]
+      [bits [[s u8]] [add] [shift [u8 '7']]]
+      [last [[end bool]] [lt] [b [u8 '128']]]
+    ] [repeat if end [finish [value j]] [loop [p n i j s value]]]]
+    [finish [[v u64] [j u64]] [] [done ret [[u16 '0'] v j]]]
+  ]]
+  [fn write_uvarint [ptr u64 u64 u64] [u16 u64] write_uvarint_contract [
+    [entry [[p ptr] [c u64] [i u64] [v u64]] [
+      [offset [[ok bool]] [le] [i c]]
+    ] [guard if ok [space [p c i v]] [bad [i]]]]
+    [bad [[i u64]] [] [invalid ret [[u16 '3'] i]]]
+    [space [[p ptr] [c u64] [i u64] [v u64]] [
+      [available [[room u64]] [sub] [c i]]
+      [full_width [[all bool]] [le] [[u64 '10'] room]]
+    ] [wide if all [loop [p i v]] [fit [p room i v]]]]
+    [fit [[p ptr] [room u64] [i u64] [v u64]] [
+      [count [[bits u64]] [mul] [room [u64 '7']]]
+      [shift_width [[shift u8]] [cast u8] [bits]]
+      [limit [[top u64]] [shl] [[u64 '1'] shift]]
+      [range [[small bool]] [lt] [v top]]
+      [minimum [[one bool]] [lt] [[u64 '0'] room]]
+      [fits [[ok bool]] [and] [one small]]
+    ] [size if ok [loop [p i v]] [short [i]]]]
+    [short [[i u64]] [] [full ret [[u16 '2'] i]]]
+    [loop [[p ptr] [i u64] [v u64]] [
+      [extend [[d i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p d]]
+      [low [[x u64]] [and] [v [u64 '127']]]
+      [narrow [[b u8]] [cast u8] [x]]
+      [advance [[h u64]] [lsr] [v [u8 '7']]]
+      [last [[end bool]] [eq] [h [u64 '0']]]
+      [high [[flag u8]] [select] [end [u8 '0'] [u8 '128']]]
+      [byte [[digit u8]] [or] [flag b]]
+      [write [] [store u8] [q digit]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [repeat if end [finish [j]] [loop [p j h]]]]
+    [finish [[j u64]] [] [done ret [[u16 '0'] j]]]
+  ]]
+])

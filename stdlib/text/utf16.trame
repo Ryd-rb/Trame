@@ -1,0 +1,141 @@
+!s1 (name Utf16 entry utf16_next decls [
+  [fn utf16_width [u32] [u64] utf16_width_contract [
+    [entry [[x u32]] [
+      [distance [[d u32]] [subw] [x [u32 '55296']]]
+      [not_surrogate [[ok bool]] [le] [[u32 '2048'] d]]
+      [maximum [[limit bool]] [le] [x [u32 '1114111']]]
+      [valid [[scalar bool]] [and] [ok limit]]
+      [bmp [[small bool]] [lt] [x [u32 '65536']]]
+      [size [[n u64]] [select] [small [u64 '2'] [u64 '4']]]
+      [check [[w u64]] [select] [scalar n [u64 '0']]]
+    ] [done ret [w]]]
+  ]]
+  [fn utf16_allowed [u8 bool] [bool] utf16_allowed_contract [
+    [entry [[top u8] [second bool]] [
+      [mask [[v u8]] [and] [top [u8 '252']]]
+      [low_surrogate [[low bool]] [eq] [v [u8 '220']]]
+      [match [[ok bool]] [eq] [low second]]
+    ] [done ret [ok]]]
+  ]]
+  [fn utf16_unit [ptr u64 u64 bool bool] [u16 u32] utf16_unit_contract [
+    [entry [[p ptr] [n u64] [i u64] [big bool] [second bool]] [
+      [empty [[end bool]] [eq] [i n]]
+    ] [guard if end [short []] [head [p n i big second]]]]
+    [short [] [] [incomplete ret [[u16 '1'] [u32 '0']]]]
+    [head [[p ptr] [n u64] [i u64] [big bool] [second bool]] [
+      [extend [[d i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p d]]
+      [first [[a u8]] [load u8] [q]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [available [[pair bool]] [lt] [j n]]
+    ] [order if big [check_high [q a second pair]] [little [q a second pair]]]]
+    [check_high [[q ptr] [hi u8] [second bool] [pair bool]] [
+      [possible [[ok bool]] [call utf16_allowed] [hi second]]
+    ] [prefix if ok [big_endian [q hi pair]] [bad []]]]
+    [big_endian [[q ptr] [hi u8] [pair bool]] []
+      [count if pair [tail [q hi]] [short []]]]
+    [tail [[q ptr] [hi u8]] [
+      [after [[r ptr]] [off] [q [i128 '1']]]
+      [last [[lo u8]] [load u8] [r]]
+    ] [merge_high go [join [hi lo]]]]
+    [little [[q ptr] [lo u8] [second bool] [pair bool]] []
+      [room if pair [high [q lo second]] [short []]]]
+    [high [[q ptr] [lo u8] [second bool]] [
+      [advance [[r ptr]] [off] [q [i128 '1']]]
+      [upper [[hi u8]] [load u8] [r]]
+      [legal [[ok bool]] [call utf16_allowed] [hi second]]
+    ] [position if ok [join [hi lo]] [bad []]]]
+    [bad [] [] [malformed ret [[u16 '4'] [u32 '0']]]]
+    [join [[hi u8] [lo u8]] [
+      [wide_high [[a u32]] [cast u32] [hi]]
+      [wide_low [[b u32]] [cast u32] [lo]]
+      [shift [[h u32]] [shl] [a [u8 '8']]]
+      [merge [[v u32]] [or] [h b]]
+    ] [done ret [[u16 '0'] v]]]
+  ]]
+  [fn utf16_next [ptr u64 u64 bool] [u16 u32 u64] utf16_next_contract [
+    [entry [[p ptr] [n u64] [i u64] [big bool]] [
+      [offset [[valid bool]] [le] [i n]]
+    ] [guard if valid [start [p n i big]] [fail [[u16 '3'] i]]]]
+    [start [[p ptr] [n u64] [i u64] [big bool]] [
+      [first [[s u16] [a u32]] [call utf16_unit] [p n i big [bool -]]]
+      [initial [[ok bool]] [eq] [s [u16 '0']]]
+    ] [prefix if ok [decode [p n i big a]] [fail [s i]]]]
+    [decode [[p ptr] [n u64] [i u64] [big bool] [a u32]] [
+      [after [[j u64]] [add] [i [u64 '2']]]
+      [distance [[hi u32]] [subw] [a [u32 '55296']]]
+      [lead [[pair bool]] [lt] [hi [u32 '1024']]]
+    ] [width if pair [suffix [p n i j big hi]] [finish [a j]]]]
+    [suffix [[p ptr] [n u64] [i u64] [j u64] [big bool] [hi u32]] [
+      [second [[s u16] [b u32]] [call utf16_unit] [p n j big [bool +]]]
+      [trailing [[ok bool]] [eq] [s [u16 '0']]]
+    ] [complete if ok [join [j hi b]] [fail [s i]]]]
+    [join [[j u64] [hi u32] [b u32]] [
+      [low [[lo u32]] [sub] [b [u32 '56320']]]
+      [shift [[h u32]] [shl] [hi [u8 '10']]]
+      [bits [[d u32]] [or] [h lo]]
+      [base [[x u32]] [add] [d [u32 '65536']]]
+      [next [[k u64]] [add] [j [u64 '2']]]
+    ] [result go [finish [x k]]]]
+    [finish [[x u32] [j u64]] [] [done ret [[u16 '0'] x j]]]
+    [fail [[s u16] [i u64]] [] [refuse ret [s [u32 '0'] i]]]
+  ]]
+  [fn validate_utf16 [ptr u64 bool] [u16 u64 u64] validate_utf16_contract [
+    [entry [[p ptr] [n u64] [big bool]] []
+      [start go [loop [p n big [u64 '0'] [u64 '0']]]]]
+    [loop [[p ptr] [n u64] [big bool] [i u64] [count u64]] [
+      [more [[some bool]] [lt] [i n]]
+    ] [test if some [scan [p n big i count]] [finish [[u16 '0'] i count]]]]
+    [scan [[p ptr] [n u64] [big bool] [i u64] [count u64]] [
+      [read [[s u16] [x u32] [j u64]] [call utf16_next] [p n i big]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+      [increment [[v u64]] [add] [count [u64 '1']]]
+    ] [again if ok [loop [p n big j v]] [finish [s i count]]]]
+    [finish [[s u16] [i u64] [count u64]] [] [done ret [s i count]]]
+  ]]
+  [fn utf16_store [ptr u64 u32 bool] [] utf16_store_contract [
+    [entry [[p ptr] [i u64] [x u32] [big bool]] [
+      [extend [[d i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p d]]
+      [after [[r ptr]] [off] [q [i128 '1']]]
+      [upper [[h u32]] [lsr] [x [u8 '8']]]
+      [lower [[l u32]] [and] [x [u32 '255']]]
+      [high [[a u8]] [cast u8] [h]]
+      [low [[b u8]] [cast u8] [l]]
+      [first [[v u8]] [select] [big a b]]
+      [last [[w u8]] [select] [big b a]]
+      [head [] [store u8] [q v]]
+      [tail [] [store u8] [r w]]
+    ] [done ret []]]
+  ]]
+  [fn utf16_put [ptr u64 u64 u32 bool] [u16 u64] utf16_put_contract [
+    [entry [[p ptr] [c u64] [i u64] [x u32] [big bool]] [
+      [offset [[valid bool]] [le] [i c]]
+    ] [guard if valid [measure [p c i x big]] [fail [[u16 '3'] i]]]]
+    [measure [[p ptr] [c u64] [i u64] [x u32] [big bool]] [
+      [width [[w u64]] [call utf16_width] [x]]
+      [invalid [[bad bool]] [eq] [w [u64 '0']]]
+    ] [scalar if bad [fail [[u16 '4'] i]] [space [p c i x big w]]]]
+    [space [[p ptr] [c u64] [i u64] [x u32] [big bool] [w u64]] [
+      [remaining [[n u64]] [sub] [c i]]
+      [fits [[ok bool]] [le] [w n]]
+    ] [size if ok [write [p i x big w]] [fail [[u16 '2'] i]]]]
+    [write [[p ptr] [i u64] [x u32] [big bool] [w u64]] [
+      [end [[j u64]] [add] [i w]]
+      [bmp [[single bool]] [eq] [w [u64 '2']]]
+    ] [count if single [last [p i x big j]] [pair [p i x big j]]]]
+    [pair [[p ptr] [i u64] [x u32] [big bool] [j u64]] [
+      [distance [[v u32]] [sub] [x [u32 '65536']]]
+      [upper [[h u32]] [lsr] [v [u8 '10']]]
+      [lower [[l u32]] [and] [v [u32 '1023']]]
+      [lead [[a u32]] [add] [h [u32 '55296']]]
+      [tail [[b u32]] [add] [l [u32 '56320']]]
+      [first [] [call utf16_store] [p i a big]]
+      [after [[k u64]] [add] [i [u64 '2']]]
+    ] [second go [last [p k b big j]]]]
+    [last [[p ptr] [i u64] [x u32] [big bool] [j u64]] [
+      [store_unit [] [call utf16_store] [p i x big]]
+    ] [done ret [[u16 '0'] j]]]
+    [fail [[s u16] [i u64]] [] [refuse ret [s i]]]
+  ]]
+])

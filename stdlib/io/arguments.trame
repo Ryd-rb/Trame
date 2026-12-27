@@ -1,0 +1,172 @@
+!s1 (name Arguments entry arg_next decls [
+  [fn arg_read [ptr u64] [u8] arg_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [extend [[offset i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p offset]]
+      [read [[value u8]] [load u8] [q]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn arg_write [ptr u64 u8] [] arg_write_contract [
+    [entry [[p ptr] [i u64] [x u8]] [
+      [extend [[offset i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p offset]]
+      [put [] [store u8] [q x]]
+    ] [return_entry ret []]]
+  ]]
+  [fn arg_zero [ptr u64 u64] [u64] arg_zero_contract [
+    [scan [[p ptr] [n u64] [i u64]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [check_scan if more [byte [p n i]] [end [n]]]]
+    [byte [[p ptr] [n u64] [i u64]] [
+      [load [[x u8]] [call arg_read] [p i]]
+      [test [[zero bool]] [eq] [x [u8 '0']]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_byte if zero [end [i]] [scan [p n j]]]]
+    [end [[i u64]] [] [return_end ret [i]]]
+  ]]
+  [fn arg_next [ptr u64 u64] [u16 u64 u64] arg_next_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [within [[ok bool]] [le] [i n]]
+    ] [check_entry if ok [start [p n i]] [invalid []]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+    [start [[p ptr] [n u64] [i u64]] [
+      [item [[any bool]] [lt] [i n]]
+    ] [check_start if any [find [p n i]] [exhausted [n]]]]
+    [exhausted [[n u64]] [] [return_exhausted ret [[u16 '1'] n n]]]
+    [find [[p ptr] [n u64] [i u64]] [
+      [search [[end u64]] [call arg_zero] [p n i]]
+      [terminated [[found bool]] [lt] [end n]]
+    ] [check_find if found [advance [end]] [malformed [n]]]]
+    [advance [[end u64]] [
+      [after [[next u64]] [add] [end [u64 '1']]]
+    ] [return_advance ret [[u16 '0'] end next]]]
+    [malformed [[n u64]] [] [return_malformed ret [[u16 '4'] n n]]]
+  ]]
+  [fn arg_append [ptr u64 ptr u64 u64] [u16 u64 u64] arg_append_contract [
+    [entry [[p ptr] [n u64] [dst ptr] [c u64] [at u64]] [
+      [offset [[valid bool]] [le] [at c]]
+      [room [[available u64]] [sub] [[u64 '18446744073709551615'] at]]
+      [length [[safe bool]] [lt] [n available]]
+      [shape [[ok bool]] [and] [valid safe]]
+    ] [check_entry if ok [inspect [p n dst c at]] [fail [[u16 '3'] at [u64 '0']]]]]
+    [inspect [[p ptr] [n u64] [dst ptr] [c u64] [at u64]] [
+      [check [[end u64]] [call arg_zero] [p n [u64 '0']]]
+      [clean [[all bool]] [eq] [end n]]
+    ] [check_inspect if all [measure [p n dst c at]] [fail [[u16 '4'] at [u64 '0']]]]]
+    [measure [[p ptr] [n u64] [dst ptr] [c u64] [at u64]] [
+      [terminator [[needed u64]] [add] [n [u64 '1']]]
+      [remaining [[space u64]] [sub] [c at]]
+      [capacity [[fits bool]] [le] [needed space]]
+    ] [check_measure if fits [copy [p n dst at [u64 '0'] needed]] [fail [[u16 '2'] at needed]]]]
+    [copy [[p ptr] [n u64] [dst ptr] [at u64] [i u64] [needed u64]] [
+      [loop [[more bool]] [lt] [i n]]
+    ] [check_copy if more [write [p n dst at i needed]] [finish [dst at needed]]]]
+    [write [[p ptr] [n u64] [dst ptr] [at u64] [i u64] [needed u64]] [
+      [read [[x u8]] [call arg_read] [p i]]
+      [store [] [call arg_write] [dst at x]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [append [[next u64]] [add] [at [u64 '1']]]
+    ] [to_write go [copy [p n dst next j needed]]]]
+    [finish [[dst ptr] [at u64] [needed u64]] [
+      [nul [] [call arg_write] [dst at [u8 '0']]]
+      [after [[next u64]] [add] [at [u64 '1']]]
+    ] [return_finish ret [[u16 '0'] next needed]]]
+    [fail [[status u16] [at u64] [needed u64]] [] [return_fail ret [status at needed]]]
+  ]]
+  [fn arg_name_char [u8 u8 bool] [bool] arg_name_char_contract [
+    [entry [[x u8] [style u8] [first bool]] [
+      [fold [[y u8]] [or] [x [u8 '32']]]
+      [index [[a u8]] [subw] [y [u8 '97']]]
+      [letter [[alpha bool]] [lt] [a [u8 '26']]]
+      [offset [[d u8]] [subw] [x [u8 '48']]]
+      [number [[digit bool]] [lt] [d [u8 '10']]]
+      [underscore [[under bool]] [eq] [x [u8 '95']]]
+      [dash [[hyphen bool]] [eq] [x [u8 '45']]]
+      [separator [[symbol bool]] [or] [hyphen under]]
+      [basic [[alnum bool]] [or] [alpha digit]]
+      [long_name [[long bool]] [eq] [style [u8 '3']]]
+      [continuation [[later bool]] [inv] [first]]
+      [extra [[tail bool]] [and] [long later]]
+      [affix [[allowed bool]] [and] [symbol tail]]
+      [option [[valid bool]] [or] [alnum allowed]]
+      [initial [[start bool]] [or] [alpha under]]
+      [numeric [[suffix bool]] [and] [digit later]]
+      [environment [[portable bool]] [or] [start suffix]]
+      [assignment [[env bool]] [eq] [style [u8 '5']]]
+      [select [[ok bool]] [select] [env portable valid]]
+    ] [return_entry ret [ok]]]
+  ]]
+  [fn arg_name [ptr u64 u64 u8] [bool u64] arg_name_contract [
+    [entry [[p ptr] [n u64] [start u64] [style u8]] [] [to_entry go [scan [p n start style start]]]]
+    [scan [[p ptr] [n u64] [start u64] [style u8] [i u64]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [check_scan if more [inspect [p n start style i]] [end [start i]]]]
+    [inspect [[p ptr] [n u64] [start u64] [style u8] [i u64]] [
+      [read [[x u8]] [call arg_read] [p i]]
+      [separator [[equal bool]] [eq] [x [u8 '61']]]
+      [value [[accepts bool]] [le] [[u8 '3'] style]]
+      [split [[cut bool]] [and] [accepts equal]]
+    ] [check_inspect if cut [end [start i]] [part [p n start style i x]]]]
+    [part [[p ptr] [n u64] [start u64] [style u8] [i u64] [x u8]] [
+      [position [[first bool]] [eq] [start i]]
+      [letter [[valid bool]] [call arg_name_char] [x style first]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_part if valid [scan [p n start style j]] [invalid []]]]
+    [end [[start u64] [i u64]] [
+      [nonempty [[any bool]] [lt] [start i]]
+    ] [return_end ret [any i]]]
+    [invalid [] [] [return_invalid ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn arg_option [ptr u64 bool] [u16 u8 u64 u64 u64] arg_option_contract [
+    [entry [[p ptr] [n u64] [options bool]] [
+      [validate [[end u64]] [call arg_zero] [p n [u64 '0']]]
+      [nonzero [[clean bool]] [eq] [end n]]
+    ] [check_entry if clean [size [p n options]] [invalid []]]]
+    [size [[p ptr] [n u64] [options bool]] [
+      [length [[many bool]] [lt] [[u64 '1'] n]]
+      [candidate [[maybe bool]] [and] [options many]]
+    ] [check_size if maybe [first [p n]] [operand [n]]]]
+    [first [[p ptr] [n u64]] [
+      [prefix [[x u8]] [call arg_read] [p [u64 '0']]]
+      [hyphen [[dash bool]] [eq] [x [u8 '45']]]
+    ] [check_first if dash [second [p n]] [operand [n]]]]
+    [operand [[n u64]] [] [return_operand ret [[u16 '0'] [u8 '0'] [u64 '0'] n n]]]
+    [second [[p ptr] [n u64]] [
+      [byte [[y u8]] [call arg_read] [p [u64 '1']]]
+      [doubled [[long bool]] [eq] [y [u8 '45']]]
+    ] [check_second if long [test [p n]] [cluster [p n]]]]
+    [cluster [[p ptr] [n u64]] [
+      [short_name [[ok bool] [stop u64]] [call arg_name] [p n [u64 '1'] [u8 '2']]]
+    ] [check_cluster if ok [short [n]] [invalid []]]]
+    [short [[n u64]] [] [return_short ret [[u16 '0'] [u8 '2'] [u64 '1'] n n]]]
+    [test [[p ptr] [n u64]] [
+      [marker [[sentinel bool]] [eq] [n [u64 '2']]]
+    ] [check_test if sentinel [finish []] [keyword [p n]]]]
+    [finish [] [] [return_finish ret [[u16 '0'] [u8 '1'] [u64 '2'] [u64 '2'] [u64 '2']]]]
+    [keyword [[p ptr] [n u64]] [
+      [long_name [[valid bool] [last u64]] [call arg_name] [p n [u64 '2'] [u8 '3']]]
+    ] [check_keyword if valid [suffix [n last]] [invalid []]]]
+    [suffix [[n u64] [last u64]] [
+      [assignment [[value bool]] [lt] [last n]]
+      [kind [[tag u8]] [select] [value [u8 '4'] [u8 '3']]]
+      [adjust [[extra u64]] [select] [value [u64 '1'] [u64 '0']]]
+      [after [[at u64]] [add] [last extra]]
+    ] [return_suffix ret [[u16 '0'] tag [u64 '2'] last at]]]
+    [invalid [] [] [return_invalid ret [[u16 '4'] [u8 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn arg_assignment [ptr u64] [u16 u64 u64] arg_assignment_contract [
+    [entry [[p ptr] [n u64]] [
+      [inspect [[len u64]] [call arg_zero] [p n [u64 '0']]]
+      [valid [[clean bool]] [eq] [len n]]
+    ] [check_entry if clean [find [p n]] [invalid []]]]
+    [find [[p ptr] [n u64]] [
+      [name [[ok bool] [end u64]] [call arg_name] [p n [u64 '0'] [u8 '5']]]
+      [separator [[found bool]] [lt] [end n]]
+      [accept [[valid bool]] [and] [ok found]]
+    ] [check_find if valid [success [end]] [invalid []]]]
+    [success [[end u64]] [
+      [after [[value u64]] [add] [end [u64 '1']]]
+    ] [return_success ret [[u16 '0'] end value]]]
+    [invalid [] [] [return_invalid ret [[u16 '4'] [u64 '0'] [u64 '0']]]]
+  ]]
+])

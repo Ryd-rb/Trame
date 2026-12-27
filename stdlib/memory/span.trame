@@ -1,0 +1,72 @@
+!s1 (name ByteSpans entry stride_span decls [
+  [fn stride_span [u64 u64 u64 u64 u64] [u16 u64] stride_span_contract [
+    [entry [[n u64] [at u64] [width u64] [count u64] [step u64]] [
+      [offset [[inside bool]] [le] [at n]]
+      [positive [[wide bool]] [lt] [[u64 '0'] width]]
+      [disjoint [[apart bool]] [le] [width step]]
+      [extent [[shape bool]] [and] [wide apart]]
+      [valid [[ok bool]] [and] [shape inside]]
+    ] [guard if ok [size [n at width count step]] [fail [[u16 '3']]]]]
+    [size [[n u64] [at u64] [width u64] [count u64] [step u64]] [
+      [nonempty [[any bool]] [lt] [[u64 '0'] count]]
+    ] [test if any [measure [n at width count step]] [finish [at]]]]
+    [measure [[n u64] [at u64] [width u64] [count u64] [step u64]] [
+      [previous [[k u64]] [sub] [count [u64 '1']]]
+      [index [[i u128]] [cast u128] [k]]
+      [spacing [[d u128]] [cast u128] [step]]
+      [last [[j u128]] [mul] [i d]]
+      [length [[w u128]] [cast u128] [width]]
+      [required [[v u128]] [add] [j w]]
+      [room [[r u64]] [sub] [n at]]
+      [extend [[cap u128]] [cast u128] [r]]
+      [fits [[ok bool]] [le] [v cap]]
+    ] [capacity if ok [locate [at v]] [fail [[u16 '2']]]]]
+    [locate [[at u64] [v u128]] [
+      [narrow [[len u64]] [cast u64] [v]]
+      [limit [[end u64]] [add] [at len]]
+    ] [success go [finish [end]]]]
+    [finish [[end u64]] [] [done ret [[u16 '0'] end]]]
+    [fail [[s u16]] [] [refuse ret [s [u64 '0']]]]
+  ]]
+  [fn stride_element [u64 u64 u64 u64 u64 u64] [u16 u64 u64] stride_element_contract [
+    [entry [[n u64] [at u64] [width u64] [count u64] [step u64] [k u64]] [
+      [view [[s u16] [end u64]] [call stride_span] [n at width count step]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+      [offset [[inside bool]] [lt] [k count]]
+      [accepted [[found bool]] [and] [ok inside]]
+      [reason [[error u16]] [select] [ok [u16 '1'] s]]
+    ] [guard if found [locate [at width step k]] [fail [error]]]]
+    [locate [[at u64] [width u64] [step u64] [k u64]] [
+      [distance [[d u64]] [mul] [k step]]
+      [first [[i u64]] [add] [at d]]
+      [last [[j u64]] [add] [i width]]
+    ] [done ret [[u16 '0'] i j]]]
+    [fail [[s u16]] [] [refuse ret [s [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn span_intersection [u64 u64 u64 u64 u64] [u16 u64 u64] span_intersection_contract [
+    [entry [[n u64] [a u64] [x u64] [b u64] [y u64]] [
+      [left [[p bool]] [le] [a n]]
+      [right [[q bool]] [le] [b n]]
+      [valid [[ok bool]] [and] [p q]]
+    ] [guard if ok [measure [n a x b y]] [fail [[u16 '3']]]]]
+    [measure [[n u64] [a u64] [x u64] [b u64] [y u64]] [
+      [remaining_a [[m u64]] [sub] [n a]]
+      [remaining_b [[k u64]] [sub] [n b]]
+      [fits_a [[p bool]] [le] [x m]]
+      [fits_b [[q bool]] [le] [y k]]
+      [space [[ok bool]] [and] [p q]]
+    ] [capacity if ok [overlap [a x b y]] [fail [[u16 '2']]]]]
+    [overlap [[a u64] [x u64] [b u64] [y u64]] [
+      [end_a [[i u64]] [add] [a x]]
+      [end_b [[j u64]] [add] [b y]]
+      [order [[before bool]] [lt] [a b]]
+      [first [[start u64]] [select] [before b a]]
+      [earlier [[less bool]] [lt] [i j]]
+      [limit [[stop u64]] [select] [less i j]]
+      [intersects [[any bool]] [lt] [start stop]]
+      [last [[end u64]] [select] [any stop start]]
+      [distance [[len u64]] [sub] [end start]]
+    ] [done ret [[u16 '0'] start len]]]
+    [fail [[s u16]] [] [refuse ret [s [u64 '0'] [u64 '0']]]]
+  ]]
+])

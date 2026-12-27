@@ -1,0 +1,134 @@
+!s1 (name Sequence entry reverse_u64 decls [
+  [fn seq_shape [u64 u64] [bool] seq_shape_contract [
+    [entry [[c u64] [n u64]] [
+      [extent [[ok bool]] [le] [c [u64 '2305843009213693951']]]
+      [prefix [[fits bool]] [le] [n c]]
+      [both [[valid bool]] [and] [ok fits]]
+    ] [done ret [valid]]]
+  ]]
+  [fn seq_at [ptr u64] [ptr] seq_at_contract [
+    [entry [[p ptr] [i u64]] [
+      [scale [[bytes u64]] [shl] [i [u8 '3']]]
+      [extend [[d i128]] [cast i128] [bytes]]
+      [locate [[q ptr]] [off] [p d]]
+    ] [done ret [q]]]
+  ]]
+  [fn seq_swap [ptr ptr] [] seq_swap_contract [
+    [entry [[a ptr] [b ptr]] [
+      [left [[x u64]] [load u64] [a]]
+      [right [[y u64]] [load u64] [b]]
+      [put_left [] [store u64] [a y]]
+      [put_right [] [store u64] [b x]]
+    ] [done ret []]]
+  ]]
+  [fn seq_reverse [ptr u64 u64] [] seq_reverse_contract [
+    [loop [[p ptr] [lo u64] [hi u64]] [
+      [next [[i u64]] [add] [lo [u64 '1']]]
+      [room [[pair bool]] [lt] [i hi]]
+    ] [test if pair [swap [p lo hi i]] [end []]]]
+    [swap [[p ptr] [lo u64] [hi u64] [i u64]] [
+      [last [[j u64]] [sub] [hi [u64 '1']]]
+      [left [[a ptr]] [call seq_at] [p lo]]
+      [right [[b ptr]] [call seq_at] [p j]]
+      [exchange [] [call seq_swap] [a b]]
+    ] [again go [loop [p i j]]]]
+    [end [] [] [done ret []]]
+  ]]
+  [fn reverse_u64 [ptr u64 u64] [u16] reverse_u64_contract [
+    [entry [[p ptr] [c u64] [n u64]] [
+      [shape [[ok bool]] [call seq_shape] [c n]]
+    ] [guard if ok [valid [p n]] [bad []]]]
+    [valid [[p ptr] [n u64]] [
+      [reverse [] [call seq_reverse] [p [u64 '0'] n]]
+    ] [done ret [[u16 '0']]]]
+    [bad [] [] [refuse ret [[u16 '3']]]]
+  ]]
+  [fn rotate_left_u64 [ptr u64 u64 u64] [u16] rotate_left_u64_contract [
+    [entry [[p ptr] [c u64] [n u64] [k u64]] [
+      [shape [[ok bool]] [call seq_shape] [c n]]
+    ] [guard if ok [valid [p n k]] [bad []]]]
+    [bad [] [] [refuse ret [[u16 '3']]]]
+    [valid [[p ptr] [n u64] [k u64]] [
+      [fits [[in bool]] [le] [k n]]
+    ] [check if in [test [p n k]] [range []]]]
+    [range [] [] [outside ret [[u16 '1']]]]
+    [test [[p ptr] [n u64] [k u64]] [
+      [start [[first bool]] [eq] [k [u64 '0']]]
+      [last [[past bool]] [eq] [k n]]
+      [same [[identity bool]] [or] [first past]]
+    ] [skip if identity [end []] [rotate [p n k]]]]
+    [rotate [[p ptr] [n u64] [k u64]] [
+      [left [] [call seq_reverse] [p [u64 '0'] k]]
+      [right [] [call seq_reverse] [p k n]]
+      [all [] [call seq_reverse] [p [u64 '0'] n]]
+    ] [finish go [end []]]]
+    [end [] [] [done ret [[u16 '0']]]]
+  ]]
+  [fn unique_u64 [ptr u64 u64] [u16 u64] unique_u64_contract [
+    [entry [[p ptr] [c u64] [n u64]] [
+      [shape [[ok bool]] [call seq_shape] [c n]]
+    ] [guard if ok [valid [p n]] [bad []]]]
+    [bad [] [] [refuse ret [[u16 '3'] [u64 '0']]]]
+    [valid [[p ptr] [n u64]] [
+      [size [[short bool]] [le] [n [u64 '1']]]
+    ] [test if short [end [n]] [first [p n]]]]
+    [first [[p ptr] [n u64]] [
+      [read [[x u64]] [load u64] [p]]
+    ] [start go [loop [p n [u64 '1'] [u64 '1'] x]]]]
+    [loop [[p ptr] [n u64] [i u64] [out u64] [prev u64]] [
+      [address [[q ptr]] [call seq_at] [p i]]
+      [current [[x u64]] [load u64] [q]]
+      [same [[dup bool]] [eq] [x prev]]
+    ] [run if dup [advance [p n i out x]] [keep [p n i out x]]]]
+    [keep [[p ptr] [n u64] [i u64] [out u64] [x u64]] [
+      [append [[m u64]] [add] [out [u64 '1']]]
+      [gap [[move bool]] [lt] [out i]]
+    ] [copy if move [write [p n i out x m]] [advance [p n i m x]]]]
+    [write [[p ptr] [n u64] [i u64] [out u64] [x u64] [m u64]] [
+      [target [[q ptr]] [call seq_at] [p out]]
+      [store [] [store u64] [q x]]
+    ] [resume go [advance [p n i m x]]]]
+    [advance [[p ptr] [n u64] [i u64] [out u64] [prev u64]] [
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [room [[more bool]] [lt] [j n]]
+    ] [repeat if more [loop [p n j out prev]] [end [out]]]]
+    [end [[used u64]] [] [done ret [[u16 '0'] used]]]
+  ]]
+  [fn next_permutation_u64 [ptr u64 u64] [u16 bool] next_permutation_u64_contract [
+    [entry [[p ptr] [c u64] [n u64]] [
+      [shape [[ok bool]] [call seq_shape] [c n]]
+    ] [guard if ok [valid [p n]] [bad []]]]
+    [bad [] [] [refuse ret [[u16 '3'] [bool -]]]]
+    [valid [[p ptr] [n u64]] [
+      [size [[short bool]] [le] [n [u64 '1']]]
+    ] [test if short [end []] [last [p n]]]]
+    [last [[p ptr] [n u64]] [
+      [index [[j u64]] [sub] [n [u64 '1']]]
+      [address [[q ptr]] [call seq_at] [p j]]
+      [read [[x u64]] [load u64] [q]]
+    ] [start go [suffix [p n j x]]]]
+    [suffix [[p ptr] [n u64] [j u64] [right u64]] [
+      [previous [[i u64]] [sub] [j [u64 '1']]]
+      [left [[a ptr]] [call seq_at] [p i]]
+      [value [[x u64]] [load u64] [a]]
+      [ordered [[less bool]] [lt] [x right]]
+    ] [pivot if less [seek [p n j a x n]] [back [p n i x]]]]
+    [back [[p ptr] [n u64] [i u64] [x u64]] [
+      [first [[zero bool]] [eq] [i [u64 '0']]]
+    ] [repeat if zero [wrap [p n]] [suffix [p n i x]]]]
+    [wrap [[p ptr] [n u64]] [
+      [reset [] [call seq_reverse] [p [u64 '0'] n]]
+    ] [finish go [end []]]]
+    [end [] [] [wrapped ret [[u16 '0'] [bool -]]]]
+    [seek [[p ptr] [n u64] [j u64] [a ptr] [x u64] [past u64]] [
+      [step [[k u64]] [sub] [past [u64 '1']]]
+      [candidate [[b ptr]] [call seq_at] [p k]]
+      [fetch [[y u64]] [load u64] [b]]
+      [compare [[greater bool]] [lt] [x y]]
+    ] [choose if greater [swap [p n j a b]] [seek [p n j a x k]]]]
+    [swap [[p ptr] [n u64] [j u64] [a ptr] [b ptr]] [
+      [exchange [] [call seq_swap] [a b]]
+      [reverse [] [call seq_reverse] [p j n]]
+    ] [done ret [[u16 '0'] [bool +]]]]
+  ]]
+])
