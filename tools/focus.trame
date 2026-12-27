@@ -213,9 +213,9 @@
     [return output]
   ]]
   [fn cv_main v [] [
-    [d_check [ge [os_argc] 2] 'focus SOURCE [--check FILE] [[--local] DECL ... | --block FUNCTION LABEL | --plan FN ... | --explain FN ... | --library PLAN | --bundle [PROVIDER ...] | --compose PLAN [PROVIDER ...] | --account PRODUCT | --suggest-binary PRODUCT PIN] [--limits FILE | --suggest-limits] [--why NAME]']
+    [d_check [ge [os_argc] 2] 'focus SOURCE [--check FILE] [[--local] DECL ... | --block FUNCTION LABEL | --plan FN ... | --explain FN ... | --library PLAN | --bundle [PROVIDER ...] | --compose PLAN [PROVIDER ...] | --account PRODUCT | --suggest-binary PRODUCT PIN] [--entry FN] [--limits FILE | --suggest-limits] [--why NAME]']
     [let names [t_list]] [let check nil] [let local -] [let block -]
-    [let library nil] [let limits nil] [let suggest -] [let why nil]
+    [let library nil] [let limits nil] [let suggest -] [let why nil] [let chosen nil]
     [let i 2]
     [while [lt i [os_argc]] [
       [let value [os_arg i]]
@@ -224,6 +224,11 @@
         [if [t_eq value '--local'] [[set local +] [continue]]]
         [if [t_eq value '--block'] [[set block +] [continue]]]
         [if [t_word_in value '--plan --explain --library --bundle --compose --account --suggest-binary'] [[set library value] [continue]]]
+      ]]
+      [if [t_eq value '--entry'] [
+        [d_check [and [eq chosen nil] [lt i [os_argc]]] 'expected one bundle entry']
+        [set chosen [os_arg i]] [set i [add i 1]]
+        [d_check [t_ident chosen] 'invalid bundle entry'] [continue]
       ]]
       [if [t_eq value '--why'] [
         [d_check [and [eq why nil] [lt i [os_argc]]] 'expected one dependency name']
@@ -245,6 +250,7 @@
       [d_try [not [t_first value '-']] 'duplicate or unknown option' value]
       [t_push names value]
     ]]
+    [if [ne chosen nil] [[d_check [both [ne library nil] [t_word_in library '--bundle --compose']] 'entry selection requires --bundle or --compose']]]
     [if [ne why nil] [
       [d_check [both [ne library nil] [t_word_in library '--plan --bundle']] 'dependency paths require --plan or --bundle']
       [d_check [not suggest] 'choose a dependency path or a suggestion']
@@ -269,7 +275,7 @@
         [set plan [d_read [getm args 0] 4194304]]
         [set args [t_between args 1 [len args]]]
       ]]
-      [set bytes [cv_bundle raw args plan limits suggest why]]
+      [set bytes [cv_bundle raw args plan limits suggest why chosen]]
     ] [
       [if [both [ne library nil] [t_eq library '--account']] [
         [set bytes [cv_account raw args limits]]
