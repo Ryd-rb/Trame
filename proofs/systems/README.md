@@ -354,6 +354,14 @@ still need separate rows. Empty domains **and** empty hypotheses need no
 interval table. These shortcuts retain operand validation, term depth,
 exact integer limits and the full search charge, including skipped rows.
 
+The writer borrows a one-byte decimal digit from the immutable term
+arena. `ap_consume_literal` writes that digit to its destination without
+freeing the borrowed string. Other literals still use the full integer
+parser and its owned temporary, which the same helper copies and frees.
+When emitting nonnegative coefficients and slack, the writer spells
+zero and one directly. Digit charges are unchanged, including the
+zero-cost spelling of an output zero.
+
 The package is under `products/arithmetic`, `products/reduced` (opt-in elision)
 or `products/store`. Never deliver the
 private directory; the checks, inputs, logs and proofs stay outside the

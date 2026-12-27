@@ -28,9 +28,24 @@
   [drop right] [ret]
  ]]
  [fn ap_literal m [q:m node] [
+  [let p [getm q 0]]
+  [if [r_p_form p node 'z' 2] [
+   [let atom [r_p_at p node 1]]
+   [if [eq [r_p_kind p atom] r_string] [
+    [let text [r_p_string p atom]]
+    [if [eq [len text] 1] [
+     [let digit [get8 text 0]]
+     [if [both [ge digit 48] [le digit 57]] [[r_sc_tick q 1] [return text]]]
+    ]]
+   ]]
+  ]]
   [let value [r_sc_integer q node]]
-  [r_need [getm [getm q 0] 0] [ne value nil] r_invalid 0 node 'noncanonical integer in arithmetic goal']
+  [r_need [getm p 0] [ne value nil] r_invalid 0 node 'noncanonical integer in arithmetic goal']
   [return value]
+ ]]
+ [fn ap_consume_literal v [row:m i value:m] [
+  [if [eq [len value] 1] [[r_big_small row i [sub [get8 value 0] 48]] [ret]]]
+  [copy row [mul i r_big_stride] value 0 r_big_stride] [drop value] [ret]
  ]]
  [fn ap_variable u64 [p:m node n] [
   [let index [r_p_index p [r_p_at p node 1]]]
@@ -59,7 +74,7 @@
   [r_sc_tick q [ap_columns n]]
   [if reverse [[set row [ap_term q second n depth]]]]
   [let value [add n 1]] [let temp [add n 2]]
-  [if [eq literal nil] [[r_big_small row value 1]] [[copy row [mul value r_big_stride] literal 0 r_big_stride] [drop literal]]]
+  [if [eq literal nil] [[r_big_small row value 1]] [[ap_consume_literal row value literal]]]
   [if product [[ap_scale q row n] [return row]]]
   [if [both reverse minus] [
    [for i 0 [add n 1] [
@@ -93,7 +108,7 @@
   [if [r_p_form p node 'z' 2] [
    [let literal [ap_literal q node]]
    [let result [ap_vector q n]]
-   [copy result [mul n r_big_stride] literal 0 r_big_stride] [drop literal] [return result]
+   [ap_consume_literal result n literal] [return result]
   ]]
   [if [r_p_form p node 'v' 2] [
    [let index [ap_variable p node n]]
@@ -144,8 +159,8 @@
   [r_sc_tick q 1]
   [if left_z [[set lhs [ap_literal q left]]] [[set key [add [mul 2 [ap_variable p left n]] 1]]]]
   [r_sc_tick q [ap_columns n]]
-  [if right_z [[copy pool 0 rhs 0 r_big_stride] [drop rhs]] [[r_big_small pool 0 0]]]
-  [if left_z [[copy pool r_big_stride lhs 0 r_big_stride] [drop lhs]] [[r_big_small pool 1 0]]]
+  [if right_z [[ap_consume_literal pool 0 rhs]] [[r_big_small pool 0 0]]]
+  [if left_z [[ap_consume_literal pool 1 lhs]] [[r_big_small pool 1 0]]]
   [r_big_add c pool 2 0 1 +]
   [if [r_p_form p formula 'lt' 3] [
    [r_big_small pool 1 1] [r_big_add c pool 0 2 1 +]
