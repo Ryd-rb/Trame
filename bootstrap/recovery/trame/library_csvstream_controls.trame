@@ -1,0 +1,685 @@
+!s2 (name RecoveryLibraryCsvstreamControls decls [
+ [fn r_csf_result v [model:m status next state size total fields read_end] [
+  [put64 model 0 status] [put64 model 8 next] [put64 model 16 state] [put64 model 24 size]
+  [put64 model 32 total] [put64 model 40 fields] [put64 model 48 read_end] [ret]
+ ]]
+ [fn r_csf_invalid b [n i state size limit] [
+  [return [either [gt i n] [either [gt state 4] [either [both [eq state 0] [ne size 0]] [either [both [eq state 1] [eq size 0]] [gt size limit]]]]]]
+ ]]
+ [fn r_csf_field_model v [input:m n i last:b state size limit model:m] [
+  [r_csf_result model 3 0 0 0 0 0 0]
+  [if [r_csf_invalid n i state size limit] [[ret]]]
+  [let at i] [let phase state] [let decoded size] [let read_end 0]
+  [while [lt at n] [
+   [let byte [get8 input at]] [set read_end [add at 1]]
+   [let data -] [let following phase]
+   [if [eq phase 4] [
+    [if [eq byte 10] [[r_csf_result model 0 [add at 1] 0 decoded 2 0 read_end]] [[r_csf_result model 4 at 0 0 0 0 read_end]]] [ret]
+   ]]
+   [if [eq phase 2] [
+    [if [eq byte 34] [[set following 3]] [[set data +]]]
+   ] [
+    [if [eq phase 3] [
+     [if [eq byte 34] [[set data +] [set following 2]] [
+      [if [eq byte 44] [[r_csf_result model 0 [add at 1] 0 decoded 1 0 read_end] [ret]]]
+      [if [eq byte 13] [[set following 4]] [[r_csf_result model 4 at 0 0 0 0 read_end] [ret]]]
+     ]]
+    ] [
+     [if [eq byte 44] [[r_csf_result model 0 [add at 1] 0 decoded 1 0 read_end] [ret]]]
+     [if [eq byte 13] [[set following 4]] [
+      [if [eq byte 10] [[r_csf_result model 4 at 0 0 0 0 read_end] [ret]]]
+      [if [eq byte 34] [
+       [if [eq phase 0] [[set following 2]] [[r_csf_result model 4 at 0 0 0 0 read_end] [ret]]]
+      ] [[set data +] [set following 1]]]
+     ]]
+    ]]
+   ]]
+   [if data [
+    [if [eq decoded limit] [[r_csf_result model 5 at 0 0 0 0 read_end] [ret]]]
+    [set decoded [add decoded 1]]
+   ]]
+   [set phase following] [set at [add at 1]]
+  ]]
+  [if [not last] [[r_csf_result model 1 n phase decoded 0 0 read_end] [ret]]]
+  [if [either [eq phase 2] [eq phase 4]] [[r_csf_result model 4 n 0 0 0 0 read_end] [ret]]]
+  [r_csf_result model 0 n 0 decoded 0 0 read_end] [ret]
+ ]]
+ [fn r_csf_record_model v [input:m n i last:b state size total fields bytes columns model:m scratch:m] [
+  [r_csf_result model 3 0 0 0 0 0 0]
+  [if [r_csf_invalid n i state size bytes] [[ret]]]
+  [if [either [gt fields columns] [both [eq fields 0] [ne total 0]]] [[ret]]]
+  [if [gt total bytes] [[ret]]] [if [gt size [sub bytes total]] [[ret]]]
+  [if [both [both [eq state 0] [eq fields 0]] [eq i n]] [
+   [r_csf_result model [select last 2 1] n 0 0 0 0 0] [ret]
+  ]]
+  [let at i] [let phase state] [let decoded size] [let charged total] [let count fields] [let read_end 0]
+  [while + [
+   [if [eq count columns] [[r_csf_result model 5 at 0 0 0 0 read_end] [ret]]]
+   [r_csf_field_model input n at last phase decoded [sub bytes charged] scratch]
+   [if [gt [get64 scratch 48] read_end] [[set read_end [get64 scratch 48]]]]
+   [let status [get64 scratch 0]]
+   [if [eq status 1] [[r_csf_result model 1 n [get64 scratch 16] [get64 scratch 24] charged count read_end] [ret]]]
+   [if [ne status 0] [[r_csf_result model status [get64 scratch 8] 0 0 0 0 read_end] [ret]]]
+   [set charged [add charged [get64 scratch 24]]] [set count [add count 1]] [set at [get64 scratch 8]]
+   [if [ne [get64 scratch 32] 1] [[r_csf_result model 0 at 0 0 charged count read_end] [ret]]]
+   [set phase 0] [set decoded 0]
+  ]] [ret]
+ ]]
+ [fn r_csf_args v [s:m p record:b n i last:b state size total fields bytes columns] [
+  [r_l_in s [select record 'csv_record_fragment' 'csv_fragment'] 'puub8uu' p n i [r_l_b last] state size [select record total bytes] 0]
+  [if record [[r_l_arg s 117 fields] [r_l_arg s 117 bytes] [r_l_arg s 117 columns]]] [ret]
+ ]]
+ [fn r_csf_observe v [s:m record:b model:m] [
+  [let before [r_l_snapshot s]] [r_l_run s]
+  [r_l_tuple s [select record 'su8uuu' 'su8u8'] [get64 model 0] [get64 model 8] [get64 model 16] [get64 model 24] [get64 model 32] [select record [get64 model 40] 0]]
+  [r_l_need s [eq [get64 [getm s 3] 40] 0] 0 'CSV fragment reader stored caller memory']
+  [r_l_unchanged s before] [r_l_snapshot_drop before] [ret]
+ ]]
+ [fn r_csf_case v [s:m p input:m record:b n i last:b state size total fields bytes columns base model:m scratch:m] [
+  [if record [[r_csf_record_model input n i last state size total fields bytes columns model scratch]] [[r_csf_field_model input n i last state size bytes model]]]
+  [let read_end [get64 model 48]] [let reads [ne read_end 0]]
+  [r_library_codec_load s p nil [add base n] reads -]
+  [if [ne n 0] [[copy [getm [r_l_region s p] 0] [add base 8] input 0 n]]]
+  [r_library_range_grant s p [select reads [add base i] 0] [select reads [add base read_end] 0] reads -]
+  [r_csf_args s p record n i last state size total fields bytes columns]
+  [put64 [getm s 4] 0 [add base 8]]
+  [let caught [r_refs [getm [getm s 0] 0] 1]] [attempt [r_csf_observe s record model] caught]
+  [if [ne [getm caught 0] nil] [[r_library_codec_diagnostic s] [let problem [getm caught 0]] [drop caught] [raise problem]]] [drop caught]
+  [if [not reads] [[r_t_noaccess s]]] [ret]
+ ]]
+
+ [fn r_csf_grammar v [s:m p input:m model:m scratch:m] [
+  [let c [getm [getm s 0] 0]] [let alphabet [r_l_list c '!1 [0 32 34 44 13 10 65 255]']] [let budgets [r_l_list c '!1 [0 1 3]']] [let combinations 1]
+  [for n 0 4 [
+   [for code 0 combinations [
+    [let word code] [for at 0 n [[put8 input [add at 3] [r_l_at alphabet [rem word 8]]] [set word [div word 8]]]]
+    [for final 0 2 [
+     [for quota 0 3 [
+      [let budget [r_l_at budgets quota]]
+      [for phase 0 5 [[r_csf_case s p input - [add n 3] 3 [ne final 0] phase [select [eq phase 1] 1 0] 0 0 budget 0 final model scratch]]]
+      [for columns 0 3 [[r_csf_case s p input + [add n 3] 3 [ne final 0] 0 0 0 0 budget [r_l_at budgets columns] final model scratch]]]
+     ]]
+    ]]
+    [for phase 1 5 [[r_csf_case s p input + [add n 3] 3 + phase [select [eq phase 1] 1 0] 1 1 3 3 1 model scratch]]]
+   ]] [set combinations [mul combinations 8]]
+  ]]
+  [for byte 0 256 [
+   [put8 input 3 byte]
+   [for phase 0 5 [[for final 0 2 [
+    [r_csf_case s p input - 4 3 [ne final 0] phase [select [eq phase 1] 1 0] 0 0 8 0 1 model scratch]
+    [r_csf_case s p input + 4 3 [ne final 0] phase [select [eq phase 1] 1 0] 2 1 8 3 1 model scratch]
+   ]]]]
+  ]]
+  [drop alphabet] [drop budgets] [ret]
+ ]]
+ [fn r_csf_split v [s:m p input:m n cut record:b fragment:m model:m scratch:m] [
+  [r_csf_case s p fragment record 0 0 - 0 0 0 0 256 32 1 model scratch]
+  [copy fragment 0 input 0 cut]
+  [r_csf_case s p fragment record cut 0 - 0 0 0 0 256 32 1 model scratch]
+  [if [ne [get64 model 0] 1] [[ret]]]
+  [let state [get64 model 16]] [let size [get64 model 24]] [let total [select record [get64 model 32] 0]] [let fields [select record [get64 model 40] 0]]
+  [r_csf_case s p fragment record 0 0 - state size total fields 256 32 1 model scratch]
+  [copy fragment 0 input cut [sub n cut]]
+  [r_csf_case s p fragment record [sub n cut] 0 + state size total fields 256 32 1 model scratch]
+  [ret]
+ ]]
+ [fn r_csf_single v [s:m p input:m n record:b fragment:m model:m scratch:m] [
+  [let state 0] [let size 0] [let total 0] [let fields 0]
+  [for at 0 n [
+   [r_csf_case s p fragment record 0 0 - state size total fields 256 32 1 model scratch]
+   [put8 fragment 0 [get8 input at]]
+   [r_csf_case s p fragment record 1 0 - state size total fields 256 32 1 model scratch]
+   [if [ne [get64 model 0] 1] [[ret]]]
+   [set state [get64 model 16]] [set size [get64 model 24]]
+   [if record [[set total [get64 model 32]] [set fields [get64 model 40]]]]
+  ]]
+  [r_csf_case s p fragment record 0 0 + state size total fields 256 32 1 model scratch] [ret]
+ ]]
+ [fn r_csf_rows v [s:m p input:m n model:m scratch:m] [
+  [let at 0]
+  [for row 0 [add n 2] [
+   [r_csf_case s p input + n at + 0 0 0 0 256 32 1 model scratch]
+   [if [ne [get64 model 0] 0] [[ret]]]
+   [let next [get64 model 8]]
+   [if [eq next at] [[ret]]] [set at next]
+  ]] [ret]
+ ]]
+ [fn r_csf_chunks v [s:m p input:m fragment:m model:m scratch:m] [
+  [let c [getm [getm s 0] 0]]
+
+  [let sample_0 [r_l_list c '!1 []']]
+  [for at 0 0 [[put8 input at [r_l_at sample_0 at]]]]
+  [for cut 0 1 [[for record 0 2 [[r_csf_split s p input 0 cut [ne record 0] fragment model scratch]]]]]
+  [r_csf_single s p input 0 - fragment model scratch] [r_csf_single s p input 0 + fragment model scratch]
+  [r_csf_rows s p input 0 model scratch] [drop sample_0]
+
+  [let sample_1 [r_l_list c '!1 [44]']]
+  [for at 0 1 [[put8 input at [r_l_at sample_1 at]]]]
+  [for cut 0 2 [[for record 0 2 [[r_csf_split s p input 1 cut [ne record 0] fragment model scratch]]]]]
+  [r_csf_single s p input 1 - fragment model scratch] [r_csf_single s p input 1 + fragment model scratch]
+  [r_csf_rows s p input 1 model scratch] [drop sample_1]
+
+  [let sample_2 [r_l_list c '!1 [44 44]']]
+  [for at 0 2 [[put8 input at [r_l_at sample_2 at]]]]
+  [for cut 0 3 [[for record 0 2 [[r_csf_split s p input 2 cut [ne record 0] fragment model scratch]]]]]
+  [r_csf_single s p input 2 - fragment model scratch] [r_csf_single s p input 2 + fragment model scratch]
+  [r_csf_rows s p input 2 model scratch] [drop sample_2]
+
+  [let sample_3 [r_l_list c '!1 [13 10]']]
+  [for at 0 2 [[put8 input at [r_l_at sample_3 at]]]]
+  [for cut 0 3 [[for record 0 2 [[r_csf_split s p input 2 cut [ne record 0] fragment model scratch]]]]]
+  [r_csf_single s p input 2 - fragment model scratch] [r_csf_single s p input 2 + fragment model scratch]
+  [r_csf_rows s p input 2 model scratch] [drop sample_3]
+
+  [let sample_4 [r_l_list c '!1 [65]']]
+  [for at 0 1 [[put8 input at [r_l_at sample_4 at]]]]
+  [for cut 0 2 [[for record 0 2 [[r_csf_split s p input 1 cut [ne record 0] fragment model scratch]]]]]
+  [r_csf_single s p input 1 - fragment model scratch] [r_csf_single s p input 1 + fragment model scratch]
+  [r_csf_rows s p input 1 model scratch] [drop sample_4]
+
+  [let sample_5 [r_l_list c '!1 [65 44]']]
+  [for at 0 2 [[put8 input at [r_l_at sample_5 at]]]]
+  [for cut 0 3 [[for record 0 2 [[r_csf_split s p input 2 cut [ne record 0] fragment model scratch]]]]]
+  [r_csf_single s p input 2 - fragment model scratch] [r_csf_single s p input 2 + fragment model scratch]
+  [r_csf_rows s p input 2 model scratch] [drop sample_5]
+
+  [let sample_6 [r_l_list c '!1 [65 44 66]']]
+  [for at 0 3 [[put8 input at [r_l_at sample_6 at]]]]
+  [for cut 0 4 [[for record 0 2 [[r_csf_split s p input 3 cut [ne record 0] fragment model scratch]]]]]
+  [r_csf_single s p input 3 - fragment model scratch] [r_csf_single s p input 3 + fragment model scratch]
+  [r_csf_rows s p input 3 model scratch] [drop sample_6]
+
+  [let sample_7 [r_l_list c '!1 [65 13 10]']]
+  [for at 0 3 [[put8 input at [r_l_at sample_7 at]]]]
+  [for cut 0 4 [[for record 0 2 [[r_csf_split s p input 3 cut [ne record 0] fragment model scratch]]]]]
+  [r_csf_single s p input 3 - fragment model scratch] [r_csf_single s p input 3 + fragment model scratch]
+  [r_csf_rows s p input 3 model scratch] [drop sample_7]
+
+  [let sample_8 [r_l_list c '!1 [13 10 13 10]']]
+  [for at 0 4 [[put8 input at [r_l_at sample_8 at]]]]
+  [for cut 0 5 [[for record 0 2 [[r_csf_split s p input 4 cut [ne record 0] fragment model scratch]]]]]
+  [r_csf_single s p input 4 - fragment model scratch] [r_csf_single s p input 4 + fragment model scratch]
+  [r_csf_rows s p input 4 model scratch] [drop sample_8]
+
+  [let sample_9 [r_l_list c '!1 [65 44 66 13 10 67 44 68 13 10]']]
+  [for at 0 10 [[put8 input at [r_l_at sample_9 at]]]]
+  [for cut 0 11 [[for record 0 2 [[r_csf_split s p input 10 cut [ne record 0] fragment model scratch]]]]]
+  [r_csf_single s p input 10 - fragment model scratch] [r_csf_single s p input 10 + fragment model scratch]
+  [r_csf_rows s p input 10 model scratch] [drop sample_9]
+
+  [let sample_10 [r_l_list c '!1 [34 34]']]
+  [for at 0 2 [[put8 input at [r_l_at sample_10 at]]]]
+  [for cut 0 3 [[for record 0 2 [[r_csf_split s p input 2 cut [ne record 0] fragment model scratch]]]]]
+  [r_csf_single s p input 2 - fragment model scratch] [r_csf_single s p input 2 + fragment model scratch]
+  [r_csf_rows s p input 2 model scratch] [drop sample_10]
+
+  [let sample_11 [r_l_list c '!1 [34 65 34]']]
+  [for at 0 3 [[put8 input at [r_l_at sample_11 at]]]]
+  [for cut 0 4 [[for record 0 2 [[r_csf_split s p input 3 cut [ne record 0] fragment model scratch]]]]]
+  [r_csf_single s p input 3 - fragment model scratch] [r_csf_single s p input 3 + fragment model scratch]
+  [r_csf_rows s p input 3 model scratch] [drop sample_11]
+
+  [let sample_12 [r_l_list c '!1 [34 34 34 34]']]
+  [for at 0 4 [[put8 input at [r_l_at sample_12 at]]]]
+  [for cut 0 5 [[for record 0 2 [[r_csf_split s p input 4 cut [ne record 0] fragment model scratch]]]]]
+  [r_csf_single s p input 4 - fragment model scratch] [r_csf_single s p input 4 + fragment model scratch]
+  [r_csf_rows s p input 4 model scratch] [drop sample_12]
+
+  [let sample_13 [r_l_list c '!1 [34 34 34 34 34]']]
+  [for at 0 5 [[put8 input at [r_l_at sample_13 at]]]]
+  [for cut 0 6 [[for record 0 2 [[r_csf_split s p input 5 cut [ne record 0] fragment model scratch]]]]]
+  [r_csf_single s p input 5 - fragment model scratch] [r_csf_single s p input 5 + fragment model scratch]
+  [r_csf_rows s p input 5 model scratch] [drop sample_13]
+
+  [let sample_14 [r_l_list c '!1 [34 13 10 44 0 255 34 44 34 34 13 10]']]
+  [for at 0 12 [[put8 input at [r_l_at sample_14 at]]]]
+  [for cut 0 13 [[for record 0 2 [[r_csf_split s p input 12 cut [ne record 0] fragment model scratch]]]]]
+  [r_csf_single s p input 12 - fragment model scratch] [r_csf_single s p input 12 + fragment model scratch]
+  [r_csf_rows s p input 12 model scratch] [drop sample_14]
+
+  [let sample_15 [r_l_list c '!1 [34 65 34 34 66 34 13 10 67]']]
+  [for at 0 9 [[put8 input at [r_l_at sample_15 at]]]]
+  [for cut 0 10 [[for record 0 2 [[r_csf_split s p input 9 cut [ne record 0] fragment model scratch]]]]]
+  [r_csf_single s p input 9 - fragment model scratch] [r_csf_single s p input 9 + fragment model scratch]
+  [r_csf_rows s p input 9 model scratch] [drop sample_15]
+
+  [let sample_16 [r_l_list c '!1 [34]']]
+  [for at 0 1 [[put8 input at [r_l_at sample_16 at]]]]
+  [for cut 0 2 [[for record 0 2 [[r_csf_split s p input 1 cut [ne record 0] fragment model scratch]]]]]
+  [r_csf_single s p input 1 - fragment model scratch] [r_csf_single s p input 1 + fragment model scratch]
+  [r_csf_rows s p input 1 model scratch] [drop sample_16]
+
+  [let sample_17 [r_l_list c '!1 [34 65]']]
+  [for at 0 2 [[put8 input at [r_l_at sample_17 at]]]]
+  [for cut 0 3 [[for record 0 2 [[r_csf_split s p input 2 cut [ne record 0] fragment model scratch]]]]]
+  [r_csf_single s p input 2 - fragment model scratch] [r_csf_single s p input 2 + fragment model scratch]
+  [r_csf_rows s p input 2 model scratch] [drop sample_17]
+
+  [let sample_18 [r_l_list c '!1 [34 65 34 66]']]
+  [for at 0 4 [[put8 input at [r_l_at sample_18 at]]]]
+  [for cut 0 5 [[for record 0 2 [[r_csf_split s p input 4 cut [ne record 0] fragment model scratch]]]]]
+  [r_csf_single s p input 4 - fragment model scratch] [r_csf_single s p input 4 + fragment model scratch]
+  [r_csf_rows s p input 4 model scratch] [drop sample_18]
+
+  [let sample_19 [r_l_list c '!1 [65 34]']]
+  [for at 0 2 [[put8 input at [r_l_at sample_19 at]]]]
+  [for cut 0 3 [[for record 0 2 [[r_csf_split s p input 2 cut [ne record 0] fragment model scratch]]]]]
+  [r_csf_single s p input 2 - fragment model scratch] [r_csf_single s p input 2 + fragment model scratch]
+  [r_csf_rows s p input 2 model scratch] [drop sample_19]
+
+  [let sample_20 [r_l_list c '!1 [10]']]
+  [for at 0 1 [[put8 input at [r_l_at sample_20 at]]]]
+  [for cut 0 2 [[for record 0 2 [[r_csf_split s p input 1 cut [ne record 0] fragment model scratch]]]]]
+  [r_csf_single s p input 1 - fragment model scratch] [r_csf_single s p input 1 + fragment model scratch]
+  [r_csf_rows s p input 1 model scratch] [drop sample_20]
+
+  [let sample_21 [r_l_list c '!1 [13]']]
+  [for at 0 1 [[put8 input at [r_l_at sample_21 at]]]]
+  [for cut 0 2 [[for record 0 2 [[r_csf_split s p input 1 cut [ne record 0] fragment model scratch]]]]]
+  [r_csf_single s p input 1 - fragment model scratch] [r_csf_single s p input 1 + fragment model scratch]
+  [r_csf_rows s p input 1 model scratch] [drop sample_21]
+
+  [let sample_22 [r_l_list c '!1 [13 65]']]
+  [for at 0 2 [[put8 input at [r_l_at sample_22 at]]]]
+  [for cut 0 3 [[for record 0 2 [[r_csf_split s p input 2 cut [ne record 0] fragment model scratch]]]]]
+  [r_csf_single s p input 2 - fragment model scratch] [r_csf_single s p input 2 + fragment model scratch]
+  [r_csf_rows s p input 2 model scratch] [drop sample_22]
+
+  [let sample_23 [r_l_list c '!1 [34 34 13]']]
+  [for at 0 3 [[put8 input at [r_l_at sample_23 at]]]]
+  [for cut 0 4 [[for record 0 2 [[r_csf_split s p input 3 cut [ne record 0] fragment model scratch]]]]]
+  [r_csf_single s p input 3 - fragment model scratch] [r_csf_single s p input 3 + fragment model scratch]
+  [r_csf_rows s p input 3 model scratch] [drop sample_23]
+
+  [let sample_24 [r_l_list c '!1 [65 44 34 66 13 10 34 44 67 13 10 68 13 10]']]
+  [for at 0 14 [[put8 input at [r_l_at sample_24 at]]]]
+  [for cut 0 15 [[for record 0 2 [[r_csf_split s p input 14 cut [ne record 0] fragment model scratch]]]]]
+  [r_csf_single s p input 14 - fragment model scratch] [r_csf_single s p input 14 + fragment model scratch]
+  [r_csf_rows s p input 14 model scratch] [drop sample_24]
+
+  [let sample_25 [r_l_list c '!1 [0 255 32 44 34 0 34]']]
+  [for at 0 7 [[put8 input at [r_l_at sample_25 at]]]]
+  [for cut 0 8 [[for record 0 2 [[r_csf_split s p input 7 cut [ne record 0] fragment model scratch]]]]]
+  [r_csf_single s p input 7 - fragment model scratch] [r_csf_single s p input 7 + fragment model scratch]
+  [r_csf_rows s p input 7 model scratch] [drop sample_25]
+ [ret]
+ ]]
+
+ [fn r_csf_meta_case v [s:m p record:b n i last:b state size total fields bytes columns model:m scratch:m] [
+  [if record [[r_csf_record_model nil n i last state size total fields bytes columns model scratch]] [[r_csf_field_model nil n i last state size bytes model]]]
+  [r_l_need s [eq [get64 model 48] 0] 0 'CSV metadata control unexpectedly needs bytes']
+  [r_library_codec_load s p nil 0 - -]
+  [r_csf_args s p record n i last state size total fields bytes columns]
+  [r_csf_observe s record model] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_csf_metadata v [s:m p input:m model:m scratch:m] [
+  [let c [getm [getm s 0] 0]] [let extents [r_l_list c '!1 [0 1 18446744073709551614 18446744073709551615]']]
+  [let sizes [r_l_list c '!1 [0 1 18446744073709551614 18446744073709551615]']] [let budgets [r_l_list c '!1 [0 18446744073709551614 18446744073709551615]']]
+  [for ni 0 4 [[for si 0 4 [[for phase 0 6 [[for final 0 2 [
+   [let n [r_l_at extents ni]] [let size [r_l_at sizes si]]
+   [for bi 0 3 [
+    [let bytes [r_l_at budgets bi]]
+    [r_csf_meta_case s p - n n [ne final 0] phase size 0 0 bytes 0 model scratch]
+    [r_csf_meta_case s p + n n [ne final 0] phase size 0 0 bytes 0 model scratch]
+    [r_csf_meta_case s p + n n [ne final 0] phase size 0 0 bytes r_none model scratch]
+   ]]
+   [r_csf_meta_case s p + n n [ne final 0] phase size r_none 1 r_none r_none model scratch]
+   [r_csf_meta_case s p + n n [ne final 0] phase size [sub r_none 1] [sub r_none 1] r_none r_none model scratch]
+  ]]]]]]]]
+  [for record 0 2 [[for final 0 2 [
+   [r_csf_meta_case s p [ne record 0] 0 1 [ne final 0] 0 0 0 0 r_none r_none model scratch]
+   [r_csf_meta_case s p [ne record 0] [sub r_none 1] r_none [ne final 0] 0 0 0 0 r_none r_none model scratch]
+   [r_csf_meta_case s p [ne record 0] 0 0 [ne final 0] 255 0 0 0 r_none r_none model scratch]
+  ]]]]
+  [r_csf_meta_case s p + 1 0 + 0 0 1 0 r_none r_none model scratch]
+  [r_csf_meta_case s p + 1 0 + 0 0 0 2 r_none 1 model scratch]
+  [r_csf_meta_case s p + 1 0 + 0 0 2 1 1 r_none model scratch]
+  [r_csf_meta_case s p + 1 0 + 1 1 r_none 1 r_none r_none model scratch]
+  [r_csf_meta_case s p + 1 0 + 1 r_none 1 1 r_none r_none model scratch]
+  [r_csf_meta_case s p + 1 0 + 0 0 0 0 r_none 0 model scratch]
+  [let byteset [r_l_list c '!1 [0 34 44 13 10 65 255]']]
+  [for byte 0 7 [
+   [put8 input 0 [r_l_at byteset byte]]
+   [for phase 1 5 [[for final 0 2 [
+    [r_csf_case s p input - 1 0 [ne final 0] phase r_none 0 0 r_none 0 1 model scratch]
+    [r_csf_case s p input - 1 0 [ne final 0] phase [sub r_none 1] 0 0 r_none 0 1 model scratch]
+    [r_csf_case s p input + 1 0 [ne final 0] phase 0 r_none 1 r_none r_none 1 model scratch]
+    [r_csf_case s p input + 1 0 [ne final 0] phase 1 [sub r_none 1] [sub r_none 1] r_none r_none 1 model scratch]
+   ]]]]
+   [r_csf_case s p input + 1 0 + 0 0 0 [sub r_none 1] r_none r_none 1 model scratch]
+  ]]
+  [drop extents] [drop sizes] [drop budgets] [drop byteset] [ret]
+ ]]
+ [fn r_csf_faults v [s:m p input:m] [
+  [put8 input 0 65]
+  [for record 0 2 [[for denial 0 3 [
+   [r_library_codec_load s p input 1 + -]
+   [if [eq denial 0] [[r_l_access s p - -]]]
+   [if [eq denial 1] [[put8 [getm [r_l_region s p] 1] 8 0]]]
+   [if [eq denial 2] [[r_library_range_grant s p 0 0 + -]]]
+   [r_csf_args s p [ne record 0] 1 0 + 0 0 0 0 1 1] [r_library_range_fault s]
+  ]]]] [ret]
+ ]]
+ [fn r_csf_structure v [owner:m] [
+  [let c [getm owner 0]]
+  [r_need c [eq [r_refvec_len [getm owner 1]] 1] r_divergence 0 0 'CSV stream must not import providers']
+  [let parser [getm [r_refvec_get c [getm owner 1] 0] 2]] [let row [r_node_get parser [r_field parser [r_root parser] 'decls'] 32]]
+  [while [ne row 0] [
+   [r_need c [r_bytes_equal [r_text parser [r_child parser row 0]] 'fn'] r_divergence 0 [r_node_get parser row 8] 'CSV stream must contain only procedure declarations']
+   [set row [r_node_get parser row 56]]
+  ]] [ret]
+ ]]
+
+ [fn r_csd_model v [input:m n i last:b state size limit cap output:m model:m] [
+  [r_csf_field_model input n i last state size limit model]
+  [if [gt [get64 model 0] 1] [[ret]]]
+  [let need [sub [get64 model 24] size]] [put64 model 40 need]
+  [if [gt need cap] [[r_csf_result model 2 i state size 0 need [get64 model 48]] [ret]]]
+  [let phase state] [let written 0]
+  [for at i [get64 model 48] [
+   [let byte [get8 input at]] [let emit -]
+   [if [eq phase 4] [[break]]]
+   [if [eq phase 2] [
+    [if [eq byte 34] [[set phase 3]] [[set emit +]]]
+   ] [
+    [if [eq phase 3] [
+     [if [eq byte 34] [[set emit +] [set phase 2]] [[break]]]
+    ] [
+     [if [either [eq byte 44] [eq byte 13]] [[break]]]
+     [if [eq byte 34] [[set phase 2]] [[set emit +] [set phase 1]]]
+    ]]
+   ]]
+   [if emit [[put8 output written byte] [set written [add written 1]]]]
+  ]]
+  [ret]
+ ]]
+ [fn r_csd_args v [s:m p q n i last:b state size limit cap base] [
+  [r_l_in s 'csv_decode_fragment' 'puub8uup' p n i [r_l_b last] state size limit q] [r_l_arg s 117 cap]
+  [put64 [getm s 4] 0 9] [put64 [getm s 4] 112 [add base 8]] [ret]
+ ]]
+ [fn r_csd_observe v [s:m q first output:m model:m] [
+  [let status [get64 model 0]] [let count [select [le status 1] [get64 model 40] 0]]
+  [let before [r_l_snapshot s]] [r_l_run s]
+  [r_l_tuple s 'su8u8u' status [get64 model 8] [get64 model 16] [get64 model 24] [get64 model 32] [get64 model 40]]
+  [if [eq count 0] [[r_l_need s [eq [get64 [getm s 3] 40] 0] 0 'CSV refused/empty fragment performed a store']]]
+  [for id 0 [r_refvec_len [getm s 2]] [
+   [let region [r_l_region s id]] [let bytes [getm region 0]] [let marks [getm region 1]]
+   [for at 0 [len bytes] [
+    [if [both [eq id q] [both [ge at [add first 8]] [lt at [add [add first 8] count]]]] [
+     [r_l_need s [both [eq [get8 bytes at] [get8 output [sub at [add first 8]]]] [ne [get8 marks at] 0]] at 'CSV fragment decoded byte or initialization differs']
+    ] [
+     [r_l_need s [both [eq [get8 bytes at] [get8 [getm before [mul id 2]] at]] [eq [get8 marks at] [get8 [getm before [add [mul id 2] 1]] at]]] at 'CSV fragment changed earlier output, input, prefix, suffix or initialization']
+    ]]
+   ]]
+  ]] [r_l_snapshot_drop before] [ret]
+ ]]
+ [fn r_csd_case v [s:m p q input:m n i last:b state size limit cap base retain:b output:m model:m] [
+  [r_csd_model input n i last state size limit cap output model]
+  [let read_end [get64 model 48]] [let reads [ne read_end 0]]
+  [let count [select [le [get64 model 0] 1] [get64 model 40] 0]] [let writes [ne count 0]]
+  [r_library_armour_load s p input n 1 reads -]
+  [r_library_range_grant s p [select reads [add i 1] 0] [select reads [add read_end 1] 0] reads -]
+  [if retain [[r_library_range_grant s q base [add base count] - writes]] [[r_library_armour_load s q nil count base - writes]]]
+  [r_csd_args s p q n i last state size limit cap base]
+  [let caught [r_refs [getm [getm s 0] 0] 1]] [attempt [r_csd_observe s q base output model] caught]
+  [if [ne [getm caught 0] nil] [[r_library_codec_diagnostic s] [let problem [getm caught 0]] [drop caught] [raise problem]]] [drop caught]
+  [if [both [not reads] [not writes]] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_csd_capacities v [s:m p q input:m n i last:b state size limit output:m model:m] [
+  [r_csd_model input n i last state size limit r_none output model]
+  [let need [select [le [get64 model 0] 1] [get64 model 40] 0]]
+  [for mode 0 4 [
+   [let cap [select [eq mode 0] 0 [select [eq mode 1] [select [eq need 0] 0 [sub need 1]] [select [eq mode 2] need r_none]]]]
+   [r_csd_case s p q input n i last state size limit cap 1 - output model]
+  ]] [ret]
+ ]]
+
+ [fn r_csd_grammar v [s:m p q input:m output:m model:m] [
+  [let c [getm [getm s 0] 0]] [let alphabet [r_l_list c '!1 [0 32 34 44 13 10 65 255]']] [let budgets [r_l_list c '!1 [0 1 4]']] [let combinations 1]
+  [for n 0 4 [
+   [for code 0 combinations [
+    [let word code] [for at 0 n [[put8 input [add at 3] [r_l_at alphabet [rem word 8]]] [set word [div word 8]]]]
+    [for phase 0 5 [[for final 0 2 [
+     [r_csd_capacities s p q input [add n 3] 3 [ne final 0] phase [select [eq phase 1] 1 0] [r_l_at budgets [rem [add code phase] 3]] output model]
+    ]]]]
+   ]] [set combinations [mul combinations 8]]
+  ]]
+  [for byte 0 256 [
+   [put8 input 3 byte]
+   [for phase 0 5 [[r_csd_capacities s p q input 4 3 + phase [select [eq phase 1] 1 0] 8 output model]]]
+  ]]
+  [drop alphabet] [drop budgets] [ret]
+ ]]
+ [fn r_csd_piece v [s:m p q input:m n last:b state size written output:m model:m] [
+  [r_csd_model input n 0 last state size 256 r_none output model]
+  [let need [select [le [get64 model 0] 1] [get64 model 40] 0]]
+  [if [ne need 0] [[r_csd_case s p q input n 0 last state size 256 [sub need 1] [add written 1] + output model]]]
+  [r_csd_case s p q input n 0 last state size 256 need [add written 1] + output model] [ret]
+ ]]
+ [fn r_csd_split v [s:m p q input:m n cut fragment:m output:m whole:m model:m full:m] [
+  [r_library_codec_load s q nil 300 - +]
+  [r_csd_piece s p q fragment 0 - 0 0 0 output model]
+  [copy fragment 0 input 0 cut]
+  [r_csd_piece s p q fragment cut - 0 0 0 output model]
+  [if [ne [get64 model 0] 1] [[ret]]]
+  [let state [get64 model 16]] [let size [get64 model 24]] [let written [get64 model 40]]
+  [r_csd_piece s p q fragment 0 - state size written output model]
+  [copy fragment 0 input cut [sub n cut]]
+  [r_csd_piece s p q fragment [sub n cut] + state size written output model]
+  [if [eq [get64 model 0] 0] [
+   [set written [add written [get64 model 40]]]
+   [r_csd_model input n 0 + 0 0 256 r_none whole full]
+   [r_l_need s [both [eq [get64 full 0] 0] [eq [get64 full 40] written]] 0 'CSV split concatenation extent differs from whole field']
+   [for at 0 written [[r_l_need s [eq [get8 [getm [r_l_region s q] 0] [add at 9]] [get8 whole at]] at 'CSV split concatenation differs from whole decoded field']]]
+  ]] [ret]
+ ]]
+ [fn r_csd_single v [s:m p q input:m n fragment:m output:m whole:m model:m full:m] [
+  [r_library_codec_load s q nil 300 - +]
+  [let state 0] [let size 0] [let written 0]
+  [for at 0 n [
+   [r_csd_piece s p q fragment 0 - state size written output model]
+   [put8 fragment 0 [get8 input at]]
+   [r_csd_piece s p q fragment 1 - state size written output model]
+   [if [gt [get64 model 0] 1] [[ret]]]
+   [set written [add written [get64 model 40]]]
+   [if [eq [get64 model 0] 0] [[ret]]]
+   [set state [get64 model 16]] [set size [get64 model 24]]
+  ]]
+  [r_csd_piece s p q fragment 0 + state size written output model]
+  [if [eq [get64 model 0] 0] [
+   [set written [add written [get64 model 40]]]
+   [r_csd_model input n 0 + 0 0 256 r_none whole full]
+   [r_l_need s [both [eq [get64 full 0] 0] [eq [get64 full 40] written]] 0 'CSV single-byte concatenation extent differs']
+   [for at 0 written [[r_l_need s [eq [get8 [getm [r_l_region s q] 0] [add at 9]] [get8 whole at]] at 'CSV single-byte concatenation differs']]]
+  ]] [ret]
+ ]]
+ [fn r_csd_chunks v [s:m p q input:m fragment:m output:m whole:m model:m full:m] [
+  [let c [getm [getm s 0] 0]]
+
+  [let sample_0 [r_l_list c '!1 []']]
+  [for at 0 0 [[put8 input at [r_l_at sample_0 at]]]]
+  [for cut 0 1 [[r_csd_split s p q input 0 cut fragment output whole model full]]]
+  [r_csd_single s p q input 0 fragment output whole model full] [drop sample_0]
+
+  [let sample_1 [r_l_list c '!1 [44]']]
+  [for at 0 1 [[put8 input at [r_l_at sample_1 at]]]]
+  [for cut 0 2 [[r_csd_split s p q input 1 cut fragment output whole model full]]]
+  [r_csd_single s p q input 1 fragment output whole model full] [drop sample_1]
+
+  [let sample_2 [r_l_list c '!1 [44 44]']]
+  [for at 0 2 [[put8 input at [r_l_at sample_2 at]]]]
+  [for cut 0 3 [[r_csd_split s p q input 2 cut fragment output whole model full]]]
+  [r_csd_single s p q input 2 fragment output whole model full] [drop sample_2]
+
+  [let sample_3 [r_l_list c '!1 [13 10]']]
+  [for at 0 2 [[put8 input at [r_l_at sample_3 at]]]]
+  [for cut 0 3 [[r_csd_split s p q input 2 cut fragment output whole model full]]]
+  [r_csd_single s p q input 2 fragment output whole model full] [drop sample_3]
+
+  [let sample_4 [r_l_list c '!1 [65]']]
+  [for at 0 1 [[put8 input at [r_l_at sample_4 at]]]]
+  [for cut 0 2 [[r_csd_split s p q input 1 cut fragment output whole model full]]]
+  [r_csd_single s p q input 1 fragment output whole model full] [drop sample_4]
+
+  [let sample_5 [r_l_list c '!1 [65 44]']]
+  [for at 0 2 [[put8 input at [r_l_at sample_5 at]]]]
+  [for cut 0 3 [[r_csd_split s p q input 2 cut fragment output whole model full]]]
+  [r_csd_single s p q input 2 fragment output whole model full] [drop sample_5]
+
+  [let sample_6 [r_l_list c '!1 [65 44 66]']]
+  [for at 0 3 [[put8 input at [r_l_at sample_6 at]]]]
+  [for cut 0 4 [[r_csd_split s p q input 3 cut fragment output whole model full]]]
+  [r_csd_single s p q input 3 fragment output whole model full] [drop sample_6]
+
+  [let sample_7 [r_l_list c '!1 [65 13 10]']]
+  [for at 0 3 [[put8 input at [r_l_at sample_7 at]]]]
+  [for cut 0 4 [[r_csd_split s p q input 3 cut fragment output whole model full]]]
+  [r_csd_single s p q input 3 fragment output whole model full] [drop sample_7]
+
+  [let sample_8 [r_l_list c '!1 [13 10 13 10]']]
+  [for at 0 4 [[put8 input at [r_l_at sample_8 at]]]]
+  [for cut 0 5 [[r_csd_split s p q input 4 cut fragment output whole model full]]]
+  [r_csd_single s p q input 4 fragment output whole model full] [drop sample_8]
+
+  [let sample_9 [r_l_list c '!1 [65 44 66 13 10 67 44 68 13 10]']]
+  [for at 0 10 [[put8 input at [r_l_at sample_9 at]]]]
+  [for cut 0 11 [[r_csd_split s p q input 10 cut fragment output whole model full]]]
+  [r_csd_single s p q input 10 fragment output whole model full] [drop sample_9]
+
+  [let sample_10 [r_l_list c '!1 [34 34]']]
+  [for at 0 2 [[put8 input at [r_l_at sample_10 at]]]]
+  [for cut 0 3 [[r_csd_split s p q input 2 cut fragment output whole model full]]]
+  [r_csd_single s p q input 2 fragment output whole model full] [drop sample_10]
+
+  [let sample_11 [r_l_list c '!1 [34 65 34]']]
+  [for at 0 3 [[put8 input at [r_l_at sample_11 at]]]]
+  [for cut 0 4 [[r_csd_split s p q input 3 cut fragment output whole model full]]]
+  [r_csd_single s p q input 3 fragment output whole model full] [drop sample_11]
+
+  [let sample_12 [r_l_list c '!1 [34 34 34 34]']]
+  [for at 0 4 [[put8 input at [r_l_at sample_12 at]]]]
+  [for cut 0 5 [[r_csd_split s p q input 4 cut fragment output whole model full]]]
+  [r_csd_single s p q input 4 fragment output whole model full] [drop sample_12]
+
+  [let sample_13 [r_l_list c '!1 [34 34 34 34 34]']]
+  [for at 0 5 [[put8 input at [r_l_at sample_13 at]]]]
+  [for cut 0 6 [[r_csd_split s p q input 5 cut fragment output whole model full]]]
+  [r_csd_single s p q input 5 fragment output whole model full] [drop sample_13]
+
+  [let sample_14 [r_l_list c '!1 [34 13 10 44 0 255 34 44 34 34 13 10]']]
+  [for at 0 12 [[put8 input at [r_l_at sample_14 at]]]]
+  [for cut 0 13 [[r_csd_split s p q input 12 cut fragment output whole model full]]]
+  [r_csd_single s p q input 12 fragment output whole model full] [drop sample_14]
+
+  [let sample_15 [r_l_list c '!1 [34 65 34 34 66 34 13 10 67]']]
+  [for at 0 9 [[put8 input at [r_l_at sample_15 at]]]]
+  [for cut 0 10 [[r_csd_split s p q input 9 cut fragment output whole model full]]]
+  [r_csd_single s p q input 9 fragment output whole model full] [drop sample_15]
+
+  [let sample_16 [r_l_list c '!1 [34]']]
+  [for at 0 1 [[put8 input at [r_l_at sample_16 at]]]]
+  [for cut 0 2 [[r_csd_split s p q input 1 cut fragment output whole model full]]]
+  [r_csd_single s p q input 1 fragment output whole model full] [drop sample_16]
+
+  [let sample_17 [r_l_list c '!1 [34 65]']]
+  [for at 0 2 [[put8 input at [r_l_at sample_17 at]]]]
+  [for cut 0 3 [[r_csd_split s p q input 2 cut fragment output whole model full]]]
+  [r_csd_single s p q input 2 fragment output whole model full] [drop sample_17]
+
+  [let sample_18 [r_l_list c '!1 [34 65 34 66]']]
+  [for at 0 4 [[put8 input at [r_l_at sample_18 at]]]]
+  [for cut 0 5 [[r_csd_split s p q input 4 cut fragment output whole model full]]]
+  [r_csd_single s p q input 4 fragment output whole model full] [drop sample_18]
+
+  [let sample_19 [r_l_list c '!1 [65 34]']]
+  [for at 0 2 [[put8 input at [r_l_at sample_19 at]]]]
+  [for cut 0 3 [[r_csd_split s p q input 2 cut fragment output whole model full]]]
+  [r_csd_single s p q input 2 fragment output whole model full] [drop sample_19]
+
+  [let sample_20 [r_l_list c '!1 [10]']]
+  [for at 0 1 [[put8 input at [r_l_at sample_20 at]]]]
+  [for cut 0 2 [[r_csd_split s p q input 1 cut fragment output whole model full]]]
+  [r_csd_single s p q input 1 fragment output whole model full] [drop sample_20]
+
+  [let sample_21 [r_l_list c '!1 [13]']]
+  [for at 0 1 [[put8 input at [r_l_at sample_21 at]]]]
+  [for cut 0 2 [[r_csd_split s p q input 1 cut fragment output whole model full]]]
+  [r_csd_single s p q input 1 fragment output whole model full] [drop sample_21]
+
+  [let sample_22 [r_l_list c '!1 [13 65]']]
+  [for at 0 2 [[put8 input at [r_l_at sample_22 at]]]]
+  [for cut 0 3 [[r_csd_split s p q input 2 cut fragment output whole model full]]]
+  [r_csd_single s p q input 2 fragment output whole model full] [drop sample_22]
+
+  [let sample_23 [r_l_list c '!1 [34 34 13]']]
+  [for at 0 3 [[put8 input at [r_l_at sample_23 at]]]]
+  [for cut 0 4 [[r_csd_split s p q input 3 cut fragment output whole model full]]]
+  [r_csd_single s p q input 3 fragment output whole model full] [drop sample_23]
+
+  [let sample_24 [r_l_list c '!1 [65 44 34 66 13 10 34 44 67 13 10 68 13 10]']]
+  [for at 0 14 [[put8 input at [r_l_at sample_24 at]]]]
+  [for cut 0 15 [[r_csd_split s p q input 14 cut fragment output whole model full]]]
+  [r_csd_single s p q input 14 fragment output whole model full] [drop sample_24]
+
+  [let sample_25 [r_l_list c '!1 [0 255 32 44 34 0 34]']]
+  [for at 0 7 [[put8 input at [r_l_at sample_25 at]]]]
+  [for cut 0 8 [[r_csd_split s p q input 7 cut fragment output whole model full]]]
+  [r_csd_single s p q input 7 fragment output whole model full] [drop sample_25]
+ [ret]
+ ]]
+
+ [fn r_csd_meta_case v [s:m p q n i last:b state size limit cap output:m model:m] [
+  [r_csd_model nil n i last state size limit cap output model]
+  [r_l_need s [eq [get64 model 48] 0] 0 'CSV decoder metadata control needs bytes']
+  [r_library_codec_load s p nil 0 - -] [r_library_codec_load s q nil 0 - -]
+  [r_csd_args s p q n i last state size limit cap 1]
+  [r_csd_observe s q 1 output model] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_csd_metadata v [s:m p q input:m output:m model:m] [
+  [let c [getm [getm s 0] 0]] [let values [r_l_list c '!1 [0 1 18446744073709551614 18446744073709551615]']]
+  [for ni 0 4 [[for si 0 4 [[for phase 0 6 [[for final 0 2 [[for capacity 0 2 [
+   [let n [r_l_at values ni]] [let size [r_l_at values si]]
+   [r_csd_meta_case s p q n n [ne final 0] phase size r_none [select [eq capacity 0] 0 r_none] output model]
+   [r_csd_meta_case s p q n n [ne final 0] phase size 0 [select [eq capacity 0] 0 r_none] output model]
+  ]]]]]]]]]]
+  [r_csd_meta_case s p q 0 1 + 0 0 r_none r_none output model]
+  [r_csd_meta_case s p q [sub r_none 1] r_none + 0 0 r_none r_none output model]
+  [r_csd_meta_case s p q 1 0 + 255 0 r_none r_none output model]
+  [let alphabet [r_l_list c '!1 [0 34 44 13 10 65 255]']]
+  [for byte 0 7 [
+   [put8 input 0 [r_l_at alphabet byte]]
+   [for phase 0 5 [[for size_case 0 2 [[for final 0 2 [
+    [r_csd_capacities s p q input 1 0 [ne final 0] phase [sub r_none size_case] r_none output model]
+   ]]]]]]
+  ]] [drop values] [drop alphabet] [ret]
+ ]]
+ [fn r_csd_faults v [s:m p q input:m output:m model:m] [
+  [put8 input 0 65] [put8 output 0 65]
+  [for denial 0 3 [
+   [r_library_armour_load s p input 1 1 + -] [r_library_armour_load s q nil 1 1 - +]
+   [if [eq denial 0] [[r_l_access s p - -]]]
+   [if [eq denial 1] [[put8 [getm [r_l_region s p] 1] 9 0]]]
+   [if [eq denial 2] [[r_library_range_grant s p 0 0 + -]]]
+   [r_csd_args s p q 1 0 + 0 0 1 0 1] [r_library_range_fault s]
+  ]]
+  [for denial 0 2 [
+   [r_library_armour_load s p input 1 1 + -] [r_library_armour_load s q nil 1 1 - +]
+   [if [eq denial 0] [[r_l_access s q - -]]] [if [eq denial 1] [[r_library_range_grant s q 0 0 - +]]]
+   [r_csd_args s p q 1 0 + 0 0 1 1 1] [r_library_range_fault s]
+  ]]
+  [r_library_armour_load s p input 1 1 + -] [r_library_armour_load s q nil 1 1 - +]
+  [put8 [getm [r_l_region s q] 1] 9 0]
+  [r_csd_model input 1 0 + 0 0 1 1 output model]
+  [r_csd_args s p q 1 0 + 0 0 1 1 1] [r_csd_observe s q 1 output model] [ret]
+ ]]
+ [fn r_library_csvstream v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'records/csvstream.trame\']']] [r_t_contracts owner] [r_csf_structure owner]
+  [let s [r_t_session owner 'records/csvstream.trame']] [let p [r_l_words s 48 + 0]] [let q [r_l_words s 48 - 0]]
+  [let input [r_alloc c 384]] [let fragment [r_alloc c 384]] [let model [r_alloc c 56]] [let scratch [r_alloc c 56]] [let output [r_alloc c 384]] [let whole [r_alloc c 384]] [let full [r_alloc c 56]]
+  [r_csf_grammar s p input model scratch] [r_csf_chunks s p input fragment model scratch]
+  [r_csf_metadata s p input model scratch] [r_csf_faults s p input]
+  [r_csd_grammar s p q input output model] [r_csd_chunks s p q input fragment output whole model full]
+  [r_csd_metadata s p q input output model] [r_csd_faults s p q input output model] [r_t_report owner 'csvstream-controls']
+  [drop input] [drop fragment] [drop model] [drop scratch] [drop output] [drop whole] [drop full] [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

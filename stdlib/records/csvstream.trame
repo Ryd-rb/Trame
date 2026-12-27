@@ -1,0 +1,214 @@
+!s1 (name CsvStream entry csv_fragment decls [
+  [fn cfs_valid [u64 u64 u8 u64 u64] [bool] cfs_valid_contract [
+    [entry [[n u64] [i u64] [state u8] [size u64] [limit u64]] [
+      [offset [[inside bool]] [le] [i n]]
+      [valid [[known bool]] [le] [state [u8 '4']]]
+      [extent [[fit bool]] [le] [size limit]]
+      [start [[started bool]] [lt] [[u8 '0'] state]]
+      [special [[flexible bool]] [lt] [[u8 '1'] state]]
+      [empty [[zero bool]] [eq] [size [u64 '0']]]
+      [present [[data bool]] [lt] [[u64 '0'] size]]
+      [prefix [[expected bool]] [select] [started data zero]]
+      [shape [[good bool]] [or] [flexible expected]]
+      [interval [[safe bool]] [and] [inside fit]]
+      [grammar [[formed bool]] [and] [known good]]
+      [allow [[ok bool]] [and] [formed safe]]
+    ] [return_entry ret [ok]]]
+  ]]
+  [fn cfs_byte [ptr u64] [u8] cfs_byte_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[at i128]] [cast i128] [i]]
+      [address [[pos ptr]] [off] [p at]]
+      [read [[b u8]] [load u8] [pos]]
+    ] [return_entry ret [b]]]
+  ]]
+  [fn cfs_scan [ptr u64 u64 bool u8 u64 u64] [u16 u64 u8 u64 u8] cfs_scan_contract [
+    [entry [[p ptr] [n u64] [i u64] [last bool] [state u8] [size u64] [limit u64]] [
+      [outside [[plain bool]] [lt] [state [u8 '2']]]
+    ] [check_entry if plain [raw [p n i last size limit]] [other [p n i last state size limit]]]]
+    [other [[p ptr] [n u64] [i u64] [last bool] [state u8] [size u64] [limit u64]] [
+      [interior [[inside bool]] [eq] [state [u8 '2']]]
+    ] [check_other if inside [quoted [p n i last size limit]] [end [p n i last state size limit]]]]
+    [end [[p ptr] [n u64] [i u64] [last bool] [state u8] [size u64] [limit u64]] [
+      [escape [[question bool]] [eq] [state [u8 '3']]]
+    ] [check_end if question [after [p n i last size limit]] [pending [p n i last size]]]]
+    [raw [[p ptr] [n u64] [i u64] [last bool] [size u64] [limit u64]] [
+      [check_raw_byte [[more bool]] [lt] [i n]]
+    ] [check_raw if more [byte [p n i last size limit]] [raw_end [n last size]]]]
+    [byte [[p ptr] [n u64] [i u64] [last bool] [size u64] [limit u64]] [
+      [read [[b u8]] [call cfs_byte] [p i]]
+      [advance [[next u64]] [add] [i [u64 '1']]]
+      [common [[high bool]] [lt] [[u8 '44'] b]]
+    ] [check_byte if high [regular [p n i next last size limit]] [test [p n i next last size limit b]]]]
+    [test [[p ptr] [n u64] [i u64] [next u64] [last bool] [size u64] [limit u64] [b u8]] [
+      [separator [[comma bool]] [eq] [b [u8 '44']]]
+    ] [check_test if comma [done [next size [u8 '1']]] [line [p n i next last size limit b]]]]
+    [line [[p ptr] [n u64] [i u64] [next u64] [last bool] [size u64] [limit u64] [b u8]] [
+      [carriage [[cr bool]] [eq] [b [u8 '13']]]
+    ] [check_line if cr [pending [p n next last size]] [special [p n i next last size limit b]]]]
+    [special [[p ptr] [n u64] [i u64] [next u64] [last bool] [size u64] [limit u64] [b u8]] [
+      [quote [[mark bool]] [eq] [b [u8 '34']]]
+    ] [check_special if mark [begin [p n i next last size limit]] [newline [p n i next last size limit b]]]]
+    [begin [[p ptr] [n u64] [i u64] [next u64] [last bool] [size u64] [limit u64]] [
+      [untouched [[first bool]] [eq] [size [u64 '0']]]
+    ] [check_begin if first [quoted [p n next last size limit]] [malformed [i]]]]
+    [newline [[p ptr] [n u64] [i u64] [next u64] [last bool] [size u64] [limit u64] [b u8]] [
+      [lf [[bare bool]] [eq] [b [u8 '10']]]
+    ] [check_newline if bare [malformed [i]] [regular [p n i next last size limit]]]]
+    [regular [[p ptr] [n u64] [i u64] [next u64] [last bool] [size u64] [limit u64]] [
+      [quota [[within bool]] [lt] [size limit]]
+    ] [check_regular if within [count [p n next last size limit]] [over [i]]]]
+    [count [[p ptr] [n u64] [next u64] [last bool] [size u64] [limit u64]] [
+      [increase [[total u64]] [add] [size [u64 '1']]]
+    ] [to_count go [raw [p n next last total limit]]]]
+    [raw_end [[n u64] [last bool] [size u64]] [
+      [plain_size [[has bool]] [lt] [[u64 '0'] size]]
+      [state_code [[state u8]] [select] [has [u8 '1'] [u8 '0']]]
+    ] [to_raw_end go [tail [n last state size]]]]
+    [quoted [[p ptr] [n u64] [i u64] [last bool] [size u64] [limit u64]] [
+      [quoted_byte [[open bool]] [lt] [i n]]
+    ] [check_quoted if open [inner [p n i last size limit]] [tail [n last [u8 '2'] size]]]]
+    [inner [[p ptr] [n u64] [i u64] [last bool] [size u64] [limit u64]] [
+      [get [[b u8]] [call cfs_byte] [p i]]
+      [move [[next u64]] [add] [i [u64 '1']]]
+      [delimiter [[mark bool]] [eq] [b [u8 '34']]]
+    ] [check_inner if mark [after [p n next last size limit]] [data [p n i next last size limit]]]]
+    [data [[p ptr] [n u64] [i u64] [next u64] [last bool] [size u64] [limit u64]] [
+      [fit [[room bool]] [lt] [size limit]]
+    ] [check_data if room [accept [p n next last size limit]] [over [i]]]]
+    [accept [[p ptr] [n u64] [next u64] [last bool] [size u64] [limit u64]] [
+      [plus [[total u64]] [add] [size [u64 '1']]]
+    ] [to_accept go [quoted [p n next last total limit]]]]
+    [after [[p ptr] [n u64] [i u64] [last bool] [size u64] [limit u64]] [
+      [after_byte [[extra bool]] [lt] [i n]]
+    ] [check_after if extra [escape [p n i last size limit]] [tail [n last [u8 '3'] size]]]]
+    [escape [[p ptr] [n u64] [i u64] [last bool] [size u64] [limit u64]] [
+      [peek [[b u8]] [call cfs_byte] [p i]]
+      [step [[next u64]] [add] [i [u64 '1']]]
+      [double [[same bool]] [eq] [b [u8 '34']]]
+    ] [check_escape if same [data [p n i next last size limit]] [ended [p n i next last size b]]]]
+    [ended [[p ptr] [n u64] [i u64] [next u64] [last bool] [size u64] [b u8]] [
+      [divide [[comma bool]] [eq] [b [u8 '44']]]
+    ] [check_ended if comma [done [next size [u8 '1']]] [required [p n i next last size b]]]]
+    [required [[p ptr] [n u64] [i u64] [next u64] [last bool] [size u64] [b u8]] [
+      [breakline [[cr bool]] [eq] [b [u8 '13']]]
+    ] [check_required if cr [pending [p n next last size]] [malformed [i]]]]
+    [pending [[p ptr] [n u64] [i u64] [last bool] [size u64]] [
+      [pending_byte [[more bool]] [lt] [i n]]
+    ] [check_pending if more [expect [p i size]] [tail [n last [u8 '4'] size]]]]
+    [expect [[p ptr] [i u64] [size u64]] [
+      [look [[b u8]] [call cfs_byte] [p i]]
+      [skip [[next u64]] [add] [i [u64 '1']]]
+      [match [[yes bool]] [eq] [b [u8 '10']]]
+    ] [check_expect if yes [done [next size [u8 '2']]] [malformed [i]]]]
+    [tail [[n u64] [last bool] [state u8] [size u64]] [] [check_tail if last [finish [n state size]] [pause [n state size]]]]
+    [finish [[n u64] [state u8] [size u64]] [
+      [missing [[more bool]] [eq] [state [u8 '2']]]
+      [dangling [[cr bool]] [eq] [state [u8 '4']]]
+      [partial [[bad bool]] [or] [more cr]]
+    ] [check_finish if bad [malformed [n]] [done [n size [u8 '0']]]]]
+    [pause [[n u64] [state u8] [size u64]] [] [return_pause ret [[u16 '1'] n state size [u8 '0']]]]
+    [over [[i u64]] [] [return_over ret [[u16 '5'] i [u8 '0'] [u64 '0'] [u8 '0']]]]
+    [malformed [[i u64]] [] [return_malformed ret [[u16 '4'] i [u8 '0'] [u64 '0'] [u8 '0']]]]
+    [done [[next u64] [size u64] [sep u8]] [] [return_done ret [[u16 '0'] next [u8 '0'] size sep]]]
+  ]]
+  [fn csv_fragment [ptr u64 u64 bool u8 u64 u64] [u16 u64 u8 u64 u8] csv_fragment_contract [
+    [entry [[p ptr] [n u64] [i u64] [last bool] [state u8] [size u64] [limit u64]] [
+      [metadata [[good bool]] [call cfs_valid] [n i state size limit]]
+    ] [check_entry if good [scan [p n i last state size limit]] [invalid []]]]
+    [scan [[p ptr] [n u64] [i u64] [last bool] [state u8] [size u64] [limit u64]] [
+      [field [[s u16] [next u64] [out u8] [length u64] [sep u8]] [call cfs_scan] [p n i last state size limit]]
+    ] [return_scan ret [s next out length sep]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [u64 '0'] [u8 '0'] [u64 '0'] [u8 '0']]]]
+  ]]
+  [fn csv_record_fragment [ptr u64 u64 bool u8 u64 u64 u64 u64 u64] [u16 u64 u8 u64 u64 u64] csv_record_fragment_contract [
+    [entry [[p ptr] [n u64] [i u64] [last bool] [state u8] [size u64] [total u64] [fields u64] [bytes u64] [columns u64]] [
+      [metadata [[valid bool]] [call cfs_valid] [n i state size bytes]]
+      [field_count [[count bool]] [le] [fields columns]]
+      [completed [[previous bool]] [lt] [[u64 '0'] fields]]
+      [empty [[empty bool]] [eq] [total [u64 '0']]]
+      [prefix [[possible bool]] [or] [previous empty]]
+      [sum_a [[prior u128]] [cast u128] [total]]
+      [sum_b [[partial u128]] [cast u128] [size]]
+      [sum_c [[limit u128]] [cast u128] [bytes]]
+      [combined [[consumed u128]] [add] [prior partial]]
+      [bound [[inside bool]] [le] [consumed limit]]
+      [counters [[shapes bool]] [and] [count possible]]
+      [status [[room bool]] [and] [inside valid]]
+      [all [[ok bool]] [and] [shapes room]]
+    ] [check_entry if ok [start [p n i last state size total fields bytes columns]] [invalid []]]]
+    [start [[p ptr] [n u64] [i u64] [last bool] [state u8] [size u64] [total u64] [fields u64] [bytes u64] [columns u64]] [
+      [begun [[new bool]] [eq] [state [u8 '0']]]
+      [no_fields [[first bool]] [eq] [fields [u64 '0']]]
+      [no_input [[end bool]] [eq] [i n]]
+      [metadata_row [[fresh bool]] [and] [first new]]
+      [vacant [[untouched bool]] [and] [fresh end]]
+    ] [check_start if untouched [stop [n last]] [field [p n i last state size total fields bytes columns]]]]
+    [stop [[n u64] [last bool]] [
+      [final [[s u16]] [select] [last [u16 '2'] [u16 '1']]]
+    ] [return_stop ret [s n [u8 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [field [[p ptr] [n u64] [i u64] [last bool] [state u8] [size u64] [total u64] [fields u64] [bytes u64] [columns u64]] [
+      [slot [[allowed bool]] [lt] [fields columns]]
+    ] [check_field if allowed [scan [p n i last state size total fields bytes columns]] [fail [[u16 '5'] i]]]]
+    [scan [[p ptr] [n u64] [i u64] [last bool] [state u8] [size u64] [total u64] [fields u64] [bytes u64] [columns u64]] [
+      [allowance [[limit u64]] [sub] [bytes total]]
+      [scan_field [[s u16] [next u64] [out u8] [length u64] [sep u8]] [call cfs_scan] [p n i last state size limit]]
+      [parsed [[complete bool]] [eq] [s [u16 '0']]]
+    ] [check_scan if complete [charge [p n next last total fields bytes columns length sep]] [partial [s next out length total fields]]]]
+    [charge [[p ptr] [n u64] [i u64] [last bool] [total u64] [fields u64] [bytes u64] [columns u64] [length u64] [sep u8]] [
+      [add_size [[used u64]] [add] [total length]]
+      [add_count [[count u64]] [add] [fields [u64 '1']]]
+      [separator [[comma bool]] [eq] [sep [u8 '1']]]
+    ] [check_charge if comma [field [p n i last [u8 '0'] [u64 '0'] used count bytes columns]] [done [i used count]]]]
+    [partial [[s u16] [next u64] [out u8] [length u64] [total u64] [fields u64]] [
+      [unfinished [[more bool]] [eq] [s [u16 '1']]]
+    ] [check_partial if more [wait [next out length total fields]] [fail [s next]]]]
+    [wait [[next u64] [out u8] [length u64] [total u64] [fields u64]] [] [return_wait ret [[u16 '1'] next out length total fields]]]
+    [done [[next u64] [used u64] [count u64]] [] [return_done ret [[u16 '0'] next [u8 '0'] [u64 '0'] used count]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [u64 '0'] [u8 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [fail [[s u16] [i u64]] [] [return_fail ret [s i [u8 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn cfs_copy [ptr u64 u8 ptr u64] [] cfs_copy_contract [
+    [entry [[p ptr] [i u64] [state u8] [dst ptr] [count u64]] [
+      [first [[b u8]] [call cfs_byte] [p i]]
+      [start [[fresh bool]] [eq] [state [u8 '0']]]
+      [wrapper [[quote bool]] [eq] [b [u8 '34']]]
+      [begin [[skip bool]] [and] [fresh quote]]
+      [opening [[delta u64]] [select] [skip [u64 '1'] [u64 '0']]]
+      [position [[at u64]] [add] [i delta]]
+      [split [[continuation bool]] [eq] [state [u8 '3']]]
+      [width [[step u64]] [select] [continuation [u64 '1'] [u64 '2']]]
+    ] [to_entry go [loop [p at step dst count [u64 '0']]]]]
+    [loop [[p ptr] [at u64] [step u64] [dst ptr] [count u64] [k u64]] [
+      [next_value [[byte u8]] [call cfs_byte] [p at]]
+      [out_offset [[pos i128]] [cast i128] [k]]
+      [address [[q ptr]] [off] [dst pos]]
+      [store_byte [] [store u8] [q byte]]
+      [literal [[doubled bool]] [eq] [byte [u8 '34']]]
+      [consume [[width u64]] [select] [doubled step [u64 '1']]]
+      [advance [[next u64]] [add] [at width]]
+      [write [[written u64]] [add] [k [u64 '1']]]
+      [pending [[more bool]] [lt] [written count]]
+    ] [check_loop if more [loop [p next [u64 '2'] dst count written]] [done []]]]
+    [done [] [] [return_done ret []]]
+  ]]
+  [fn csv_decode_fragment [ptr u64 u64 bool u8 u64 u64 ptr u64] [u16 u64 u8 u64 u8 u64] csv_decode_fragment_contract [
+    [entry [[p ptr] [n u64] [i u64] [last bool] [state u8] [size u64] [limit u64] [dst ptr] [cap u64]] [
+      [scan [[s u16] [next u64] [out u8] [length u64] [sep u8]] [call csv_fragment] [p n i last state size limit]]
+      [scanned [[pass bool]] [lt] [s [u16 '2']]]
+    ] [check_entry if pass [check [p i state size dst cap s next out length sep]] [refused [s next]]]]
+    [check [[p ptr] [i u64] [state u8] [size u64] [dst ptr] [cap u64] [s u16] [next u64] [out u8] [length u64] [sep u8]] [
+      [delta [[count u64]] [sub] [length size]]
+      [capacity [[fits bool]] [le] [count cap]]
+    ] [check_check if fits [ready [p i state dst s next out length sep count]] [short [i state size count]]]]
+    [ready [[p ptr] [i u64] [state u8] [dst ptr] [s u16] [next u64] [out u8] [length u64] [sep u8] [count u64]] [
+      [contribution [[data bool]] [lt] [[u64 '0'] count]]
+    ] [check_ready if data [copy [p i state dst s next out length sep count]] [done [s next out length sep count]]]]
+    [copy [[p ptr] [i u64] [state u8] [dst ptr] [s u16] [next u64] [out u8] [length u64] [sep u8] [count u64]] [
+      [decode [] [call cfs_copy] [p i state dst count]]
+    ] [to_copy go [done [s next out length sep count]]]]
+    [done [[s u16] [next u64] [out u8] [length u64] [sep u8] [count u64]] [] [return_done ret [s next out length sep count]]]
+    [short [[i u64] [state u8] [size u64] [count u64]] [] [return_short ret [[u16 '2'] i state size [u8 '0'] count]]]
+    [refused [[s u16] [i u64]] [] [return_refused ret [s i [u8 '0'] [u64 '0'] [u8 '0'] [u64 '0']]]]
+  ]]
+])
