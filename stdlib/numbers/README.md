@@ -1,5 +1,7 @@
 # Trame integer numbers library
 
+[Port Rust u64, C++ bit operations and Python int methods](PORTING.md) · [Shift counts](SHIFTS.md) · [Mixed signs](MIXED.md) · [Powers and periodic bits](POWERS.md)
+
 The authoritative implementation consists of `scalar.trame` and `bits.trame`, both genuine compact `!s1` UM-S modules. Their functions use integer and Boolean operations, typed block transfers and ordinary nonrecursive calls. They import no services and allocate no memory. The Rust crate in `checks/` is temporary development bootstrap and independent expected-result checking.
 
 This resource owns scalar numbers only. Collections have separate ownership. API names are scoped by the containing module. Every API below is an ordinary function declaration with an explicitly registered development contract.

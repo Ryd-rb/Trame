@@ -19,6 +19,6 @@ The line reader accepts printable ASCII and horizontal tabs before CRLF. A bare 
 
 0 succeeds. All refusals clear every other result. Reject an invalid start (`i > n` or `i > limit`) with 3 before access. Before each required header byte check the limit (5) then available input (1). Malformed or contradictory input gives 4. For a syntactically complete nonblank field, check the field quota (5) before interpreting it. A valid length above the byte cap gives 5. Unsupported transfer coding gives 6. Only 1 means more input could be needed; never reinterpret an error as a successful boundary.
 
-A caller that separately selects a chunked body can use the [bounded chunk cursor](CHUNKS.md). This profile does not select or invoke that decoder.
+A caller that separately selects a chunked body can use the [bounded chunk cursor](CHUNKS.md). This profile does not select or invoke that decoder. For the other direction, use [response framing](RESPONSE.md).
 
 [Native caller](../../bootstrap/verify/cases/http.trame) · [independent controls](../../bootstrap/recovery/trame/library_http_controls.trame) (`library-http stdlib`).

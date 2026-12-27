@@ -1,0 +1,247 @@
+!s1 (name Base32 entry base32_encode decls [
+  [fn b32_byte [ptr u64] [ptr] b32_byte_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[offset i128]] [cast i128] [i]]
+      [locate [[addr ptr]] [off] [p offset]]
+    ] [return_entry ret [addr]]]
+  ]]
+  [fn b32_read [ptr u64] [u8] b32_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [address [[addr ptr]] [call b32_byte] [p i]]
+      [read [[value u8]] [load u8] [addr]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn b32_write [ptr u64 u8] [] b32_write_contract [
+    [entry [[p ptr] [i u64] [value u8]] [
+      [address [[addr ptr]] [call b32_byte] [p i]]
+      [write [] [store u8] [addr value]]
+    ] [return_entry ret []]]
+  ]]
+  [fn armour_window [u64 u64 u64 bool] [u16 u64 u64] armour_window_contract [
+    [entry [[radix u64] [n u64] [cap u64] [decode bool]] [
+      [hexadecimal [[h bool]] [eq] [radix [u64 '16']]]
+      [groups32 [[a bool]] [eq] [radix [u64 '32']]]
+      [groups64 [[b bool]] [eq] [radix [u64 '64']]]
+      [common [[pair bool]] [or] [a b]]
+      [support [[known bool]] [or] [h pair]]
+    ] [check_entry if known [units [n cap decode h a]] [refuse [[u16 '3'] [u64 '0']]]]]
+    [units [[n u64] [cap u64] [decode bool] [h bool] [a bool]] [
+      [raw_big [[bytes u64]] [select] [a [u64 '5'] [u64 '3']]]
+      [text_big [[letters u64]] [select] [a [u64 '8'] [u64 '4']]]
+      [quanta [[x u64]] [select] [h [u64 '1'] bytes]]
+      [width [[y u64]] [select] [h [u64 '2'] letters]]
+      [source [[input u64]] [select] [decode y x]]
+      [target [[output u64]] [select] [decode x y]]
+      [available [[some bool]] [lt] [[u64 '0'] n]]
+      [hold [[tail bool]] [and] [some decode]]
+      [reserve [[skip u64]] [select] [tail [u64 '1'] [u64 '0']]]
+      [safe [[usable u64]] [sub] [n skip]]
+      [groups [[blocks u64]] [div] [usable input]]
+      [ready [[full bool]] [lt] [[u64 '0'] blocks]]
+    ] [check_units if full [space [cap input output blocks]] [refuse [[u16 '1'] [u64 '0']]]]]
+    [space [[cap u64] [input u64] [output u64] [blocks u64]] [
+      [fit [[room u64]] [div] [cap output]]
+      [positive [[enough bool]] [lt] [[u64 '0'] room]]
+    ] [check_space if enough [count [input output blocks room]] [refuse [[u16 '2'] output]]]]
+    [count [[input u64] [output u64] [blocks u64] [room u64]] [
+      [fits [[complete bool]] [le] [blocks room]]
+      [choose [[k u64]] [select] [complete blocks room]]
+      [consume [[take u64]] [mul] [k input]]
+      [encode [[give u64]] [mul] [k output]]
+    ] [return_count ret [[u16 '0'] take give]]]
+    [refuse [[code u16] [need u64]] [] [return_refuse ret [code [u64 '0'] need]]]
+  ]]
+  [fn base32_size [u64 bool] [u16 u64] base32_size_contract [
+    [entry [[n u64] [pad bool]] [
+      [widen [[size u128]] [cast u128] [n]]
+      [scale [[bits u128]] [shl] [size [u8 '3']]]
+      [round_up [[top u128]] [add] [bits [u128 '4']]]
+      [digits [[count u128]] [div] [top [u128 '5']]]
+      [ceiling [[plus u128]] [add] [count [u128 '7']]]
+      [groups [[blocks u128]] [lsr] [plus [u8 '3']]]
+      [pad_length [[full u128]] [shl] [blocks [u8 '3']]]
+      [choose [[length u128]] [select] [pad full count]]
+      [fit [[valid bool]] [le] [length [u128 '18446744073709551615']]]
+    ] [check_entry if valid [ok [length]] [overflow []]]]
+    [ok [[length u128]] [
+      [result [[bytes u64]] [cast u64] [length]]
+    ] [return_ok ret [[u16 '0'] bytes]]]
+    [overflow [] [] [return_overflow ret [[u16 '4'] [u64 '0']]]]
+  ]]
+  [fn b32_symbol [u8 bool] [u8] b32_symbol_contract [
+    [entry [[v u8] [hex bool]] [
+      [letters [[mark u8]] [select] [hex [u8 '10'] [u8 '26']]]
+      [first [[low bool]] [lt] [v mark]]
+      [start [[prefix u8]] [select] [hex [u8 '48'] [u8 '65']]]
+      [suffix [[rest u8]] [select] [hex [u8 '55'] [u8 '24']]]
+      [choose [[base u8]] [select] [low prefix rest]]
+      [symbol [[c u8]] [add] [base v]]
+    ] [return_entry ret [c]]]
+  ]]
+  [fn b32_digit [ptr u64 u16 u8 bool] [] b32_digit_contract [
+    [entry [[dst ptr] [at u64] [word u16] [bits u8] [hex bool]] [
+      [align [[high u16]] [lsr] [word bits]]
+      [mask [[five u16]] [and] [high [u16 '31']]]
+      [narrow [[value u8]] [cast u8] [five]]
+      [convert [[symbol u8]] [call b32_symbol] [value hex]]
+      [write [] [call b32_write] [dst at symbol]]
+    ] [return_entry ret []]]
+  ]]
+  [fn base32_encode [ptr u64 ptr u64 bool bool] [u16 u64] base32_encode_contract [
+    [entry [[src ptr] [n u64] [dst ptr] [cap u64] [hex bool] [pad bool]] [
+      [plan [[s u16] [total u64]] [call base32_size] [n pad]]
+      [size [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [space [src n dst cap hex total]] [overflow []]]]
+    [overflow [] [] [return_overflow ret [[u16 '4'] [u64 '0']]]]
+    [space [[src ptr] [n u64] [dst ptr] [cap u64] [hex bool] [total u64]] [
+      [room [[enough bool]] [le] [total cap]]
+    ] [check_space if enough [next [src n dst hex total [u64 '0'] [u64 '0'] [u16 '0'] [u8 '0']]] [short [total]]]]
+    [short [[total u64]] [] [return_short ret [[u16 '2'] total]]]
+    [next [[src ptr] [n u64] [dst ptr] [hex bool] [total u64] [i u64] [j u64] [acc u16] [bits u8]] [
+      [test [[more bool]] [lt] [i n]]
+    ] [check_next if more [read [src n dst hex total i j acc bits]] [tail [dst hex total j acc bits]]]]
+    [read [[src ptr] [n u64] [dst ptr] [hex bool] [total u64] [i u64] [j u64] [acc u16] [bits u8]] [
+      [input [[x u8]] [call b32_read] [src i]]
+      [widen [[value u16]] [cast u16] [x]]
+      [shift [[high u16]] [shl] [acc [u8 '8']]]
+      [append [[word u16]] [or] [high value]]
+      [count [[available u8]] [add] [bits [u8 '8']]]
+      [advance [[k u64]] [add] [i [u64 '1']]]
+    ] [to_read go [emit [src n dst hex total k j word available]]]]
+    [emit [[src ptr] [n u64] [dst ptr] [hex bool] [total u64] [i u64] [j u64] [word u16] [available u8]] [
+      [consume [[bits u8]] [sub] [available [u8 '5']]]
+      [digit [] [call b32_digit] [dst j word bits hex]]
+      [output [[k u64]] [add] [j [u64 '1']]]
+      [repeat [[more bool]] [le] [[u8 '5'] bits]]
+    ] [check_emit if more [emit [src n dst hex total i k word bits]] [next [src n dst hex total i k word bits]]]]
+    [tail [[dst ptr] [hex bool] [total u64] [j u64] [acc u16] [bits u8]] [
+      [incomplete [[spare bool]] [lt] [[u8 '0'] bits]]
+    ] [check_tail if spare [residual [dst hex total j acc bits]] [fill [dst total j]]]]
+    [residual [[dst ptr] [hex bool] [total u64] [j u64] [acc u16] [bits u8]] [
+      [unused [[extra u8]] [sub] [[u8 '5'] bits]]
+      [align [[padded u16]] [shl] [acc extra]]
+      [last [] [call b32_digit] [dst j padded [u8 '0'] hex]]
+      [step [[k u64]] [add] [j [u64 '1']]]
+    ] [to_residual go [fill [dst total k]]]]
+    [fill [[dst ptr] [total u64] [j u64]] [
+      [remaining [[more bool]] [lt] [j total]]
+    ] [check_fill if more [pad [dst total j]] [done [total]]]]
+    [pad [[dst ptr] [total u64] [j u64]] [
+      [store [] [call b32_write] [dst j [u8 '61']]]
+      [increment [[k u64]] [add] [j [u64 '1']]]
+    ] [to_pad go [fill [dst total k]]]]
+    [done [[total u64]] [] [return_done ret [[u16 '0'] total]]]
+  ]]
+  [fn b32_value [u8 bool] [u8] b32_value_contract [
+    [entry [[c u8] [hex bool]] [
+      [letters [[split u8]] [select] [hex [u8 '86'] [u8 '90']]]
+      [first [[lower bool]] [le] [[u8 '65'] c]]
+      [limit [[upper bool]] [le] [c split]]
+      [alphabet [[letter bool]] [and] [lower upper]]
+      [lowest [[a u8]] [select] [hex [u8 '48'] [u8 '50']]]
+      [highest [[b u8]] [select] [hex [u8 '57'] [u8 '55']]]
+      [above [[lo bool]] [le] [a c]]
+      [below [[hi bool]] [le] [c b]]
+      [number [[digit bool]] [and] [lo hi]]
+      [legal [[ok bool]] [or] [letter digit]]
+      [alpha [[mark u8]] [select] [hex [u8 '55'] [u8 '65']]]
+      [num [[sign u8]] [select] [hex [u8 '48'] [u8 '24']]]
+      [choose [[base u8]] [select] [letter mark sign]]
+      [clamp [[start u8]] [select] [ok base c]]
+      [index [[v u8]] [sub] [c start]]
+      [checked [[value u8]] [select] [ok v [u8 '32']]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn b32_length [ptr u64 bool] [u64] b32_length_contract [
+    [entry [[src ptr] [n u64] [pad bool]] [
+      [nonempty [[any bool]] [lt] [[u64 '0'] n]]
+      [inspect [[test bool]] [and] [any pad]]
+    ] [check_entry if test [prepare [src n]] [done [n]]]]
+    [prepare [[src ptr] [n u64]] [
+      [minimum [[low u64]] [sub] [n [u64 '6']]]
+    ] [to_prepare go [scan [src n low]]]]
+    [scan [[src ptr] [m u64] [low u64]] [
+      [index [[i u64]] [sub] [m [u64 '1']]]
+      [read [[c u8]] [call b32_read] [src i]]
+      [equal [[end bool]] [eq] [c [u8 '61']]]
+    ] [check_scan if end [skip [src i low]] [done [m]]]]
+    [skip [[src ptr] [i u64] [low u64]] [
+      [room [[more bool]] [lt] [low i]]
+    ] [check_skip if more [scan [src i low]] [done [i]]]]
+    [done [[m u64]] [] [return_done ret [m]]]
+  ]]
+  [fn b32_validate [ptr u64 bool u8] [bool] b32_validate_contract [
+    [entry [[src ptr] [m u64] [hex bool] [spare u8]] [] [to_entry go [loop [src m hex spare [u64 '0'] [u8 '0']]]]]
+    [loop [[src ptr] [m u64] [hex bool] [spare u8] [i u64] [last u8]] [
+      [test [[more bool]] [lt] [i m]]
+    ] [check_loop if more [read [src m hex spare i]] [suffix [last spare]]]]
+    [read [[src ptr] [m u64] [hex bool] [spare u8] [i u64]] [
+      [load [[c u8]] [call b32_read] [src i]]
+      [convert [[v u8]] [call b32_value] [c hex]]
+      [defined [[valid bool]] [lt] [v [u8 '32']]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_read if valid [loop [src m hex spare j v]] [bad []]]]
+    [suffix [[last u8] [spare u8]] [
+      [weight [[bit u8]] [shl] [[u8 '1'] spare]]
+      [unused [[mask u8]] [sub] [bit [u8 '1']]]
+      [select [[low u8]] [and] [mask last]]
+      [canonical [[exact bool]] [eq] [low [u8 '0']]]
+    ] [return_suffix ret [exact]]]
+    [bad [] [] [return_bad ret [[bool -]]]]
+  ]]
+  [fn b32_unpack [ptr u64 ptr bool] [] b32_unpack_contract [
+    [entry [[src ptr] [m u64] [dst ptr] [hex bool]] [] [to_entry go [loop [src m dst hex [u64 '0'] [u64 '0'] [u16 '0'] [u8 '0']]]]]
+    [loop [[src ptr] [m u64] [dst ptr] [hex bool] [i u64] [j u64] [acc u16] [bits u8]] [
+      [test [[more bool]] [lt] [i m]]
+    ] [check_loop if more [read [src m dst hex i j acc bits]] [done []]]]
+    [read [[src ptr] [m u64] [dst ptr] [hex bool] [i u64] [j u64] [acc u16] [bits u8]] [
+      [load [[c u8]] [call b32_read] [src i]]
+      [convert [[v u8]] [call b32_value] [c hex]]
+      [widen [[digit u16]] [cast u16] [v]]
+      [shift [[high u16]] [shl] [acc [u8 '5']]]
+      [append [[word u16]] [or] [high digit]]
+      [count [[available u8]] [add] [bits [u8 '5']]]
+      [whole [[ready bool]] [le] [[u8 '8'] available]]
+      [advance [[k u64]] [add] [i [u64 '1']]]
+    ] [check_read if ready [emit [src m dst hex k j word available]] [loop [src m dst hex k j word available]]]]
+    [emit [[src ptr] [m u64] [dst ptr] [hex bool] [i u64] [j u64] [word u16] [available u8]] [
+      [consume [[bits u8]] [sub] [available [u8 '8']]]
+      [align [[aligned u16]] [lsr] [word bits]]
+      [low [[byte u16]] [and] [aligned [u16 '255']]]
+      [narrow [[value u8]] [cast u8] [byte]]
+      [write [] [call b32_write] [dst j value]]
+      [step [[k u64]] [add] [j [u64 '1']]]
+    ] [to_emit go [loop [src m dst hex i k word bits]]]]
+    [done [] [] [return_done ret []]]
+  ]]
+  [fn base32_decode [ptr u64 ptr u64 bool bool] [u16 u64] base32_decode_contract [
+    [entry [[src ptr] [n u64] [dst ptr] [cap u64] [hex bool] [pad bool]] [
+      [remainder [[r u64]] [and] [n [u64 '7']]]
+      [incomplete [[partial bool]] [lt] [[u64 '0'] r]]
+      [bad [[invalid bool]] [and] [partial pad]]
+    ] [check_entry if invalid [malformed []] [shape [src n dst cap hex pad]]]]
+    [shape [[src ptr] [n u64] [dst ptr] [cap u64] [hex bool] [pad bool]] [
+      [strip [[m u64]] [call b32_length] [src n pad]]
+      [tail [[t u64]] [and] [m [u64 '7']]]
+      [suffix [[bits u64]] [mul] [t [u64 '5']]]
+      [pending [[width u64]] [and] [bits [u64 '7']]]
+      [possible [[allowed bool]] [lt] [width [u64 '5']]]
+    ] [check_shape if allowed [inspect [src m dst cap hex width bits]] [malformed []]]]
+    [inspect [[src ptr] [m u64] [dst ptr] [cap u64] [hex bool] [width u64] [bits u64]] [
+      [narrow [[spare u8]] [cast u8] [width]]
+      [check [[ok bool]] [call b32_validate] [src m hex spare]]
+    ] [check_inspect if ok [space [src m dst cap hex bits]] [malformed []]]]
+    [space [[src ptr] [m u64] [dst ptr] [cap u64] [hex bool] [bits u64]] [
+      [blocks [[groups u64]] [lsr] [m [u8 '3']]]
+      [raw [[full u64]] [mul] [groups [u64 '5']]]
+      [end [[tail u64]] [lsr] [bits [u8 '3']]]
+      [sum [[length u64]] [add] [full tail]]
+      [available [[fits bool]] [le] [length cap]]
+    ] [check_space if fits [write [src m dst hex length]] [short [length]]]]
+    [write [[src ptr] [m u64] [dst ptr] [hex bool] [length u64]] [
+      [decode [] [call b32_unpack] [src m dst hex]]
+    ] [return_write ret [[u16 '0'] length]]]
+    [short [[length u64]] [] [return_short ret [[u16 '2'] length]]]
+    [malformed [] [] [return_malformed ret [[u16 '1'] [u64 '0']]]]
+  ]]
+])

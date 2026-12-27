@@ -1,0 +1,253 @@
+!s1 (name EditPayloads entry patch_apply_u64 decls [
+  [fn pt_word [ptr u64] [ptr] pt_word_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[index i128]] [cast i128] [i]]
+      [scale [[offset i128]] [mul] [index [i128 '8']]]
+      [locate [[addr ptr]] [off] [p offset]]
+    ] [return_entry ret [addr]]]
+  ]]
+  [fn pt_get [ptr u64] [u64] pt_get_contract [
+    [entry [[p ptr] [i u64]] [
+      [address [[addr ptr]] [call pt_word] [p i]]
+      [read [[value u64]] [load u64] [addr]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn pt_put [ptr u64 u64] [] pt_put_contract [
+    [entry [[p ptr] [i u64] [value u64]] [
+      [address [[addr ptr]] [call pt_word] [p i]]
+      [write [] [store u64] [addr value]]
+    ] [return_entry ret []]]
+  ]]
+  [fn pt_byte [ptr u64] [ptr] pt_byte_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[offset i128]] [cast i128] [i]]
+      [locate [[addr ptr]] [off] [p offset]]
+    ] [return_entry ret [addr]]]
+  ]]
+  [fn pt_read [ptr u64] [u8] pt_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [address [[addr ptr]] [call pt_byte] [p i]]
+      [read [[value u8]] [load u8] [addr]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn pt_valid [u64 u64 u64 u64] [bool] pt_valid_contract [
+    [entry [[a u64] [b u64] [c u64] [d u64]] [
+      [first [[s bool]] [le] [a [u64 '2305843009213693951']]]
+      [second [[t bool]] [le] [b [u64 '2305843009213693951']]]
+      [third [[u bool]] [le] [c [u64 '2305843009213693951']]]
+      [fourth [[v bool]] [le] [d [u64 '2305843009213693951']]]
+      [inputs [[source bool]] [and] [s t]]
+      [outputs [[dest bool]] [and] [u v]]
+      [all [[valid bool]] [and] [source dest]]
+    ] [return_entry ret [valid]]]
+  ]]
+  [fn pt_step [u8] [u64 u64 u64 u64] pt_step_contract [
+    [entry [[op u8]] [
+      [insert [[addition bool]] [eq] [op [u8 '3']]]
+      [erase [[deletion bool]] [eq] [op [u8 '2']]]
+      [keep [[same bool]] [eq] [op [u8 '0']]]
+      [no_old [[skips bool]] [or] [same addition]]
+      [no_new [[drops bool]] [or] [same deletion]]
+      [input [[a u64]] [select] [addition [u64 '0'] [u64 '1']]]
+      [output [[b u64]] [select] [deletion [u64 '0'] [u64 '1']]]
+      [old [[d u64]] [select] [skips [u64 '0'] [u64 '1']]]
+      [fresh [[r u64]] [select] [drops [u64 '0'] [u64 '1']]]
+    ] [return_entry ret [a b d r]]]
+  ]]
+  [fn patch_shape [ptr u64] [u16 u64 u64 u64 u64] patch_shape_contract [
+    [entry [[ops ptr] [k u64]] [
+      [budget [[fits bool]] [le] [k [u64 '4611686018427387902']]]
+    ] [check_entry if fits [loop [ops k [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]] [refuse [[u16 '3']]]]]
+    [loop [[ops ptr] [k u64] [i u64] [n u64] [m u64] [d u64] [r u64]] [
+      [test [[more bool]] [lt] [i k]]
+    ] [check_loop if more [read [ops k i n m d r]] [done [n m d r]]]]
+    [read [[ops ptr] [k u64] [i u64] [n u64] [m u64] [d u64] [r u64]] [
+      [get [[op u8]] [call pt_read] [ops i]]
+      [defined [[ok bool]] [le] [op [u8 '3']]]
+    ] [check_read if ok [advance [ops k i n m d r op]] [refuse [[u16 '4']]]]]
+    [advance [[ops ptr] [k u64] [i u64] [n u64] [m u64] [d u64] [r u64] [op u8]] [
+      [counts [[a u64] [b u64] [c u64] [e u64]] [call pt_step] [op]]
+      [source [[na u64]] [add] [n a]]
+      [target [[mb u64]] [add] [m b]]
+      [old [[dc u64]] [add] [d c]]
+      [fresh [[re u64]] [add] [r e]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [to_advance go [loop [ops k j na mb dc re]]]]
+    [done [[n u64] [m u64] [d u64] [r u64]] [] [return_done ret [[u16 '0'] n m d r]]]
+    [refuse [[s u16]] [] [return_refuse ret [s [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn pt_compare [ptr ptr ptr u64] [bool] pt_compare_contract [
+    [entry [[a ptr] [b ptr] [ops ptr] [k u64]] [] [to_entry go [loop [a b ops k [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [loop [[a ptr] [b ptr] [ops ptr] [k u64] [i u64] [x u64] [y u64]] [
+      [test [[more bool]] [lt] [i k]]
+    ] [check_loop if more [action [a b ops k i x y]] [done []]]]
+    [action [[a ptr] [b ptr] [ops ptr] [k u64] [i u64] [x u64] [y u64]] [
+      [get [[op u8]] [call pt_read] [ops i]]
+      [diagonal [[pair bool]] [lt] [op [u8 '2']]]
+    ] [check_action if pair [check [a b ops k i x y op]] [step [a b ops k i x y op]]]]
+    [check [[a ptr] [b ptr] [ops ptr] [k u64] [i u64] [x u64] [y u64] [op u8]] [
+      [left [[l u64]] [call pt_get] [a x]]
+      [right [[r u64]] [call pt_get] [b y]]
+      [match [[equal bool]] [eq] [l r]]
+      [keep [[same bool]] [eq] [op [u8 '0']]]
+      [valid [[ok bool]] [eq] [equal same]]
+    ] [check_check if ok [step [a b ops k i x y op]] [bad []]]]
+    [step [[a ptr] [b ptr] [ops ptr] [k u64] [i u64] [x u64] [y u64] [op u8]] [
+      [counts [[u u64] [v u64] [d u64] [r u64]] [call pt_step] [op]]
+      [advance_left [[nx u64]] [add] [x u]]
+      [advance_right [[ny u64]] [add] [y v]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [to_step go [loop [a b ops k j nx ny]]]]
+    [done [] [] [return_done ret [[bool +]]]]
+    [bad [] [] [return_bad ret [[bool -]]]]
+  ]]
+  [fn pt_copy [ptr u64 ptr u64 u64] [] pt_copy_contract [
+    [entry [[src ptr] [i u64] [dst ptr] [j u64] [needed u64]] [
+      [take [[yes bool]] [eq] [needed [u64 '1']]]
+    ] [check_entry if yes [save [src i dst j]] [done []]]]
+    [save [[src ptr] [i u64] [dst ptr] [j u64]] [
+      [read [[value u64]] [call pt_get] [src i]]
+      [write [] [call pt_put] [dst j value]]
+    ] [to_save go [done []]]]
+    [done [] [] [return_done ret []]]
+  ]]
+  [fn pt_save [ptr ptr ptr u64 ptr ptr] [] pt_save_contract [
+    [entry [[a ptr] [b ptr] [ops ptr] [k u64] [old ptr] [fresh ptr]] [] [to_entry go [loop [a b ops k old fresh [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [loop [[a ptr] [b ptr] [ops ptr] [k u64] [old ptr] [fresh ptr] [i u64] [x u64] [y u64] [d u64] [r u64]] [
+      [test [[more bool]] [lt] [i k]]
+    ] [check_loop if more [step [a b ops k old fresh i x y d r]] [done []]]]
+    [step [[a ptr] [b ptr] [ops ptr] [k u64] [old ptr] [fresh ptr] [i u64] [x u64] [y u64] [d u64] [r u64]] [
+      [get [[op u8]] [call pt_read] [ops i]]
+      [counts [[u u64] [v u64] [w u64] [t u64]] [call pt_step] [op]]
+      [left [] [call pt_copy] [a x old d w]]
+      [right [] [call pt_copy] [b y fresh r t]]
+      [advance_left [[nx u64]] [add] [x u]]
+      [advance_right [[ny u64]] [add] [y v]]
+      [advance_old [[nd u64]] [add] [d w]]
+      [advance_new [[nr u64]] [add] [r t]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [to_step go [loop [a b ops k old fresh j nx ny nd nr]]]]
+    [done [] [] [return_done ret []]]
+  ]]
+  [fn patch_capture_u64 [ptr u64 ptr u64 ptr u64 ptr u64 ptr u64] [u16 u64 u64] patch_capture_u64_contract [
+    [entry [[a ptr] [n u64] [b ptr] [m u64] [ops ptr] [k u64] [old ptr] [dc u64] [fresh ptr] [rc u64]] [
+      [limits [[valid bool]] [call pt_valid] [n m dc rc]]
+    ] [check_entry if valid [scan [a n b m ops k old dc fresh rc]] [refuse [[u16 '3']]]]]
+    [scan [[a ptr] [n u64] [b ptr] [m u64] [ops ptr] [k u64] [old ptr] [dc u64] [fresh ptr] [rc u64]] [
+      [shape [[s u16] [x u64] [y u64] [d u64] [r u64]] [call patch_shape] [ops k]]
+      [status [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_scan if ok [match [a n b m ops k old dc fresh rc x y d r]] [refuse [s]]]]
+    [match [[a ptr] [n u64] [b ptr] [m u64] [ops ptr] [k u64] [old ptr] [dc u64] [fresh ptr] [rc u64] [x u64] [y u64] [d u64] [r u64]] [
+      [first [[left bool]] [eq] [n x]]
+      [second [[right bool]] [eq] [m y]]
+      [lengths [[both bool]] [and] [left right]]
+    ] [check_match if both [capacity [a b ops k old dc fresh rc d r]] [refuse [[u16 '3']]]]]
+    [capacity [[a ptr] [b ptr] [ops ptr] [k u64] [old ptr] [dc u64] [fresh ptr] [rc u64] [d u64] [r u64]] [
+      [prior [[fits bool]] [le] [d dc]]
+      [later [[room bool]] [le] [r rc]]
+      [space [[enough bool]] [and] [fits room]]
+    ] [check_capacity if enough [check [a b ops k old fresh d r]] [refuse [[u16 '2']]]]]
+    [check [[a ptr] [b ptr] [ops ptr] [k u64] [old ptr] [fresh ptr] [d u64] [r u64]] [
+      [compare [[agrees bool]] [call pt_compare] [a b ops k]]
+    ] [check_check if agrees [produce [a b ops k old fresh d r]] [refuse [[u16 '4']]]]]
+    [produce [[a ptr] [b ptr] [ops ptr] [k u64] [old ptr] [fresh ptr] [d u64] [r u64]] [
+      [save [] [call pt_save] [a b ops k old fresh]]
+    ] [return_produce ret [[u16 '0'] d r]]]
+    [refuse [[s u16]] [] [return_refuse ret [s [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn pt_code [ptr u64 bool] [u8] pt_code_contract [
+    [entry [[ops ptr] [i u64] [inverse bool]] [
+      [get [[op u8]] [call pt_read] [ops i]]
+      [gap [[side bool]] [le] [[u8 '2'] op]]
+      [flip [[reverse bool]] [and] [side inverse]]
+      [toggle [[bit u8]] [select] [reverse [u8 '1'] [u8 '0']]]
+      [direction [[code u8]] [xor] [op bit]]
+    ] [return_entry ret [code]]]
+  ]]
+  [fn pt_guard [u8 ptr u64 ptr u64 ptr u64] [bool] pt_guard_contract [
+    [entry [[op u8] [src ptr] [x u64] [old ptr] [d u64] [fresh ptr] [r u64]] [
+      [replace [[change bool]] [eq] [op [u8 '1']]]
+      [erase [[drop bool]] [eq] [op [u8 '2']]]
+      [required [[consume bool]] [or] [change drop]]
+    ] [check_entry if consume [compare [src x old d fresh r change]] [done []]]]
+    [compare [[src ptr] [x u64] [old ptr] [d u64] [fresh ptr] [r u64] [change bool]] [
+      [get [[actual u64]] [call pt_get] [src x]]
+      [expected [[prior u64]] [call pt_get] [old d]]
+      [match [[agrees bool]] [eq] [actual prior]]
+    ] [check_compare if agrees [verify [change prior fresh r]] [bad []]]]
+    [verify [[change bool] [prior u64] [fresh ptr] [r u64]] [] [check_verify if change [other [prior fresh r]] [done []]]]
+    [other [[prior u64] [fresh ptr] [r u64]] [
+      [value [[next u64]] [call pt_get] [fresh r]]
+      [identical [[same bool]] [eq] [next prior]]
+      [distinct [[different bool]] [eq] [same [bool -]]]
+    ] [return_other ret [different]]]
+    [bad [] [] [return_bad ret [[bool -]]]]
+    [done [] [] [return_done ret [[bool +]]]]
+  ]]
+  [fn pt_check [ptr ptr u64 ptr ptr bool] [bool] pt_check_contract [
+    [entry [[src ptr] [ops ptr] [k u64] [old ptr] [fresh ptr] [inverse bool]] [] [to_entry go [loop [src ops k old fresh inverse [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [loop [[src ptr] [ops ptr] [k u64] [old ptr] [fresh ptr] [inverse bool] [i u64] [x u64] [d u64] [r u64]] [
+      [test [[more bool]] [lt] [i k]]
+    ] [check_loop if more [action [src ops k old fresh inverse i x d r]] [done []]]]
+    [action [[src ptr] [ops ptr] [k u64] [old ptr] [fresh ptr] [inverse bool] [i u64] [x u64] [d u64] [r u64]] [
+      [code [[op u8]] [call pt_code] [ops i inverse]]
+      [verify [[ok bool]] [call pt_guard] [op src x old d fresh r]]
+    ] [check_action if ok [step [src ops k old fresh inverse i x d r op]] [conflict []]]]
+    [step [[src ptr] [ops ptr] [k u64] [old ptr] [fresh ptr] [inverse bool] [i u64] [x u64] [d u64] [r u64] [op u8]] [
+      [counts [[a u64] [b u64] [c u64] [e u64]] [call pt_step] [op]]
+      [advance_input [[nx u64]] [add] [x a]]
+      [advance_old [[nd u64]] [add] [d c]]
+      [advance_new [[nr u64]] [add] [r e]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [to_step go [loop [src ops k old fresh inverse j nx nd nr]]]]
+    [done [] [] [return_done ret [[bool +]]]]
+    [conflict [] [] [return_conflict ret [[bool -]]]]
+  ]]
+  [fn pt_build [ptr ptr u64 ptr bool ptr] [] pt_build_contract [
+    [entry [[src ptr] [ops ptr] [k u64] [fresh ptr] [inverse bool] [dst ptr]] [] [to_entry go [loop [src ops k fresh inverse dst [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [loop [[src ptr] [ops ptr] [k u64] [fresh ptr] [inverse bool] [dst ptr] [i u64] [x u64] [r u64] [y u64]] [
+      [test [[more bool]] [lt] [i k]]
+    ] [check_loop if more [step [src ops k fresh inverse dst i x r y]] [done []]]]
+    [step [[src ptr] [ops ptr] [k u64] [fresh ptr] [inverse bool] [dst ptr] [i u64] [x u64] [r u64] [y u64]] [
+      [code [[op u8]] [call pt_code] [ops i inverse]]
+      [counts [[a u64] [b u64] [c u64] [e u64]] [call pt_step] [op]]
+      [keep [[same u64]] [sub] [b e]]
+      [restore [] [call pt_copy] [src x dst y same]]
+      [insert [] [call pt_copy] [fresh r dst y e]]
+      [advance_input [[nx u64]] [add] [x a]]
+      [advance_new [[nr u64]] [add] [r e]]
+      [advance_output [[ny u64]] [add] [y b]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [to_step go [loop [src ops k fresh inverse dst j nx nr ny]]]]
+    [done [] [] [return_done ret []]]
+  ]]
+  [fn patch_apply_u64 [ptr u64 ptr u64 ptr u64 ptr u64 bool ptr u64] [u16 u64] patch_apply_u64_contract [
+    [entry [[src ptr] [n u64] [ops ptr] [k u64] [old ptr] [d u64] [fresh ptr] [r u64] [inverse bool] [dst ptr] [cap u64]] [
+      [limits [[valid bool]] [call pt_valid] [n d r cap]]
+    ] [check_entry if valid [scan [src n ops k old d fresh r inverse dst cap]] [refuse [[u16 '3']]]]]
+    [scan [[src ptr] [n u64] [ops ptr] [k u64] [old ptr] [d u64] [fresh ptr] [r u64] [inverse bool] [dst ptr] [cap u64]] [
+      [shape [[s u16] [a u64] [b u64] [c u64] [e u64]] [call patch_shape] [ops k]]
+      [status [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_scan if ok [match [src n ops k old d fresh r inverse dst cap a b c e]] [refuse [s]]]]
+    [match [[src ptr] [n u64] [ops ptr] [k u64] [old ptr] [d u64] [fresh ptr] [r u64] [inverse bool] [dst ptr] [cap u64] [a u64] [b u64] [c u64] [e u64]] [
+      [length [[input u64]] [select] [inverse b a]]
+      [result [[output u64]] [select] [inverse a b]]
+      [first [[fits bool]] [eq] [n input]]
+      [second [[prior bool]] [eq] [d c]]
+      [third [[later bool]] [eq] [r e]]
+      [pairs [[right bool]] [and] [prior later]]
+      [lengths [[all bool]] [and] [fits right]]
+    ] [check_match if all [capacity [src ops k old fresh inverse dst cap output]] [refuse [[u16 '3']]]]]
+    [capacity [[src ptr] [ops ptr] [k u64] [old ptr] [fresh ptr] [inverse bool] [dst ptr] [cap u64] [output u64]] [
+      [space [[enough bool]] [le] [output cap]]
+    ] [check_capacity if enough [order [src ops k old fresh inverse dst output]] [refuse [[u16 '2']]]]]
+    [order [[src ptr] [ops ptr] [k u64] [old ptr] [fresh ptr] [inverse bool] [dst ptr] [output u64]] [] [check_order if inverse [verify [src ops k fresh old inverse dst output]] [verify [src ops k old fresh inverse dst output]]]]
+    [verify [[src ptr] [ops ptr] [k u64] [old ptr] [fresh ptr] [inverse bool] [dst ptr] [output u64]] [
+      [agreement [[clean bool]] [call pt_check] [src ops k old fresh inverse]]
+    ] [check_verify if clean [produce [src ops k fresh inverse dst output]] [refuse [[u16 '4']]]]]
+    [produce [[src ptr] [ops ptr] [k u64] [fresh ptr] [inverse bool] [dst ptr] [output u64]] [
+      [save [] [call pt_build] [src ops k fresh inverse dst]]
+    ] [return_produce ret [[u16 '0'] output]]]
+    [refuse [[s u16]] [] [return_refuse ret [s [u64 '0']]]]
+  ]]
+])

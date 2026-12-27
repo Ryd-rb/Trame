@@ -1,0 +1,101 @@
+!s1 (name TaskScope entry scope_ready decls [
+  [import mask_rank procedure mask_rank_contract]
+  [fn scope_ready [u64 u64 u64 u64 u64] [u16 u64 u64 bool] scope_ready_contract [
+    [entry [[live u64] [running u64] [notified u64] [stop u64] [width u64]] [
+      [empty [[none bool]] [eq] [live [u64 '0']]]
+      [low [[positive bool]] [lt] [[u64 '0'] width]]
+      [high [[bounded bool]] [le] [width [u64 '64']]]
+      [valid_size [[size bool]] [and] [positive bounded]]
+      [roles [[a u64]] [or] [running notified]]
+      [claims [[b u64]] [or] [a stop]]
+      [total [[union u64]] [or] [live b]]
+      [extent [[all bool]] [eq] [union live]]
+      [wellformed [[shape bool]] [and] [size all]]
+      [count [[active u64]] [call mask_rank] [running [u64 '64']]]
+      [fits [[space bool]] [le] [active width]]
+      [check [[ok bool]] [and] [shape space]]
+    ] [check_entry if ok [ready [running notified width active none]] [bad []]]]
+    [ready [[running u64] [notified u64] [width u64] [active u64] [none bool]] [
+      [idle [[open u64]] [xor] [running [u64 '18446744073709551615']]]
+      [pending [[eligible u64]] [and] [notified open]]
+      [slots [[free u64]] [sub] [width active]]
+    ] [return_ready ret [[u16 '0'] eligible free none]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u64 '0'] [u64 '0'] [bool -]]]]
+  ]]
+  [fn sc_check [u64 u64 u64 u64 u64 u64] [u16 u64 u64] sc_check_contract [
+    [entry [[live u64] [running u64] [notified u64] [stop u64] [width u64] [tasks u64]] [
+      [read [[s u16] [eligible u64] [free u64] [joined bool]] [call scope_ready] [live running notified stop width]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+      [some [[chosen bool]] [lt] [[u64 '0'] tasks]]
+      [batch [[shape bool]] [and] [ok chosen]]
+    ] [check_entry if shape [subset [live tasks eligible free]] [bad [[u16 '3']]]]]
+    [subset [[live u64] [tasks u64] [eligible u64] [free u64]] [
+      [members [[bits u64]] [and] [live tasks]]
+      [present [[found bool]] [eq] [bits tasks]]
+    ] [check_subset if found [valid [eligible free]] [bad [[u16 '1']]]]]
+    [valid [[eligible u64] [free u64]] [] [return_valid ret [[u16 '0'] eligible free]]]
+    [bad [[s u16]] [] [return_bad ret [s [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn scope_start [u64 u64 u64 u64 u64 u64] [u16 u64 u64 u64 u64] scope_start_contract [
+    [entry [[live u64] [running u64] [notified u64] [stop u64] [width u64] [tasks u64]] [
+      [state [[s u16] [eligible u64] [free u64]] [call sc_check] [live running notified stop width tasks]]
+      [shape [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [ready [live running notified stop tasks eligible free]] [bad [s]]]]
+    [ready [[live u64] [running u64] [notified u64] [stop u64] [tasks u64] [eligible u64] [free u64]] [
+      [members [[chosen u64]] [and] [eligible tasks]]
+      [permitted [[all bool]] [eq] [chosen tasks]]
+    ] [check_ready if all [slots [live running notified stop tasks free]] [bad [[u16 '4']]]]]
+    [slots [[live u64] [running u64] [notified u64] [stop u64] [tasks u64] [free u64]] [
+      [count [[need u64]] [call mask_rank] [tasks [u64 '64']]]
+      [capacity [[enough bool]] [le] [need free]]
+    ] [check_slots if enough [launch [live running notified stop tasks]] [bad [[u16 '2']]]]]
+    [launch [[live u64] [running u64] [notified u64] [stop u64] [tasks u64]] [
+      [dispatch [[active u64]] [or] [running tasks]]
+      [consume [[next u64]] [xor] [notified tasks]]
+    ] [return_launch ret [[u16 '0'] live active next stop]]]
+    [bad [[s u16]] [] [return_bad ret [s [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn sc_signal [u64 u64 u64 bool] [u64 u64] sc_signal_contract [
+    [entry [[notified u64] [stop u64] [tasks u64] [cancel bool]] [
+      [request [[add u64]] [select] [cancel tasks [u64 '0']]]
+      [new_requests [[after u64]] [or] [stop add]]
+      [fresh [[first u64]] [xor] [after stop]]
+      [coalesce [[wake u64]] [select] [cancel first tasks]]
+      [queue [[next u64]] [or] [notified wake]]
+    ] [return_entry ret [next after]]]
+  ]]
+  [fn scope_signal [u64 u64 u64 u64 u64 u64 bool] [u16 u64 u64 u64 u64] scope_signal_contract [
+    [entry [[live u64] [running u64] [notified u64] [stop u64] [width u64] [tasks u64] [cancel bool]] [
+      [state [[s u16] [eligible u64] [free u64]] [call sc_check] [live running notified stop width tasks]]
+      [shape [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [notify [live running notified stop tasks cancel]] [bad [s]]]]
+    [notify [[live u64] [running u64] [notified u64] [stop u64] [tasks u64] [cancel bool]] [
+      [apply [[pending u64] [requests u64]] [call sc_signal] [notified stop tasks cancel]]
+    ] [return_notify ret [[u16 '0'] live running pending requests]]]
+    [bad [[s u16]] [] [return_bad ret [s [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn scope_finish [u64 u64 u64 u64 u64 u64 bool bool] [u16 u64 u64 u64 u64] scope_finish_contract [
+    [entry [[live u64] [running u64] [notified u64] [stop u64] [width u64] [tasks u64] [done bool] [fail_fast bool]] [
+      [policy [[valid bool]] [select] [fail_fast done [bool +]]]
+    ] [check_entry if valid [check [live running notified stop width tasks done fail_fast]] [bad [[u16 '3']]]]]
+    [check [[live u64] [running u64] [notified u64] [stop u64] [width u64] [tasks u64] [done bool] [fail_fast bool]] [
+      [state [[s u16] [eligible u64] [free u64]] [call sc_check] [live running notified stop width tasks]]
+      [shape [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_check if ok [active [live running notified stop tasks done fail_fast]] [bad [s]]]]
+    [active [[live u64] [running u64] [notified u64] [stop u64] [tasks u64] [done bool] [fail_fast bool]] [
+      [members [[active u64]] [and] [running tasks]]
+      [valid [[all bool]] [eq] [active tasks]]
+    ] [check_active if all [finish [live running notified stop tasks done fail_fast]] [bad [[u16 '4']]]]]
+    [finish [[live u64] [running u64] [notified u64] [stop u64] [tasks u64] [done bool] [fail_fast bool]] [
+      [release [[next u64]] [xor] [running tasks]]
+      [others [[outside u64]] [xor] [tasks [u64 '18446744073709551615']]]
+      [keep [[retain u64]] [select] [done outside [u64 '18446744073709551615']]]
+      [survivors [[remaining u64]] [and] [live retain]]
+      [pending [[queue u64]] [and] [notified retain]]
+      [prior [[requests u64]] [and] [stop retain]]
+      [propagate [[cancel u64]] [select] [fail_fast remaining [u64 '0']]]
+      [notify [[ready u64] [after u64]] [call sc_signal] [queue requests cancel [bool +]]]
+    ] [return_finish ret [[u16 '0'] remaining next ready after]]]
+    [bad [[s u16]] [] [return_bad ret [s [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+])

@@ -1,0 +1,265 @@
+!s2 (name RecoveryLibraryShiftControls decls [
+ [fn r_bsm_legal b [m state] [
+  [if [either [lt m 1] [gt m 64]] [[return -]]]
+  [return [lt state [shl 1 [sub m 1]]]]
+ ]]
+ [fn r_bsm_clear v [model:m status] [[for at 0 5 [[put64 model [mul at 8] 0]]] [put64 model 0 status] [ret]]]
+ [fn r_bsm_unpack v [active:m m state] [
+  [for j 0 [sub m 1] [[put8 active j [rem [div state [shl 1 j]] 2]]]] [ret]
+ ]]
+ [fn r_bsm_pack u64 [active:m m] [
+  [let value 0] [for j 0 [sub m 1] [[if [ne [get8 active j] 0] [[set value [add value [shl 1 j]]]]]]] [return value]
+ ]]
+ [fn r_bsm_advance b [mask m active:m next:m overlap:b] [
+  [let hit -]
+  [for j 0 m [
+   [let prior +] [if [ne j 0] [[set prior [ne [get8 active [sub j 1]] 0]]]]
+   [let accepts [ne [rem [div mask [shl 1 j]] 2] 0]]
+   [let accepted [both prior accepts]]
+   [if [eq j [sub m 1]] [[set hit accepted]] [[put8 next j [r_l_b accepted]]]]
+  ]]
+  [for j 0 [sub m 1] [[put8 active j [select [both hit [not overlap]] 0 [get8 next j]]]]] [return hit]
+ ]]
+ [fn r_bsm_step_model v [mask m state overlap:b active:m next:m model:m] [
+  [r_bsm_clear model 3] [if [not [r_bsm_legal m state]] [[ret]]] [r_bsm_unpack active m state]
+  [let hit [r_bsm_advance mask m active next overlap]] [put64 model 0 0] [put64 model 8 [r_bsm_pack active m]] [put64 model 16 [r_l_b hit]] [ret]
+ ]]
+ [fn r_bsm_feed_model v [table:m cap m state overlap:b input:m start n active:m next:m model:m] [
+  [r_bsm_clear model 3] [if [either [not [r_bsm_legal m state]] [gt cap 2305843009213693951]] [[ret]]]
+  [put64 model 0 2] [if [lt cap 256] [[ret]]] [put64 model 0 0] [r_bsm_unpack active m state]
+  [for at 0 n [
+   [let mask [get64 table [mul [get8 input [add start at]] 8]]]
+   [if [r_bsm_advance mask m active next overlap] [
+    [if [eq [get64 model 32] 0] [[put64 model 16 [add at 1]]]]
+    [put64 model 24 [add at 1]] [put64 model 32 [add [get64 model 32] 1]]
+   ]]
+  ]] [put64 model 8 [r_bsm_pack active m]] [ret]
+ ]]
+ [fn r_bsm_table_model v [lo:m hi:m m table:m model:m] [
+  [r_bsm_clear model 3] [if [either [lt m 1] [gt m 64]] [[ret]]]
+  [put64 model 0 4] [for j 0 m [[if [gt [get8 lo j] [get8 hi j]] [[ret]]]]]
+  [for byte 0 256 [
+   [let word 0] [for j 0 m [[if [both [ge byte [get8 lo j]] [le byte [get8 hi j]]] [[set word [add word [shl 1 j]]]]]]]
+   [put64 table [mul byte 8] word]
+  ]] [put64 model 0 0] [ret]
+ ]]
+ [fn r_bsm_observe v [s:m types:m model:m output:m identity count] [
+  [let before [r_l_snapshot s]] [r_l_run s]
+  [r_l_tuple s types [get64 model 0] [get64 model 8] [get64 model 16] [get64 model 24] [get64 model 32] 0]
+  [if [eq output nil] [
+   [r_l_need s [eq [get64 [getm s 3] 40] 0] 0 'matcher performed a forbidden store'] [r_l_unchanged s before]
+  ] [
+   [for id 0 [r_refvec_len [getm s 2]] [
+    [let region [r_l_region s id]] [let bytes [getm region 0]] [let marks [getm region 1]]
+    [for at 0 [len bytes] [
+     [if [both [eq id identity] [both [ge at 8] [lt at [add count 8]]]] [
+      [r_l_need s [both [eq [get8 bytes at] [get8 output [sub at 8]]] [ne [get8 marks at] 0]] at 'matcher table byte or initialization differs']
+     ] [
+      [r_l_need s [both [eq [get8 bytes at] [get8 [getm before [mul id 2]] at]] [eq [get8 marks at] [get8 [getm before [add [mul id 2] 1]] at]]] at 'matcher changed source, extra word, guard or initialization']
+     ]]
+    ]]
+   ]]
+  ]] [r_l_snapshot_drop before] [ret]
+ ]]
+ [fn r_bsm_step_case v [s:m mask m state overlap:b active:m next:m model:m] [
+  [r_bsm_step_model mask m state overlap active next model]
+  [r_l_in s 'match_step' 'uuub' mask m state [r_l_b overlap] 0 0 0 0]
+  [r_bsm_observe s 'sub' model nil 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_bsm_masks_case v [s:m p q table_id lo:m hi:m m cap alias:b table:m model:m] [
+  [r_bsm_clear model 3]
+  [if [both [ge m 1] [both [le m 64] [le cap 2305843009213693951]]] [
+   [put64 model 0 2] [if [ge cap 256] [[r_bsm_table_model lo [select alias lo hi] m table model]]]
+  ]]
+  [let readable [either [eq [get64 model 0] 0] [eq [get64 model 0] 4]]]
+  [r_library_codec_load s p lo [select readable m 0] readable -]
+  [r_library_codec_load s q hi [select [both readable [not alias]] m 0] [both readable [not alias]] -]
+  [r_a_load s table_id nil 0] [r_library_range_grant s table_id 0 2048 + +]
+  [for at 8 2056 [[put8 [getm [r_l_region s table_id] 1] at 0]]]
+  [r_l_in s 'match_masks' 'ppupu' p [select alias p q] m table_id cap 0 0 0]
+  [r_bsm_observe s 's' model [select [eq [get64 model 0] 0] table nil] table_id [select [eq [get64 model 0] 0] 2048 0]]
+  [if [not readable] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_bsm_feed_case v [s:m p table_id table:m cap m state overlap:b input:m start n base active:m next:m model:m] [
+  [r_bsm_feed_model table cap m state overlap input start n active next model]
+  [let readable [both [eq [get64 model 0] 0] [ne n 0]]]
+  [r_a_load s table_id table [select readable 256 0]] [r_library_range_grant s table_id 0 [select readable 2048 0] readable -]
+  [r_library_codec_load s p nil [select readable [add base n] 0] readable -]
+  [if readable [[copy [getm [r_l_region s p] 0] [add base 8] input start n] [r_library_range_grant s p base [add base n] + -]]]
+  [r_l_in s 'match_feed' 'puuubpu' table_id cap m state [r_l_b overlap] p n 0] [put64 [getm s 4] 80 [add base 8]]
+  [r_bsm_observe s 'suuuu' model nil 0 0] [if [not readable] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_bsm_tables v [lo:m hi:m m mode] [
+  [for j 0 m [
+   [let low 97] [let high 97]
+   [if [eq mode 1] [[set low 97] [set high 98]]]
+   [if [eq mode 2] [[set low [add 95 [rem j 4]]] [set high [add low 2]]]]
+   [if [eq mode 3] [[set low 0] [set high 255]]]
+   [if [eq mode 4] [[set low [select [eq [rem j 2] 0] 0 255]] [set high low]]]
+   [if [eq mode 5] [[set low [rem [mul j 37] 251]] [set high [r_min 255 [add low 4]]]]]
+   [put8 lo j low] [put8 hi j high]
+  ]] [ret]
+ ]]
+ [fn r_bsm_arbitrary v [table:m m mode] [
+  [for byte 0 256 [
+   [let word 0] [for j 0 64 [
+    [let accepts [eq byte 97]]
+    [if [eq mode 1] [[set accepts [either [both [eq [rem j 2] 0] [eq byte 97]] [both [ne [rem j 3] 0] [eq byte 98]]]]]]
+    [if [eq mode 2] [[set accepts +]]]
+    [if [eq mode 3] [[set accepts -]]]
+    [if [eq mode 4] [[set accepts [lt [rem [add [mul byte 17] [mul j 29]] 7] 3]]]]
+    [if [eq mode 5] [[set accepts [eq byte [add 97 [rem j 5]]]]]]
+    [if accepts [[set word [add word [shl 1 j]]]]]
+   ]] [put64 table [mul byte 8] word]
+  ]] [ret]
+ ]]
+ [fn r_bsm_steps v [s:m active:m next:m model:m] [
+  [for m 1 6 [[for state 0 [shl 1 [sub m 1]] [[for mask 0 [shl 1 m] [[for overlap 0 2 [
+   [r_bsm_step_case s mask m state [ne overlap 0] active next model]
+  ]]]]]]]]
+  [let c [getm [getm s 0] 0]] [let widths [r_l_list c '!1 [1 2 7 8 31 32 63 64 0 65 18446744073709551615]']]
+  [let masks [r_l_list c '!1 [0 1 2 3 6148914691236517205 12297829382473034410 9223372036854775808 18446744073709551615]']]
+  [for wi 0 11 [
+   [let m [r_l_at widths wi]]
+   [for mi 0 8 [[for state_case 0 5 [[for overlap 0 2 [
+    [let state 0] [if [eq state_case 1] [[set state 1]]] [if [eq state_case 2] [[set state r_none]]]
+    [if [ge state_case 3] [
+     [set state 9223372036854775808]
+     [if [both [ge m 1] [le m 64]] [[set state [select [eq state_case 3] [sub [shl 1 [sub m 1]] 1] [shl 1 [sub m 1]]]]]]
+    ]]
+    [r_bsm_step_case s [r_l_at masks mi] m state [ne overlap 0] active next model]
+   ]]]]]]
+  ]] [drop widths] [drop masks] [ret]
+ ]]
+ [fn r_bsm_builds v [s:m p q table_id lo:m hi:m table:m model:m] [
+  [let c [getm [getm s 0] 0]] [let widths [r_l_list c '!1 [1 2 3 7 8 31 32 63 64]']]
+  [for wi 0 9 [[let m [r_l_at widths wi]] [for mode 0 6 [
+   [r_bsm_tables lo hi m mode] [r_bsm_masks_case s p q table_id lo hi m 256 - table model]
+   [if [either [eq mode 0] [eq mode 4]] [[r_bsm_masks_case s p q table_id lo hi m 2305843009213693951 + table model]]]
+  ]]]]
+  [r_bsm_tables lo hi 64 1]
+  [for bad 0 64 [
+   [put8 lo bad 200] [put8 hi bad 199]
+   [r_bsm_masks_case s p q table_id lo hi 64 256 - table model]
+   [if [eq bad 63] [[r_bsm_masks_case s p q table_id lo hi 64 255 - table model]]]
+   [put8 lo bad 97] [put8 hi bad 98]
+  ]]
+  [let caps [r_l_list c '!1 [0 1 255 256 257 2305843009213693951 2305843009213693952 18446744073709551615]']]
+  [for ci 0 8 [[for mi 0 4 [
+   [let m [select [eq mi 0] 0 [select [eq mi 1] 1 [select [eq mi 2] 65 r_none]]]]
+   [r_bsm_masks_case s p q table_id lo hi m [r_l_at caps ci] - table model]
+  ]]]] [drop caps] [drop widths] [ret]
+ ]]
+ [fn r_bsm_splits v [s:m p table_id table:m m state overlap:b input:m n active:m next:m model:m] [
+  [let c [getm [getm s 0] 0]]
+  [r_bsm_feed_case s p table_id table 256 m state overlap input 0 n 0 active next model]
+  [let final [get64 model 8]] [let first [get64 model 16]] [let last [get64 model 24]] [let count [get64 model 32]]
+  [for split 0 [add n 1] [
+   [r_bsm_feed_case s p table_id table 256 m state overlap input 0 split [rem split 2] active next model]
+   [let middle [get64 model 8]] [let af [get64 model 16]] [let al [get64 model 24]] [let ac [get64 model 32]]
+   [r_bsm_feed_case s p table_id table 2305843009213693951 m middle overlap input split [sub n split] [rem [add split 1] 2] active next model]
+   [let bf [get64 model 16]] [let bl [get64 model 24]] [let bc [get64 model 32]]
+   [let joined_first [select [ne ac 0] af [select [ne bc 0] [add split bf] 0]]]
+   [let joined_last [select [ne bc 0] [add split bl] al]]
+   [r_need c [both [eq [get64 model 8] final] [both [eq [add ac bc] count] [both [eq joined_first first] [eq joined_last last]]]] r_internal m split 'independent class matcher chunk decomposition failed']
+  ]] [ret]
+ ]]
+ [fn r_bsm_feeds v [s:m p table_id table:m input:m active:m next:m model:m] [
+  [for m 1 5 [[for mode 0 4 [
+   [r_bsm_arbitrary table m mode]
+   [for code 0 16 [
+    [for at 0 4 [[put8 input at [add 97 [rem [div code [shl 1 at]] 2]]]]]
+    [for overlap 0 2 [[for state_case 0 2 [
+     [let state [select [eq state_case 0] 0 [sub [shl 1 [sub m 1]] 1]]]
+     [r_bsm_feed_case s p table_id table 256 m state [ne overlap 0] input 0 4 [rem code 2] active next model]
+    ]]]]
+   ]]
+   [for at 0 9 [[put8 input at [select [eq [rem at 3] 0] 98 97]]]]
+   [for overlap 0 2 [[r_bsm_splits s p table_id table m 0 [ne overlap 0] input 9 active next model]]]
+  ]]]]
+  [for mode 0 6 [
+   [r_bsm_arbitrary table 64 mode]
+   [for at 0 130 [
+    [let byte 97] [if [eq mode 1] [[set byte [add 97 [rem at 2]]]]]
+    [if [eq mode 4] [[set byte [rem [add [mul at 73] 19] 256]]]]
+    [if [eq mode 5] [[set byte [add 97 [rem at 5]]]]]
+    [put8 input at byte]
+   ]]
+   [for overlap 0 2 [
+    [r_bsm_feed_case s p table_id table 256 64 0 [ne overlap 0] input 0 130 1 active next model]
+    [r_bsm_feed_case s p table_id table 256 64 9223372036854775807 [ne overlap 0] input 0 2 0 active next model]
+    [if [either [eq mode 0] [eq mode 5]] [[r_bsm_splits s p table_id table 64 0 [ne overlap 0] input 130 active next model]]]
+   ]]
+  ]]
+  [let c [getm [getm s 0] 0]] [let caps [r_l_list c '!1 [0 255 256 2305843009213693951 2305843009213693952 18446744073709551615]']]
+  [for ci 0 6 [[for shape 0 7 [[for overlap 0 2 [[for empty 0 2 [
+   [let m [select [eq shape 0] 0 [select [eq shape 1] 65 [select [eq shape 2] r_none [select [eq shape 3] 1 [select [eq shape 4] 64 3]]]]]]
+   [let state [select [eq shape 3] 1 [select [eq shape 4] 9223372036854775808 [select [eq shape 5] 4 0]]]]
+   [r_bsm_feed_case s p table_id table [r_l_at caps ci] m state [ne overlap 0] input 0 empty 0 active next model]
+  ]]]]]]]]
+  [r_bsm_feed_case s p table_id table 255 1 0 + input 0 r_none 0 active next model]
+  [r_bsm_feed_case s p table_id table 256 0 0 - input 0 r_none 0 active next model]
+  [r_bsm_feed_case s p table_id table 256 1 1 + input 0 r_none 0 active next model]
+  [drop caps] [ret]
+ ]]
+ [fn r_bsm_faults v [s:m p q table_id lo:m hi:m table:m input:m] [
+  [r_bsm_tables lo hi 64 1]
+  [for which 0 2 [[for denial 0 3 [
+   [r_library_codec_load s p lo 64 + -] [r_library_codec_load s q hi 64 + -]
+   [r_a_load s table_id nil 0] [r_library_range_grant s table_id 0 2048 + +]
+   [let id [select [eq which 0] p q]]
+   [if [eq denial 0] [[r_l_access s id - -]]]
+   [if [eq denial 1] [[put8 [getm [r_l_region s id] 1] 71 0]]]
+   [if [eq denial 2] [[r_library_range_grant s id 0 63 + -]]]
+   [r_l_in s 'match_masks' 'ppupu' p q 64 table_id 256 0 0 0] [r_library_range_fault s]
+  ]]]]
+  [for denial 0 3 [
+   [r_library_codec_load s p lo 64 + -] [r_library_codec_load s q hi 64 + -]
+   [r_a_load s table_id nil 0] [r_library_range_grant s table_id 0 2048 + +]
+   [if [eq denial 0] [[r_l_access s table_id + -]]]
+   [if [eq denial 1] [[r_library_range_grant s table_id 0 2040 + +]]]
+   [r_l_in s 'match_masks' 'ppupu' p q 64 table_id 256 0 0 0]
+   [if [eq denial 2] [[put64 [getm s 4] 48 9]]]
+   [r_library_range_fault s]
+  ]]
+  [r_bsm_arbitrary table 64 2] [for at 0 130 [[put8 input at 255]]]
+  [for which 0 2 [[for denial 0 4 [
+   [r_a_load s table_id table 256] [r_library_range_grant s table_id 0 2048 + -]
+   [r_library_codec_load s p input 130 + -]
+   [let id [select [eq which 0] table_id p]]
+   [if [eq denial 0] [[r_l_access s id - -]]]
+   [if [eq denial 1] [[put8 [getm [r_l_region s id] 1] [select [eq which 0] 2048 137] 0]]]
+   [if [eq denial 2] [[r_library_range_grant s id 0 [select [eq which 0] 2040 129] + -]]]
+   [r_l_in s 'match_feed' 'puuubpu' table_id 256 64 0 1 p 130 0]
+   [if [eq denial 3] [[put64 [getm s 4] [select [eq which 0] 0 80] [select [eq which 0] 9 18446744073709551615]]]]
+   [r_library_range_fault s]
+  ]]]]
+  [r_a_load s table_id table 256] [r_library_range_grant s table_id 0 2048 + -]
+  [r_library_codec_load s p nil 0 - -]
+  [r_l_in s 'match_feed' 'puuubpu' table_id 256 1 0 1 p r_none 0] [r_library_range_fault s] [ret]
+ ]]
+ [fn r_bsm_model_controls v [c:m table:m input:m active:m next:m model:m] [
+  [r_bsm_step_model 3 2 1 + active next model]
+  [r_need c [both [eq [get64 model 8] 1] [eq [get64 model 16] 1]] r_internal 0 0 'independent overlapping pair truth failed']
+  [r_bsm_step_model 3 2 1 - active next model]
+  [r_need c [both [eq [get64 model 8] 0] [eq [get64 model 16] 1]] r_internal 0 0 'independent greedy pair reset failed']
+  [r_bsm_step_model 9223372036854775808 64 4611686018427387904 + active next model]
+  [r_need c [both [eq [get64 model 8] 0] [eq [get64 model 16] 1]] r_internal 0 0 'independent length64 terminal prefix failed']
+  [r_bsm_arbitrary table 2 2] [for at 0 5 [[put8 input at 0]]]
+  [for overlap 0 2 [
+   [r_bsm_feed_model table 256 2 0 [ne overlap 0] input 0 5 active next model]
+   [r_need c [both [eq [get64 model 8] 1] [both [eq [get64 model 16] 2] [both [eq [get64 model 24] [select [eq overlap 0] 4 5]] [eq [get64 model 32] [select [eq overlap 0] 2 4]]]]] r_internal overlap 0 'independent feed hit-end arithmetic failed']
+  ]] [ret]
+ ]]
+ [fn r_library_shift v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'bytes/shift.trame\']']] [r_t_contracts owner] [r_a_standalone owner]
+  [let s [r_t_session owner 'bytes/shift.trame']]
+  [let p [r_l_words s 32 + 0]] [let q [r_l_words s 8 + 0]] [let table_id [r_l_words s 258 - 0]]
+  [let lo [r_alloc c 64]] [let hi [r_alloc c 64]] [let table [r_alloc c 2048]] [let input [r_alloc c 256]]
+  [let active [r_alloc c 64]] [let next [r_alloc c 64]] [let model [r_alloc c 40]]
+  [r_bsm_model_controls c table input active next model] [r_bsm_steps s active next model] [r_bsm_builds s p q table_id lo hi table model]
+  [r_bsm_feeds s p table_id table input active next model] [r_bsm_faults s p q table_id lo hi table input]
+  [r_t_report owner 'shift-controls'] [drop lo] [drop hi] [drop table] [drop input] [drop active] [drop next] [drop model]
+  [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

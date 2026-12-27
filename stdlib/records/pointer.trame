@@ -1,0 +1,271 @@
+!s1 (name JsonPointer entry json_pointer decls [
+  [import utf8_next procedure utf8_next_contract]
+  [import js_unit procedure js_unit_contract]
+  [import json_token procedure json_token_contract]
+  [import json_unique procedure json_unique_contract]
+  [fn jp_read [ptr u64] [u8] jp_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [extend [[offset i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p offset]]
+      [read [[value u8]] [load u8] [q]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn jp_write [ptr u64 u8] [] jp_write_contract [
+    [entry [[p ptr] [i u64] [x u8]] [
+      [extend [[offset i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p offset]]
+      [put [] [store u8] [q x]]
+    ] [return_entry ret []]]
+  ]]
+  [fn pointer_token [ptr u64 ptr u64] [u16 u64] pointer_token_contract [
+    [entry [[p ptr] [n u64] [dst ptr] [cap u64]] [
+      [bound [[fit bool]] [le] [n [u64 '9223372036854775807']]]
+    ] [check_entry if fit [size [p n dst cap [u64 '0'] [u64 '1']]] [invalid []]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [u64 '0']]]]
+    [size [[p ptr] [n u64] [dst ptr] [cap u64] [i u64] [bytes u64]] [
+      [end [[done bool]] [eq] [i n]]
+    ] [check_size if done [space [p n dst cap bytes]] [check [p n dst cap i bytes]]]]
+    [check [[p ptr] [n u64] [dst ptr] [cap u64] [i u64] [bytes u64]] [
+      [read [[s u16] [c u32] [next u64]] [call utf8_next] [p n i]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_check if ok [count [p n dst cap i bytes c next]] [malformed []]]]
+    [malformed [] [] [return_malformed ret [[u16 '4'] [u64 '0']]]]
+    [count [[p ptr] [n u64] [dst ptr] [cap u64] [i u64] [bytes u64] [c u32] [next u64]] [
+      [slash [[separator bool]] [eq] [c [u32 '47']]]
+      [tilde [[escape bool]] [eq] [c [u32 '126']]]
+      [special [[two bool]] [or] [separator escape]]
+      [suffix [[extra u64]] [select] [two [u64 '1'] [u64 '0']]]
+      [width [[len u64]] [sub] [next i]]
+      [extent [[amount u64]] [add] [len extra]]
+      [grow [[total u64]] [add] [bytes amount]]
+    ] [to_count go [size [p n dst cap next total]]]]
+    [space [[p ptr] [n u64] [dst ptr] [cap u64] [bytes u64]] [
+      [capacity [[enough bool]] [le] [bytes cap]]
+    ] [check_space if enough [begin [p n dst]] [short [bytes]]]]
+    [short [[bytes u64]] [] [return_short ret [[u16 '2'] bytes]]]
+    [begin [[p ptr] [n u64] [dst ptr]] [
+      [prefix [] [call jp_write] [dst [u64 '0'] [u8 '47']]]
+    ] [to_begin go [scan [p n dst [u64 '0'] [u64 '1']]]]]
+    [scan [[p ptr] [n u64] [dst ptr] [i u64] [at u64]] [
+      [done [[end bool]] [eq] [i n]]
+    ] [check_scan if end [ready [at]] [read [p n dst i at]]]]
+    [read [[p ptr] [n u64] [dst ptr] [i u64] [at u64]] [
+      [fetch [[byte u8]] [call jp_read] [p i]]
+      [split [[slash bool]] [eq] [byte [u8 '47']]]
+      [encoded [[tilde bool]] [eq] [byte [u8 '126']]]
+      [needs [[twice bool]] [or] [slash tilde]]
+      [code [[replacement u8]] [select] [slash [u8 '49'] [u8 '48']]]
+      [payload [[c u8]] [select] [twice replacement byte]]
+    ] [check_read if twice [escape [p n dst i at c]] [emit [p n dst i at c]]]]
+    [escape [[p ptr] [n u64] [dst ptr] [i u64] [at u64] [c u8]] [
+      [marker [] [call jp_write] [dst at [u8 '126']]]
+      [offset [[j u64]] [add] [at [u64 '1']]]
+    ] [to_escape go [emit [p n dst i j c]]]]
+    [emit [[p ptr] [n u64] [dst ptr] [i u64] [at u64] [c u8]] [
+      [write [] [call jp_write] [dst at c]]
+      [input [[next u64]] [add] [i [u64 '1']]]
+      [output [[pos u64]] [add] [at [u64 '1']]]
+    ] [to_emit go [scan [p n dst next pos]]]]
+    [ready [[at u64]] [] [return_ready ret [[u16 '0'] at]]]
+  ]]
+  [fn jp_path [ptr u64] [bool u64] jp_path_contract [
+    [entry [[path ptr] [k u64]] [
+      [empty [[root bool]] [eq] [k [u64 '0']]]
+    ] [check_entry if root [good []] [first [path k]]]]
+    [first [[path ptr] [k u64]] [
+      [read [[c u8]] [call jp_read] [path [u64 '0']]]
+      [slash [[ok bool]] [eq] [c [u8 '47']]]
+    ] [check_first if ok [loop [path k [u64 '1']]] [bad [[u64 '0']]]]]
+    [loop [[path ptr] [k u64] [i u64]] [
+      [end [[done bool]] [eq] [i k]]
+    ] [check_loop if done [good []] [unit [path k i]]]]
+    [unit [[path ptr] [k u64] [i u64]] [
+      [decode [[s u16] [c u32] [next u64]] [call utf8_next] [path k i]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_unit if ok [syntax [path k i c next]] [bad [i]]]]
+    [syntax [[path ptr] [k u64] [i u64] [c u32] [next u64]] [
+      [escaped [[tilde bool]] [eq] [c [u32 '126']]]
+    ] [check_syntax if tilde [suffix [path k i next]] [loop [path k next]]]]
+    [suffix [[path ptr] [k u64] [i u64] [next u64]] [
+      [room [[present bool]] [lt] [next k]]
+    ] [check_suffix if present [code [path k i next]] [bad [i]]]]
+    [code [[path ptr] [k u64] [i u64] [next u64]] [
+      [peek [[c u8]] [call jp_read] [path next]]
+      [zero [[a bool]] [eq] [c [u8 '48']]]
+      [one [[b bool]] [eq] [c [u8 '49']]]
+      [allow [[valid bool]] [or] [a b]]
+      [advance [[end u64]] [add] [next [u64 '1']]]
+    ] [check_code if valid [loop [path k end]] [bad [i]]]]
+    [good [] [] [return_good ret [[bool +] [u64 '0']]]]
+    [bad [[i u64]] [] [return_bad ret [[bool -] i]]]
+  ]]
+  [fn jp_part [ptr u64 u64] [u64] jp_part_contract [
+    [entry [[path ptr] [k u64] [i u64]] [
+      [end [[done bool]] [eq] [i k]]
+    ] [check_entry if done [ready [i]] [test [path k i]]]]
+    [test [[path ptr] [k u64] [i u64]] [
+      [read [[c u8]] [call jp_read] [path i]]
+      [slash [[split bool]] [eq] [c [u8 '47']]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [check_test if split [ready [i]] [entry [path k j]]]]
+    [ready [[i u64]] [] [return_ready ret [i]]]
+  ]]
+  [fn jp_unit [ptr u64 u64] [u32 u64] jp_unit_contract [
+    [entry [[path ptr] [end u64] [i u64]] [
+      [decode [[s u16] [c u32] [next u64]] [call utf8_next] [path end i]]
+      [tilde [[special bool]] [eq] [c [u32 '126']]]
+    ] [check_entry if special [escape [path next]] [plain [c next]]]]
+    [escape [[path ptr] [next u64]] [
+      [peek [[d u8]] [call jp_read] [path next]]
+      [zero [[first bool]] [eq] [d [u8 '48']]]
+      [decode_code [[scalar u32]] [select] [first [u32 '126'] [u32 '47']]]
+      [advance [[j u64]] [add] [next [u64 '1']]]
+    ] [return_escape ret [scalar j]]]
+    [plain [[c u32] [next u64]] [] [return_plain ret [c next]]]
+  ]]
+  [fn jp_key [ptr u64 u64 ptr u64 u64] [bool] jp_key_contract [
+    [entry [[p ptr] [n u64] [start u64] [path ptr] [lo u64] [hi u64]] [
+      [skip_quote [[i u64]] [add] [start [u64 '1']]]
+    ] [to_entry go [compare [p n i path lo hi]]]]
+    [compare [[p ptr] [n u64] [i u64] [path ptr] [j u64] [hi u64]] [
+      [fetch [[c u8]] [call jp_read] [p i]]
+      [quote [[closed bool]] [eq] [c [u8 '34']]]
+      [last [[end bool]] [eq] [j hi]]
+      [stop [[done bool]] [or] [closed end]]
+    ] [check_compare if done [length [closed end]] [values [p n i path j hi]]]]
+    [length [[closed bool] [end bool]] [
+      [complete [[both bool]] [and] [closed end]]
+    ] [return_length ret [both]]]
+    [values [[p ptr] [n u64] [i u64] [path ptr] [j u64] [hi u64]] [
+      [name [[ok bool] [a u32] [x u64]] [call js_unit] [p n i]]
+      [part [[b u32] [y u64]] [call jp_unit] [path hi j]]
+      [equal [[same bool]] [eq] [a b]]
+    ] [check_values if same [compare [p n x path y hi]] [no []]]]
+    [no [] [] [return_no ret [[bool -]]]]
+  ]]
+  [fn jp_index [ptr u64 u64] [bool u64] jp_index_contract [
+    [entry [[path ptr] [lo u64] [hi u64]] [
+      [length [[len u64]] [sub] [hi lo]]
+      [positive [[some bool]] [lt] [[u64 '0'] len]]
+      [bounded [[short bool]] [le] [len [u64 '10']]]
+      [shape [[ok bool]] [and] [some short]]
+    ] [check_entry if ok [first [path lo hi len]] [bad []]]]
+    [first [[path ptr] [lo u64] [hi u64] [len u64]] [
+      [peek [[c u8]] [call jp_read] [path lo]]
+      [zero [[leading bool]] [eq] [c [u8 '48']]]
+      [many [[multi bool]] [lt] [[u64 '1'] len]]
+      [padded [[invalid bool]] [and] [leading multi]]
+    ] [check_first if invalid [bad []] [loop [path lo hi [u64 '0']]]]]
+    [loop [[path ptr] [i u64] [hi u64] [value u64]] [
+      [read [[c u8]] [call jp_read] [path i]]
+      [floor [[low bool]] [le] [[u8 '48'] c]]
+      [ceiling [[high bool]] [le] [c [u8 '57']]]
+      [decimal [[digit bool]] [and] [low high]]
+    ] [check_loop if digit [append [path i hi value c]] [bad []]]]
+    [append [[path ptr] [i u64] [hi u64] [value u64] [c u8]] [
+      [widen [[raw u64]] [cast u64] [c]]
+      [decode [[d u64]] [sub] [raw [u64 '48']]]
+      [base [[scale u64]] [mul] [value [u64 '10']]]
+      [sum [[v u64]] [add] [scale d]]
+      [advance [[next u64]] [add] [i [u64 '1']]]
+      [more [[again bool]] [lt] [next hi]]
+    ] [check_append if again [loop [path next hi v]] [ready [v]]]]
+    [ready [[value u64]] [] [return_ready ret [[bool +] value]]]
+    [bad [] [] [return_bad ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn jp_after [ptr u64 u8 u64] [u64] jp_after_contract [
+    [entry [[p ptr] [n u64] [kind u8] [at u64]] [
+      [array [[a bool]] [eq] [kind [u8 '1']]]
+      [object [[o bool]] [eq] [kind [u8 '3']]]
+      [begin [[nested bool]] [or] [a o]]
+    ] [check_entry if nested [scan [p n at [u64 '1']]] [done [at]]]]
+    [scan [[p ptr] [n u64] [i u64] [depth u64]] [
+      [token [[s u16] [k u8] [start u64] [next u64]] [call json_token] [p n i]]
+      [arr [[x bool]] [eq] [k [u8 '1']]]
+      [obj [[y bool]] [eq] [k [u8 '3']]]
+      [open [[push bool]] [or] [x y]]
+      [end_arr [[u bool]] [eq] [k [u8 '2']]]
+      [end_obj [[v bool]] [eq] [k [u8 '4']]]
+      [close [[pop bool]] [or] [u v]]
+      [grow [[plus u64]] [select] [push [u64 '1'] [u64 '0']]]
+      [shrink [[minus u64]] [select] [pop [u64 '1'] [u64 '0']]]
+      [add_open [[inc u64]] [add] [depth plus]]
+      [subtract [[d u64]] [sub] [inc minus]]
+      [stop [[last bool]] [eq] [d [u64 '0']]]
+    ] [check_scan if last [done [next]] [scan [p n next d]]]]
+    [done [[at u64]] [] [return_done ret [at]]]
+  ]]
+  [fn jp_locate [ptr u64 u64 ptr u64 u64 bool u64] [u8 u64 u64] jp_locate_contract [
+    [entry [[p ptr] [n u64] [i u64] [path ptr] [lo u64] [hi u64] [object bool] [target u64]] [] [to_entry go [loop [p n i path lo hi object target [u64 '0']]]]]
+    [loop [[p ptr] [n u64] [i u64] [path ptr] [lo u64] [hi u64] [object bool] [target u64] [index u64]] [
+      [token [[s u16] [k u8] [at u64] [next u64]] [call json_token] [p n i]]
+      [array [[a bool]] [eq] [k [u8 '2']]]
+      [end [[o bool]] [eq] [k [u8 '4']]]
+      [empty [[done bool]] [or] [a o]]
+    ] [check_loop if done [missing []] [inspect [p n path lo hi object target index k at next]]]]
+    [inspect [[p ptr] [n u64] [path ptr] [lo u64] [hi u64] [object bool] [target u64] [index u64] [k u8] [at u64] [next u64]] [
+      [position [[hit bool]] [eq] [target index]]
+    ] [check_inspect if object [member [p n path lo hi object target index at next]] [choose [p n path lo hi object target index hit k at next]]]]
+    [member [[p ptr] [n u64] [path ptr] [lo u64] [hi u64] [object bool] [target u64] [index u64] [at u64] [next u64]] [
+      [test [[hit bool]] [call jp_key] [p n at path lo hi]]
+      [colon [[cs u16] [ck u8] [ca u64] [cend u64]] [call json_token] [p n next]]
+      [value [[vs u16] [vk u8] [va u64] [vend u64]] [call json_token] [p n cend]]
+    ] [to_member go [choose [p n path lo hi object target index hit vk va vend]]]]
+    [choose [[p ptr] [n u64] [path ptr] [lo u64] [hi u64] [object bool] [target u64] [index u64] [hit bool] [k u8] [at u64] [next u64]] [] [check_choose if hit [found [k at next]] [skip [p n path lo hi object target index k next]]]]
+    [skip [[p ptr] [n u64] [path ptr] [lo u64] [hi u64] [object bool] [target u64] [index u64] [k u8] [next u64]] [
+      [after [[j u64]] [call jp_after] [p n k next]]
+      [delimiter [[s u16] [kind u8] [start u64] [end u64]] [call json_token] [p n j]]
+      [comma [[more bool]] [eq] [kind [u8 '6']]]
+      [increment [[t u64]] [add] [index [u64 '1']]]
+    ] [check_skip if more [loop [p n end path lo hi object target t]] [missing []]]]
+    [found [[kind u8] [start u64] [end u64]] [] [return_found ret [kind start end]]]
+    [missing [] [] [return_missing ret [[u8 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn jp_child [ptr u64 u8 u64 ptr u64 u64] [u8 u64 u64] jp_child_contract [
+    [entry [[p ptr] [n u64] [k u8] [pos u64] [path ptr] [lo u64] [hi u64]] [
+      [object [[is_object bool]] [eq] [k [u8 '3']]]
+    ] [check_entry if is_object [seek [p n pos path lo hi [bool +] [u64 '0']]] [container [p n k pos path lo hi]]]]
+    [container [[p ptr] [n u64] [k u8] [pos u64] [path ptr] [lo u64] [hi u64]] [
+      [array [[yes bool]] [eq] [k [u8 '1']]]
+    ] [check_container if yes [parse [p n pos path lo hi]] [missing []]]]
+    [parse [[p ptr] [n u64] [pos u64] [path ptr] [lo u64] [hi u64]] [
+      [index [[valid bool] [want u64]] [call jp_index] [path lo hi]]
+    ] [check_parse if valid [seek [p n pos path lo hi [bool -] want]] [missing []]]]
+    [seek [[p ptr] [n u64] [pos u64] [path ptr] [lo u64] [hi u64] [object bool] [target u64]] [
+      [locate [[kind u8] [start u64] [end u64]] [call jp_locate] [p n pos path lo hi object target]]
+    ] [return_seek ret [kind start end]]]
+    [missing [] [] [return_missing ret [[u8 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn json_pointer [ptr u64 ptr u64 ptr u64] [u16 u8 u64 u64 u64] json_pointer_contract [
+    [entry [[p ptr] [n u64] [path ptr] [k u64] [work ptr] [cap u64]] [
+      [bytes [[input bool]] [le] [n [u64 '4294967295']]]
+      [words [[scratch bool]] [le] [cap [u64 '2305843009213693951']]]
+      [metadata [[shape bool]] [and] [input scratch]]
+    ] [check_entry if shape [validate [p n path k work cap]] [refuse [[u16 '3'] [u64 '0']]]]]
+    [validate [[p ptr] [n u64] [path ptr] [k u64] [work ptr] [cap u64]] [
+      [syntax [[valid bool] [at u64]] [call jp_path] [path k]]
+    ] [check_validate if valid [document [p n path k work cap]] [refuse [[u16 '6'] at]]]]
+    [document [[p ptr] [n u64] [path ptr] [k u64] [work ptr] [cap u64]] [
+      [unique [[s u16] [at u64] [other u64] [need u64]] [call json_unique] [p n work cap]]
+      [validity [[ok bool]] [eq] [s [u16 '0']]]
+      [short [[limit bool]] [eq] [s [u16 '2']]]
+      [diagnostic [[detail u64]] [select] [limit need at]]
+    ] [check_document if ok [root [p n path k]] [refuse [s detail]]]]
+    [root [[p ptr] [n u64] [path ptr] [k u64]] [
+      [initial [[s u16] [kind u8] [start u64] [end u64]] [call json_token] [p n [u64 '0']]]
+    ] [to_root go [select [p n path k [u64 '0'] kind start end]]]]
+    [select [[p ptr] [n u64] [path ptr] [k u64] [i u64] [kind u8] [start u64] [end u64]] [
+      [final [[done bool]] [eq] [i k]]
+    ] [check_select if done [complete [p n kind start end]] [follow [p n path k i kind end]]]]
+    [follow [[p ptr] [n u64] [path ptr] [k u64] [i u64] [kind u8] [end u64]] [
+      [advance [[lo u64]] [add] [i [u64 '1']]]
+      [limit [[hi u64]] [call jp_part] [path k lo]]
+      [child [[t u8] [a u64] [b u64]] [call jp_child] [p n kind end path lo hi]]
+      [found [[yes bool]] [lt] [[u8 '0'] t]]
+    ] [check_follow if yes [select [p n path k hi t a b]] [refuse [[u16 '1'] i]]]]
+    [complete [[p ptr] [n u64] [kind u8] [start u64] [end u64]] [
+      [finish [[after u64]] [call jp_after] [p n kind end]]
+    ] [return_complete ret [[u16 '0'] kind start after [u64 '0']]]]
+    [refuse [[s u16] [detail u64]] [] [return_refuse ret [s [u8 '0'] [u64 '0'] [u64 '0'] detail]]]
+  ]]
+])

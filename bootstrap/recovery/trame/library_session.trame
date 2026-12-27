@@ -2,10 +2,14 @@
  [fn r_l_need v [session:m condition:b offset message:m] [
   [if [not condition] [[let owner [getm session 0]] [r_fail_named [getm owner 0] r_divergence 'library-divergence' [get64 [getm owner 3] 8] offset message]]] [ret]
  ]]
+ [fn r_l_call_limit v [session:m ticks] [
+  [r_l_need session [both [gt ticks 0] [le ticks 4194304]] ticks 'invalid library source call limit']
+  [put64 [getm session 3] 48 ticks] [ret]
+ ]]
  [fn r_l_session m [owner:m path:m] [
   [let c [getm owner 0]] [let index r_none] [for ordinal 0 [r_refvec_len [getm owner 1]] [[if [r_bytes_equal path [getm [r_refvec_get c [getm owner 1] ordinal] 0]] [[set index ordinal]]]]]
   [r_need c [ne index r_none] r_invalid 0 0 'library is outside independently selected inventory']
-  [let session [r_refs c 10]] [putm session 0 owner] [putm session 1 [r_library_program owner index]] [putm session 2 [r_refvec c 0 4096]] [putm session 3 [r_alloc c 80]] [put64 [getm session 3] 0 index]
+  [let session [r_refs c 10]] [putm session 0 owner] [putm session 1 [r_library_program owner index]] [putm session 2 [r_refvec c 0 4096]] [putm session 3 [r_alloc c 80]] [put64 [getm session 3] 0 index] [r_l_call_limit session 1000000]
   [putm session 4 [r_alloc c 4096]] [putm session 5 [r_alloc c 2048]] [putm session 6 [r_alloc c 6144]] [putm session 8 [r_refs c 2]] [putm session 9 [r_refvec c 0 4096]] [return session]
  ]]
  [fn r_l_region m [session:m identity] [[return [r_refvec_get [getm [getm session 0] 0] [getm session 2] identity]]]]
@@ -74,10 +78,16 @@
   [r_l_need session [ne function_index r_none] 0 'original library lacks public API'] [let function [r_function program function_index]] [let inputs [getm function 3]] [let count [get64 state 16]]
   [r_l_need session [eq [len inputs] [mul count 8]] 0 'library input arity differs'] [for index 0 count [[r_l_need session [eq [get64 inputs [mul index 8]] [get64 [getm session 5] [mul index 8]]] index 'library input type differs']]]
   [put64 state 32 0] [put64 state 40 0]
-  [let sink [r_event_sink c 1]] [r_event_memory_output sink 48006176 65536 r_none 0 -] [let vm [r_vm_new program sink 1000000]]
+  [let fuel [get64 state 48]] [let sink [r_event_sink c 1]]
+  [r_event_memory_output sink [add 6176 [mul 48 fuel]] 65536 r_none 0 -] [let vm [r_vm_new program sink fuel]]
   [let private_regions [getm vm 5]] [putm vm 5 [getm session 9]]
   [let args [slice [getm session 4] 0 [mul count 16]]] [r_vm_run vm function_index args] [drop args] [let execution [getm vm 1]]
-  [if [ne [get64 execution 0] 0] [[let fault_word [get64 execution 16]] [putm vm 5 private_regions] [r_vm_drop vm] [r_event_drop sink] [r_fail_named c r_divergence 'library-fault' [get64 [getm owner 3] 8] fault_word 'original library source fault']]]
+  [let status [get64 execution 0]]
+  [if [ne status 0] [
+   [let fault_word [get64 execution 16]] [putm vm 5 private_regions] [r_vm_drop vm] [r_event_drop sink]
+   [if [both [ge status 5] [le status 9]] [[r_fail_named c r_divergence 'library-fault' [get64 [getm owner 3] 8] fault_word 'original library source fault']]]
+   [r_l_need session - fault_word [select [eq status 2] 'library source call exhausted its tick limit' 'non-memory library source fault']]
+  ]]
   [let events [r_event_memory_bytes sink]] [let cursor 0] [let observed [getm [getm [getm owner 2] [get64 state 0]] 3]]
   [while [le [add cursor 8] [len events]] [
    [let event [get64 events cursor]] [set cursor [add cursor 8]] [let kind [lsr event 56]] [if [eq kind 255] [[break]]]

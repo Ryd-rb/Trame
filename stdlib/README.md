@@ -1,6 +1,6 @@
 # Trame standard library
 
-[Compare capabilities and pick the next task](ROADMAP.md) · [Find a Rust, C++ or Python name](CROSSWALK.md) · [Select only the functions you need](SELECTION.md)
+[Compare capabilities and pick the next task](ROADMAP.md) · [Find a Rust, C++ or Python name](CROSSWALK.md) · [Select only the functions you need](SELECTION.md) · [Look up a procedure’s provider files](PROVIDERS.md)
 
 The implementations are compact UM-S source files. A caller supplies typed inputs, explicit storage and access rights. The algorithms have no hidden allocator. The library is under development. The independent interpreter checks library contracts on concrete inputs. Native clients exercise the same sources through the self-built compiler. Neither route grants release approval.
 
@@ -10,8 +10,10 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Binary fields](binary/README.md) | Big/little-endian integers at widths 1–8 and canonical unsigned LEB128 | [endian](binary/endian.trame), [varint](binary/varint.trame) |
 | [zlib and gzip](compression/FRAMES.md) | Incremental CRC-32 and Adler-32, checksum combination, header inspection, bounded member readers and writers | [checksums](compression/checksum.trame), [pack](compression/pack.trame), [unpack](compression/unpack.trame) |
 | [Raw DEFLATE](compression/README.md) | Stored and fixed-code encoding, stored/fixed/dynamic decoding with bounded output | [deflate](compression/deflate.trame), [inflate](compression/inflate.trame) |
+| [Base32 and chunked codecs](binary/BASE32.md) | Strict Base32 and Base32hex, integral chunk planning for three radices | [Base32](binary/base32.trame) |
 | [Text-safe bytes](binary/ARMOUR.md) | Strict hexadecimal, padded and unpadded Base64 and Base64url, ASCII classes, case and trimming | [hex](binary/hex.trame), [Base64](binary/base64.trame), [ASCII](text/ascii.trame) |
 | [Byte glob](bytes/GLOB.md) | Validated wildcard and class matching, slash policy, literal quoting, explicit work budget | [glob](bytes/glob.trame) |
+| [Byte classes](bytes/SHIFT.md) | Carry a 64-bit prefix mask across chunks with overlapping or greedy hits | [shift](bytes/shift.trame) |
 | [Literal patterns and fields](bytes/PATTERN.md) | Linear matching with an explicit overlap policy, forward/reverse fields, borrowed words and lines | [pattern](bytes/pattern.trame), [cursors](bytes/fields.trame) |
 | [URI references](identifiers/URI.md) | Borrowed components, checked authorities, port conversion, query fields and reference resolution | [URI](identifiers/uri.trame), [resolve](identifiers/resolve.trame) |
 | [Address values](identifiers/ADDRESS.md) | Strict IPv4 and IPv6, compressed and mapped text, network ranges and common prefixes | [IPv4](identifiers/ipv4.trame), [IPv6](identifiers/ipv6.trame), [prefixes](identifiers/network.trame) |
@@ -23,16 +25,23 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Lexical paths](filesystem/README.md) | POSIX and Windows anchors, components, extensions, joins and normalization without filesystem access | [paths](filesystem/path.trame) |
 | [XML text](records/XML.md) | XML characters, text and attribute escaping, single-level references | [XML](records/xml.trame) |
 | [HTTP/1.1 requests](protocol/HTTP.md) | ASCII request lines, borrowed fields and fixed-length framing under explicit quotas; no transport | [HTTP](protocol/http.trame) |
+| [Stored ZIP32](archive/ZIPSTORE.md) | Validate complete directories with CRC and quotas; build a one-member archive without extraction | [ZIP records](archive/zipstore.trame) |
 | [Archive records](archive/README.md) | Inspect regular files and directories under explicit quotas, write deterministic headers; no extraction | [ustar](archive/ustar.trame) |
 | [Bounded CBOR](records/CBOR.md) | Deterministic integers, strings, arrays, increasing unsigned-key maps and booleans/null | [headers and strings](binary/cbor.trame), [scanner](records/cbor_scan.trame) |
+| [JSON pointers](records/POINTER.md) | Encode one pointer token or select an exact borrowed value span after whole-document checks | [pointer](records/pointer.trame) |
+| [JSON key policy](records/JSONKEYS.md) | Reject repeated decoded names per object with both original offsets | [jsonkeys](records/jsonkeys.trame) |
 | [JSON](records/JSON.md) | Strict strings, exact token spans, nonrecursive document grammar with caller stack | [string](records/string.trame), [token](records/token.trame), [document](records/json.trame) |
 | [CSV fields](records/README.md) | Borrowed field scan, CRLF boundaries, doubled quotes, exact sizing, encode and decode | [CSV](records/csv.trame) |
 | [Scalar spans](text/RUNES.md) | UTF-8 fields, whitespace, slicing, trimming, padding and scalar reversal | [runes](text/runes.trame) |
 | [Text](text/README.md) | Strict UTF-8 and UTF-16, resumable conversion, signed and unsigned integers in bases 2–36 | [UTF-8](text/utf8.trame), [UTF-16](text/utf16.trame), [convert](text/transcode.trame), [unsigned](text/integer.trame), [signed](text/signed.trame) |
 | [Reproducible sampling](random/README.md) | Explicit PCG streams, jump ahead, bounded draws and resumable shuffle | [generator](random/pcg.trame), [sampling](random/sample.trame) |
+| [Mixed signs](numbers/MIXED.md) | Checked, saturating and overflowing signed displacement of unsigned words | [mixed](numbers/mixed.trame) |
+| [Periodic bits and powers](numbers/POWERS.md) | Repeat a low field, test multiples, divide exactly, saturate or wrap powers | [powers](numbers/powers.trame) |
+| [Shift counts](numbers/SHIFTS.md) | Count checks, exact and wrapping shifts, signed distances and two-word funnels | [shifts](numbers/shifts.trame) |
 | [Numbers](numbers/README.md) | Signed and unsigned checked arithmetic, saturation, rounding, integer roots, rotations, bit fields | [scalar](numbers/scalar.trame), [bits](numbers/bits.trame) |
 | [Fixed point](numbers/FIXED.md) | Signed multiply-divide, exact rescaling, decimal arithmetic and text with nine rounding policies | [fixed](numbers/fixed.trame) |
 | [Exact arithmetic](numbers/ARITHMETIC.md) | Carry and borrow chains, wide multiply/divide, signed rounding, combinations and rational operations | [limbs](numbers/word.trame), [division](numbers/division.trame), [counts](numbers/combinatorics.trame), [ratios](numbers/ratio.trame) |
+| [TZif windows](time/TZIF.md) | Validate a finite zone history from bytes, size and fill explicit transition arrays | [tzif](time/tzif.trame) |
 | [Zone transitions](time/ZONE.md) | UTC windows, local gaps and folds, ordered batch offsets over a caller-pinned schedule | [zone](time/zone.trame) |
 | [Date and timestamp text](time/STAMP.md) | Gregorian dates, exact nanoseconds, signed offsets and unknown local offsets | [stamp](time/stamp.trame) |
 | [Calendar and duration](time/README.md) | Gregorian days, ISO week dates, signed Unix time, fixed offsets and checked nanosecond arithmetic | [civil](time/civil.trame), [clock](time/clock.trame), [duration](time/duration.trame) |
@@ -44,6 +53,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Direct-call policies](algorithms/WALK.md) | Resumable map/filter, stable compaction and early-stop folds with replaceable providers | [walk](algorithms/walk.trame), [policies](algorithms/policy.trame) |
 | [Ranges and reductions](algorithms/README.md#ranges-and-reductions) | Chunk and window bounds, strict zip, checked sums, differences, extrema indices and progression fill | [views](algorithms/views.trame), [reduce](algorithms/reduce.trame) |
 | [Slice algorithms](algorithms/README.md) | Equal ranges, sorted prefix, reverse, rotate, adjacent deduplication, next permutation and in-place sort | [bounds](algorithms/bounds.trame), [sequence](algorithms/sequence.trame), [sort](algorithms/sort.trame) |
+| [Stable multi-key order](algorithms/RADIX.md) | Strided columns and incoming tie order, constant digits skipped | [radix](algorithms/radix.trame) |
 | [Indirect order](algorithms/INDIRECT.md) | Stable row indices, top k, rank, selection, validation and keyed lookup | [indirect](algorithms/indirect.trame) |
 | [Strided matrices](algorithms/MATRIX.md) | Validate views, transpose, broadcast, reverse axes and multiply by a vector with a checked prefix | [matrix](algorithms/matrix.trame) |
 | [Modern Hangul](text/HANGUL.md) | Split syllables, combine jamo and compose pairs without tables | [hangul](text/hangul.trame) |
@@ -59,6 +69,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Floating-point storage](numbers/WIDTHS.md) | Direct binary64 ↔ binary16/32 and bfloat16 ↔ binary32 bit conversions | [widths](numbers/widths.trame) |
 | [Square roots](numbers/ROOTS.md) | Integer remainder rounding for binary32 and binary64 | [roots](numbers/roots.trame) |
 | [Binary64 arithmetic](numbers/DOUBLE.md) | Round-to-nearest addition, subtraction, multiplication and division with explicit result flags | [double](numbers/double.trame) |
+| [HTTP/1.1 responses](protocol/RESPONSE.md) | Request-aware message boundaries, length and chunked budgets, no payload reads | [response](protocol/response.trame) |
 | [Chunk bodies](protocol/CHUNKS.md) | Borrowed payloads, complete framing bounds and write-only envelopes, no extensions or trailers | [chunks](protocol/chunks.trame) |
 | [Integer conversions](numbers/CONVERT.md) | Signed and unsigned 64-bit integers to binary64 and back, explicit rounding and range checks | [convert](numbers/convert.trame) |
 | [Integer probabilities](random/CHANCE.md) | Full-width uniform ranges, Bernoulli and weighted choices, reservoir sampling | [chance](random/chance.trame) |
@@ -67,9 +78,14 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Test-only shrinking](testing/README.md) | Reproduce and reduce an integer counterexample with an explicit predicate and probe budget | [predicate](testing/probe.trame), [shrink](testing/shrink.trame) |
 | [In-memory peers](protocol/FRAMES.md) | Partial delivery and half-close, explicit deadlines and length-prefixed messages | [peer](io/peer.trame), [frames](protocol/frames.trame) |
 | [Records and tagged unions](memory/AGGREGATE.md) | Declared field positions and padded strides, checked tag widths and common payload offsets | [aggregate](memory/aggregate.trame) |
+| [Reversible patches](algorithms/PATCH.md) | Capture changed words; apply or undo with explicit conflict checks | [patch](algorithms/patch.trame) |
+| [Edit scripts](algorithms/EDITS.md) | Deterministic minimum-cost action witnesses, two scratch bits per comparison plus one row | [script](algorithms/edits.trame) |
 | [Thresholded edit distance](algorithms/BAND.md) | Exact cost within k edits using a compact band and an exact cell budget | [band](algorithms/band.trame) |
+| [Scoped polling](tasks/SCOPE.md) | Explicit wake and cancellation, bounded dispatch, pending, fail-fast and retirement | [scope](tasks/scope.trame) |
 | [Work planning](algorithms/WORK.md) | Balanced and cyclic partitions, fixed reduction trees and compatible task masks | [work](algorithms/work.trame) |
 | [Diagnostics](diagnostics/README.md) | UTF-8/16 and scalar positions, threshold and redaction, bounded JSON event lines | [coordinates](diagnostics/source.trame), [events](diagnostics/event.trame) |
+| [Bounded pair scans](algorithms/PAIRS.md) | Zip, unzip and filter by selector, with resumable item budgets | [pairs](algorithms/pairs.trame) |
+| [Combination ranks](algorithms/CHOICES.md) | Jump to or rank a choice, with or without replacement, even for wide counts | [choices](algorithms/choices.trame) |
 | [Positional permutations](algorithms/PERMUTE.md) | Direct placement, ranking, lexicographic advance and bit packing | [masks](numbers/mask.trame), [permutations](algorithms/permute.trame) |
 | [Scatter and gather](io/VECTORS.md) | Validate, locate and transfer logical byte ranges without hidden storage | [vectors](io/vectors.trame) |
 | [Span and scratch planning](memory/ARENA.md) | Split, disjointness and initialization checks, two-ended reservations, checked rewind | [arena](memory/arena.trame) |

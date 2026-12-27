@@ -30,7 +30,7 @@ Punctuation consumes exactly one byte. Other tokens must end at punctuation, whi
 
 ## [Whole document](json.trame)
 
-Supply the token cursor. `json_validate(p,n,stack,cap) → (s,at,depth)` recognizes a single value with optional surrounding whitespace. It checks matching delimiters, string keys, colons, commas and completion. **Duplicate names are legal syntax** and remain distinct tokens. Apply an explicit decoded-name policy before using them as keys.
+Supply the token cursor. `json_validate(p,n,stack,cap) → (s,at,depth)` recognizes a single value with optional surrounding whitespace. It checks matching delimiters, string keys, colons, commas and completion. **Duplicate names are legal syntax** and remain distinct tokens. For unique names in every object, add the [decoded-name policy](JSONKEYS.md) before using them as keys.
 
 * Success: at=n and depth is peak open containers. Scalars alone need no stack.
 * Malformed: 4, lexical error position or unexpected token start (n for premature end), peak depth so far. Lex each token before interpreting it.

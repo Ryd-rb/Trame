@@ -2,6 +2,8 @@
 
 Use the ID to find the [Trame implementation, gap and delivery order](ROADMAP.md#capability-matrix-and-task-list). Below, a name gets **one primary home** so omissions are visible. Search for a spelling here, then look up its job in the capability matrix. For example, `algorithm` is filed under A14, but its work spans lookup (A12), reordering (A13) and sequence algebra (A16) too. A blank home does **not** imply a language lacks the feature. Rust slice sorting belongs to A14 even though the `slice` module is filed once under A05.
 
+For a second level of detail see the [integer porting map](numbers/PORTING.md). Its per-method comparison is separate from the six indexes below.
+
 ## What was counted
 
 Snapshot of the public indexes on 2026-12-26. These are **661 index entries across six inventories**, not 661 comparable features, implemented APIs or claims of complete parity. The units matter. For example, Python's `list` appears as a built-in, Rust's `slice` appears as both a primitive and a module, and a C++ header can expose many templates. Names shared across inventories count separately.
@@ -57,7 +59,7 @@ Reproduce by name, not page line number: take the three Rust sections through th
 * **A08** Check every input at small widths and the limits at large widths. Require separate checked, wrapping and saturating names.
 * **A09** Use exact rationals as a reference where possible. Pin rounding, signed zero, NaN and subnormal policy before accepting approximate math.
 * **A10** Replay versioned state and draw counts. Check small finite distributions exactly and rejection boundaries, not only histograms. Keep entropy separate.
-* **A11** Compose a window, filter and zip. Check zero step, unequal exhaustion and early stop without reading the next element.
+* **A11** Compose a window, filter and zip. Check zero step, unequal exhaustion and early stop without reading the next element. [Iterator, views and itertools porting index](algorithms/PORTING.md).
 * **A12** Require a valid partition or check it explicitly. Return both ends of a duplicate run; an absent key identifies an insertion point.
 * **A13** Record original positions. Distinguish permuting indices from permuting distinct values and verify wraparound, ties and empty input.
 * **A14** Compare against a simple sorted model. Check stability, permutation, equal-heavy inputs, worst-case work and short scratch refusal.

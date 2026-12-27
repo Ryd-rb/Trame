@@ -128,7 +128,21 @@ Stop and inspect `invoice.trc` **before** the second command. The `trame.bundle-
 
 ### Select one operation across modules
 
-To use just [read_progress](io/PROGRESS.md) with the in-memory reader, **first** make it the entry of a one-root projection. **Then** bind just the providers it imports. From a staged input tree:
+[Find the provider paths for an entry](PROVIDERS.md#single-entry-recipes). The table is for reviewing inputs, not an instruction to discover or import code automatically.
+
+Use `--entry NAME` with `--bundle` and `--compose` to choose **one definition in the client** instead of its declared entry. A root can be a library procedure, not necessarily a standalone process entry. For example, choose [write_progress](io/PROGRESS.md) and its in-memory writer directly, without generating a separate client module:
+
+```text
+focus stdlib/io/progress.trame --bundle stdlib/memory/bytes.trame stdlib/io/memory_port.trame --entry write_progress > writer.trc
+focus stdlib/io/progress.trame --compose writer.trc stdlib/memory/bytes.trame stdlib/io/memory_port.trame --entry write_progress > writer.trame
+focus stdlib/io/progress.trame --compose writer.trc stdlib/memory/bytes.trame stdlib/io/memory_port.trame --entry write_progress --check writer.trame
+```
+
+Check the final module's `plan.roots` in the bundle plan before composing. The seven retained definitions are `transfer_shape transfer_forward copy_bytes mp_window push_bytes io_decide write_progress`. There is no `pull_bytes`, `read_progress` or `fill_bytes`. The client pin still covers the **entire original file**; changing the unselected reader invalidates the plan too. The reported spans refer to that original, not to an intermediate projection.
+
+Repeat the choice on composition. Omitting it uses the declared entry; this is the same plan only if it names the same function. The option never bypasses validation of that declared entry, resolves an imported root, chooses a provider or adds an extra root. All limits and checks still apply. Use the same entry on `--bundle` with `--why NAME` or `--suggest-limits`.
+
+For the default entry `read_progress`, omit the option in both commands. If you also want a separate, reusable client projection with an unresolved import, you can still project it first. Its bundle plan pins **that projection**, so don't substitute one plan for the other:
 
 ```text
 focus stdlib/io/progress.trame --plan read_progress > read.trc

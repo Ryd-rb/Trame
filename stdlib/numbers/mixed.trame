@@ -1,0 +1,62 @@
+!s1 (name MixedSigned entry checked_add_signed decls [
+  [fn overflowing_add_signed [u64 i64] [u64 bool] overflowing_add_signed_contract [
+    [entry [[x u64] [delta i64]] [
+      [repr [[word u64]] [bits u64] [delta]]
+      [wrap [[low u64]] [addw] [x word]]
+      [result [[cross bool]] [lt] [low x]]
+      [sign [[negative bool]] [lt] [delta [i64 '0']]]
+      [direction [[over bool]] [xor] [cross negative]]
+    ] [return_entry ret [low over]]]
+  ]]
+  [fn checked_add_signed [u64 i64] [u64 bool] checked_add_signed_contract [
+    [entry [[x u64] [delta i64]] [
+      [compute [[raw u64] [over bool]] [call overflowing_add_signed] [x delta]]
+      [fit [[ok bool]] [eq] [over [bool -]]]
+      [clear [[value u64]] [select] [ok raw [u64 '0']]]
+    ] [return_entry ret [value ok]]]
+  ]]
+  [fn saturating_add_signed [u64 i64] [u64] saturating_add_signed_contract [
+    [entry [[x u64] [delta i64]] [
+      [compute [[raw u64] [over bool]] [call overflowing_add_signed] [x delta]]
+      [sign [[negative bool]] [lt] [delta [i64 '0']]]
+      [bound [[edge u64]] [select] [negative [u64 '0'] [u64 '18446744073709551615']]]
+      [clamp [[value u64]] [select] [over edge raw]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn overflowing_sub_signed [u64 i64] [u64 bool] overflowing_sub_signed_contract [
+    [entry [[x u64] [delta i64]] [
+      [repr [[word u64]] [bits u64] [delta]]
+      [wrap [[low u64]] [subw] [x word]]
+      [result [[cross bool]] [lt] [x low]]
+      [sign [[negative bool]] [lt] [delta [i64 '0']]]
+      [direction [[over bool]] [xor] [cross negative]]
+    ] [return_entry ret [low over]]]
+  ]]
+  [fn checked_sub_signed [u64 i64] [u64 bool] checked_sub_signed_contract [
+    [entry [[x u64] [delta i64]] [
+      [compute [[raw u64] [over bool]] [call overflowing_sub_signed] [x delta]]
+      [fit [[ok bool]] [eq] [over [bool -]]]
+      [clear [[value u64]] [select] [ok raw [u64 '0']]]
+    ] [return_entry ret [value ok]]]
+  ]]
+  [fn saturating_sub_signed [u64 i64] [u64] saturating_sub_signed_contract [
+    [entry [[x u64] [delta i64]] [
+      [compute [[raw u64] [over bool]] [call overflowing_sub_signed] [x delta]]
+      [sign [[negative bool]] [lt] [delta [i64 '0']]]
+      [bound [[edge u64]] [select] [negative [u64 '18446744073709551615'] [u64 '0']]]
+      [clamp [[value u64]] [select] [over edge raw]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn checked_signed_diff [u64 u64] [i64 bool] checked_signed_diff_contract [
+    [entry [[x u64] [y u64]] [
+      [left [[a i128]] [cast i128] [x]]
+      [right [[b i128]] [cast i128] [y]]
+      [subtract [[delta i128]] [sub] [a b]]
+      [min [[lower bool]] [le] [[i128 '-9223372036854775808'] delta]]
+      [max [[upper bool]] [le] [delta [i128 '9223372036854775807']]]
+      [valid [[ok bool]] [and] [lower upper]]
+      [clear [[safe i128]] [select] [ok delta [i128 '0']]]
+      [narrow [[value i64]] [cast i64] [safe]]
+    ] [return_entry ret [value ok]]]
+  ]]
+])

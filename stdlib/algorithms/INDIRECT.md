@@ -1,6 +1,6 @@
 # Stable order without moving the records
 
-[Indirect](indirect.trame) reads a contiguous u64 key column. It never writes to the keys. Use the resulting **zero-based row numbers** to visit any number of parallel columns. Build keys once; no callback, hidden allocation or global comparator. [Select](../SELECTION.md) only the roots needed: for example, `rank_at_u64` needs no heap routines or stores.
+[Indirect](indirect.trame) reads a contiguous u64 key column. It never writes to the keys. Use the resulting **zero-based row numbers** to visit any number of parallel columns. Build keys once; no callback, hidden allocation or global comparator. For a strided column or multiple keys choose [stable radix ordering](RADIX.md). [Select](../SELECTION.md) only the roots needed: for example, `rank_at_u64` needs no heap routines or stores.
 
 For keys `[9,3,9,MAX,0,9]`:
 
