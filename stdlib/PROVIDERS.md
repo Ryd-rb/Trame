@@ -71,10 +71,18 @@ By contrast, `json_pointer` resolves a path against a document. It needs all fiv
 | [records/token](records/token.trame) | `json_token` | `text/utf8` `records/string` |
 | [records/xml](records/xml.trame) | `xml_char` `xml_reference` | — |
 | [records/xml](records/xml.trame) | `xml_escape` `xml_unescape` | `text/utf8` |
+| [records/xmldoc](records/xmldoc.trame) | `xml_document` | `records/xml` `text/utf8` `records/xmlnames` `records/xmlevents` |
+| [records/xmlevents](records/xmlevents.trame) | `xml_event` | `records/xml` `text/utf8` `records/xmlnames` |
+| [records/xmlnames](records/xmlnames.trame) | `xml_name` | `text/utf8` |
+| [records/xmlnames](records/xmlnames.trame) | `xml_name_char` `xml_name_start` | — |
 | [tasks/scope](tasks/scope.trame) | `scope_finish` `scope_ready` `scope_signal` `scope_start` | `numbers/mask` |
 | [testing/shrink](testing/shrink.trame) | `failure_boundary_u64` `shrink_bits_u64` | `testing/probe` |
 | [text/grouping](text/grouping.trame) | `grouped_read_u64` | `text/utf8` |
 | [text/grouping](text/grouping.trame) | `grouped_size_u64` `grouped_write_u64` | `text/integer` `text/utf8` |
+| [text/message](text/message.trame) | `message_piece` `message_size` | `text/integer` `text/present` |
+| [text/message](text/message.trame) | `message_write` | `memory/bytes` `text/integer` `text/present` |
+| [text/present](text/present.trame) | `word_field` `word_field_size` | `text/integer` |
+| [text/present](text/present.trame) | `word_style` | — |
 | [text/runes](text/runes.trame) | `unicode_space` | — |
 | [text/runes](text/runes.trame) | `utf8_field` `utf8_pad` `utf8_reverse` `utf8_slice` `utf8_trim` `utf8_word` | `text/utf8` |
 | [text/seek](text/seek.trame) | `utf8_bounds` `utf8_locate` `utf8_previous` `utf8_steps` | `text/utf8` |

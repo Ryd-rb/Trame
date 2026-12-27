@@ -16,6 +16,8 @@ At most four byte accesses per scalar. Validation reads each examined byte once 
 
 ## [Unsigned integers](integer.trame)
 
+For signed interpretation, prefixes and padding as a single field, see [integer presentation](PRESENT.md). To combine fields and literal bytes, use [indexed messages](MESSAGE.md).
+
 * `parse_u64(p,n,i,base) → (u16,u64,u64)` consumes the longest leading run of ASCII digits in base 2–36. ASCII letters of either case mean 10–35. Leading zeros are allowed. No whitespace, sign, separators or radix prefix. Stop **before** the first non-digit. In base 16, `0xff` consumes only `0`. Require `next == n` separately for whole-field parsing. No digits returns 1. Overflow returns 4, not a shorter successful parse.
 * `format_u64(p,c,i,base,v) → (u16,u64)` writes minimal lowercase digits, including one `0` for zero, without a terminator. It counts digits first and writes backward only when the entire field fits.
 

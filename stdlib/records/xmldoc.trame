@@ -1,0 +1,165 @@
+!s1 (name MarkupDocument entry xml_document decls [
+  [import xml_event procedure xml_event_contract]
+  [fn xd_store [ptr u64 u64 u64] [] xd_store_contract [
+    [entry [[work ptr] [i u64] [a u64] [b u64]] [
+      [record [[pos u64]] [mul] [i [u64 '16']]]
+      [distance [[d i128]] [cast i128] [pos]]
+      [address [[start ptr]] [off] [work d]]
+      [finish [[end ptr]] [off] [start [i128 '8']]]
+      [write_start [] [store u64] [start a]]
+      [write_end [] [store u64] [end b]]
+    ] [return_entry ret []]]
+  ]]
+  [fn xd_equal [ptr ptr u64 u64 u64] [bool] xd_equal_contract [
+    [entry [[p ptr] [work ptr] [i u64] [a u64] [b u64]] [
+      [record [[pos u64]] [mul] [i [u64 '16']]]
+      [distance [[d i128]] [cast i128] [pos]]
+      [address [[start ptr]] [off] [work d]]
+      [finish [[end ptr]] [off] [start [i128 '8']]]
+      [read_start [[x u64]] [load u64] [start]]
+      [read_end [[y u64]] [load u64] [end]]
+      [old_width [[m u64]] [sub] [y x]]
+      [new_width [[n u64]] [sub] [b a]]
+      [size [[same bool]] [eq] [m n]]
+    ] [check_entry if same [loop [p x a b]] [different []]]]
+    [loop [[p ptr] [x u64] [a u64] [b u64]] [
+      [more [[live bool]] [lt] [a b]]
+    ] [check_loop if live [check [p x a b]] [equal []]]]
+    [check [[p ptr] [x u64] [a u64] [b u64]] [
+      [left [[u i128]] [cast i128] [x]]
+      [right [[v i128]] [cast i128] [a]]
+      [former [[old ptr]] [off] [p u]]
+      [current [[token ptr]] [off] [p v]]
+      [before [[c u8]] [load u8] [old]]
+      [after [[e u8]] [load u8] [token]]
+      [match [[hit bool]] [eq] [c e]]
+      [next_y [[j u64]] [add] [a [u64 '1']]]
+      [next_x [[k u64]] [add] [x [u64 '1']]]
+    ] [check_check if hit [loop [p k j b]] [different []]]]
+    [equal [] [] [return_equal ret [[bool +]]]]
+    [different [] [] [return_different ret [[bool -]]]]
+  ]]
+  [fn xd_space [ptr u64 u64] [bool] xd_space_contract [
+    [entry [[p ptr] [a u64] [b u64]] [
+      [remaining [[more bool]] [lt] [a b]]
+    ] [check_entry if more [read [p a b]] [done []]]]
+    [read [[p ptr] [a u64] [b u64]] [
+      [distance [[d i128]] [cast i128] [a]]
+      [address [[at ptr]] [off] [p d]]
+      [inspect [[x u8]] [load u8] [at]]
+      [space [[plain bool]] [eq] [x [u8 '32']]]
+      [carriage [[cr bool]] [eq] [x [u8 '13']]]
+      [start [[u u8]] [subw] [x [u8 '9']]]
+      [tab_or_lf [[lines bool]] [le] [u [u8 '1']]]
+      [either [[common bool]] [or] [plain cr]]
+      [allowed [[blank bool]] [or] [common lines]]
+      [advance [[next u64]] [add] [a [u64 '1']]]
+    ] [check_read if blank [entry [p next b]] [error []]]]
+    [done [] [] [return_done ret [[bool +]]]]
+    [error [] [] [return_error ret [[bool -]]]]
+  ]]
+  [fn xd_unique [ptr ptr u64 u64 u64 u64 u64 u64] [u16 u64] xd_unique_contract [
+    [entry [[p ptr] [work ptr] [i u64] [end u64] [a u64] [b u64] [checks u64] [pairs u64]] [
+      [remaining [[more bool]] [lt] [i end]]
+    ] [check_entry if more [budget [p work i end a b checks pairs]] [done [checks]]]]
+    [budget [[p ptr] [work ptr] [i u64] [end u64] [a u64] [b u64] [checks u64] [pairs u64]] [
+      [allowed [[charge bool]] [lt] [checks pairs]]
+    ] [check_budget if charge [compare [p work i end a b checks pairs]] [limit [checks]]]]
+    [compare [[p ptr] [work ptr] [i u64] [end u64] [a u64] [b u64] [checks u64] [pairs u64]] [
+      [inspect [[same bool]] [call xd_equal] [p work i a b]]
+      [count [[total u64]] [add] [checks [u64 '1']]]
+      [advance [[next u64]] [add] [i [u64 '1']]]
+    ] [check_compare if same [duplicate [total]] [entry [p work next end a b total pairs]]]]
+    [limit [[checks u64]] [] [return_limit ret [[u16 '7'] checks]]]
+    [duplicate [[checks u64]] [] [return_duplicate ret [[u16 '5'] checks]]]
+    [done [[checks u64]] [] [return_done ret [[u16 '0'] checks]]]
+  ]]
+  [fn xd_apply [ptr ptr u64 u64 u64 u64 u64 bool u8 u64 u64] [u16 u64 u64 u64] xd_apply_contract [
+    [entry [[p ptr] [work ptr] [slots u64] [pairs u64] [depth u64] [used u64] [checks u64] [seen bool] [tag u8] [a u64] [b u64]] [
+      [start [[element bool]] [eq] [tag [u8 '1']]]
+      [pair [[attribute bool]] [eq] [tag [u8 '3']]]
+      [extend [[push bool]] [or] [element attribute]]
+    ] [check_entry if push [grow [p work slots pairs depth used checks seen element a b]] [content [p work depth checks tag a b]]]]
+    [grow [[p ptr] [work ptr] [slots u64] [pairs u64] [depth u64] [used u64] [checks u64] [seen bool] [element bool] [a u64] [b u64]] [
+      [outside [[outer bool]] [eq] [depth [u64 '0']]]
+      [repeat [[second bool]] [and] [outer seen]]
+    ] [check_grow if second [error [[u16 '5'] checks]] [capacity [p work slots pairs depth used checks element a b]]]]
+    [capacity [[p ptr] [work ptr] [slots u64] [pairs u64] [depth u64] [used u64] [checks u64] [element bool] [a u64] [b u64]] [
+      [room [[free bool]] [lt] [used slots]]
+    ] [check_capacity if free [decide [p work pairs depth used checks element a b]] [error [[u16 '1'] checks]]]]
+    [decide [[p ptr] [work ptr] [pairs u64] [depth u64] [used u64] [checks u64] [element bool] [a u64] [b u64]] [] [check_decide if element [push [work depth used checks a b [u64 '1']]] [attributes [p work pairs depth used checks a b]]]]
+    [attributes [[p ptr] [work ptr] [pairs u64] [depth u64] [used u64] [checks u64] [a u64] [b u64]] [
+      [dedup [[s u16] [total u64]] [call xd_unique] [p work depth used a b checks pairs]]
+      [accepted [[valid bool]] [eq] [s [u16 '0']]]
+    ] [check_attributes if valid [push [work depth used total a b [u64 '0']]] [error [s total]]]]
+    [push [[work ptr] [depth u64] [used u64] [checks u64] [a u64] [b u64] [delta u64]] [
+      [record [] [call xd_store] [work used a b]]
+      [advance [[top u64]] [add] [used [u64 '1']]]
+      [nest [[level u64]] [add] [depth delta]]
+    ] [return_push ret [[u16 '0'] level top checks]]]
+    [content [[p ptr] [work ptr] [depth u64] [checks u64] [tag u8] [a u64] [b u64]] [
+      [end [[close bool]] [eq] [tag [u8 '2']]]
+      [empty [[short bool]] [eq] [tag [u8 '5']]]
+      [closing [[pop bool]] [or] [short close]]
+    ] [check_content if pop [remove [p work depth checks a b close]] [body [p depth checks tag a b]]]]
+    [remove [[p ptr] [work ptr] [depth u64] [checks u64] [a u64] [b u64] [close bool]] [
+      [open [[active bool]] [lt] [[u64 '0'] depth]]
+    ] [check_remove if active [parent [p work depth checks a b close]] [error [[u16 '5'] checks]]]]
+    [parent [[p ptr] [work ptr] [depth u64] [checks u64] [a u64] [b u64] [close bool]] [
+      [decrement [[previous u64]] [sub] [depth [u64 '1']]]
+    ] [check_parent if close [name [p work previous checks a b]] [accept [previous checks]]]]
+    [name [[p ptr] [work ptr] [previous u64] [checks u64] [a u64] [b u64]] [
+      [compare [[same bool]] [call xd_equal] [p work previous a b]]
+    ] [check_name if same [accept [previous checks]] [error [[u16 '5'] checks]]]]
+    [body [[p ptr] [depth u64] [checks u64] [tag u8] [a u64] [b u64]] [
+      [root [[top bool]] [eq] [depth [u64 '0']]]
+      [section [[data bool]] [le] [[u8 '6'] tag]]
+      [comment [[note bool]] [eq] [tag [u8 '7']]]
+      [outside_data [[check bool]] [and] [top data]]
+      [skip [[not_comment bool]] [eq] [note [bool -]]]
+      [validate [[inspect bool]] [and] [check not_comment]]
+    ] [check_body if inspect [exterior [p checks tag a b]] [accept [depth checks]]]]
+    [exterior [[p ptr] [checks u64] [tag u8] [a u64] [b u64]] [
+      [literal [[text bool]] [eq] [tag [u8 '6']]]
+    ] [check_exterior if text [space [p checks a b]] [error [[u16 '5'] checks]]]]
+    [space [[p ptr] [checks u64] [a u64] [b u64]] [
+      [blank [[ok bool]] [call xd_space] [p a b]]
+    ] [check_space if ok [accept [[u64 '0'] checks]] [error [[u16 '5'] checks]]]]
+    [accept [[depth u64] [checks u64]] [] [return_accept ret [[u16 '0'] depth depth checks]]]
+    [error [[s u16] [checks u64]] [] [return_error ret [s [u64 '0'] [u64 '0'] checks]]]
+  ]]
+  [fn xml_document [ptr u64 ptr u64 u64 u64] [u16 u64 u64 u64 u64] xml_document_contract [
+    [entry [[p ptr] [n u64] [work ptr] [slots u64] [limit u64] [pairs u64]] [
+      [bounds [[legal bool]] [lt] [slots [u64 '1152921504606846976']]]
+    ] [check_entry if legal [loop [p n work slots limit pairs [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [bool -] [bool -]]] [finish [[u16 '3'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [loop [[p ptr] [n u64] [work ptr] [slots u64] [limit u64] [pairs u64] [i u64] [done u64] [checks u64] [peak u64] [depth u64] [used u64] [seen bool] [inside bool]] [
+      [active [[more bool]] [lt] [i n]]
+    ] [check_loop if more [budget [p n work slots limit pairs i done checks peak depth used seen inside]] [end [n done checks peak depth seen]]]]
+    [end [[n u64] [done u64] [checks u64] [peak u64] [depth u64] [seen bool]] [
+      [empty [[clear bool]] [eq] [depth [u64 '0']]]
+      [complete [[ok bool]] [and] [clear seen]]
+      [outcome [[s u16]] [select] [ok [u16 '0'] [u16 '5']]]
+    ] [to_end go [finish [s n done checks peak]]]]
+    [budget [[p ptr] [n u64] [work ptr] [slots u64] [limit u64] [pairs u64] [i u64] [done u64] [checks u64] [peak u64] [depth u64] [used u64] [seen bool] [inside bool]] [
+      [allowed [[room bool]] [lt] [done limit]]
+    ] [check_budget if room [token [p n work slots limit pairs i done checks peak depth used seen inside]] [finish [[u16 '6'] i done checks peak]]]]
+    [token [[p ptr] [n u64] [work ptr] [slots u64] [limit u64] [pairs u64] [i u64] [done u64] [checks u64] [peak u64] [depth u64] [used u64] [seen bool] [inside bool]] [
+      [scan [[s u16] [next u64] [tag u8] [a u64] [b u64] [c u64] [d u64]] [call xml_event] [p n i inside]]
+      [lexical [[valid bool]] [eq] [s [u16 '0']]]
+    ] [check_token if valid [reduce [p n work slots limit pairs i done checks peak depth used seen next tag a b]] [finish [[u16 '4'] i done checks peak]]]]
+    [reduce [[p ptr] [n u64] [work ptr] [slots u64] [limit u64] [pairs u64] [i u64] [done u64] [checks u64] [peak u64] [depth u64] [used u64] [seen bool] [next u64] [tag u8] [a u64] [b u64]] [
+      [apply [[status u16] [level u64] [top u64] [charged u64]] [call xd_apply] [p work slots pairs depth used checks seen tag a b]]
+      [accepted [[keep bool]] [eq] [status [u16 '0']]]
+    ] [check_reduce if keep [advance [p n work slots limit pairs next done charged peak level top seen tag]] [finish [status i done charged peak]]]]
+    [advance [[p ptr] [n u64] [work ptr] [slots u64] [limit u64] [pairs u64] [next u64] [done u64] [checks u64] [peak u64] [level u64] [top u64] [seen bool] [tag u8]] [
+      [count [[total u64]] [add] [done [u64 '1']]]
+      [higher [[grow bool]] [lt] [peak top]]
+      [record [[maximum u64]] [select] [grow top peak]]
+      [open [[first bool]] [eq] [tag [u8 '1']]]
+      [pair [[attribute bool]] [eq] [tag [u8 '3']]]
+      [pending [[mode bool]] [or] [first attribute]]
+      [started [[root bool]] [or] [seen first]]
+    ] [to_advance go [loop [p n work slots limit pairs next total checks maximum level top root mode]]]]
+    [finish [[s u16] [at u64] [done u64] [checks u64] [peak u64]] [] [return_finish ret [s at done checks peak]]]
+  ]]
+])

@@ -26,6 +26,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Memory streams](io/README.md) | Explicit seek, bounded delimiter scans, exact or partial read/write, zero-filled growth | [cursor](io/cursor.trame), [transfer](io/stream.trame) |
 | [Argument bytes](io/ARGUMENTS.md) | Argument vectors, end-of-options marker, short clusters, long values and explicit assignments | [arguments](io/arguments.trame) |
 | [Lexical paths](filesystem/README.md) | POSIX and Windows anchors, components, extensions, joins and normalization without filesystem access | [paths](filesystem/path.trame) |
+| [XML events](records/EVENTS.md) | Borrow UTF-8 names and attribute spans, pull tokens and check a bounded document subset | [names](records/xmlnames.trame), [events](records/xmlevents.trame), [document](records/xmldoc.trame) |
 | [XML text](records/XML.md) | XML characters, text and attribute escaping, single-level references | [XML](records/xml.trame) |
 | [HTTP/1.1 requests](protocol/HTTP.md) | ASCII request lines, borrowed fields and fixed-length framing under explicit quotas; no transport | [HTTP](protocol/http.trame) |
 | [Stored ZIP32](archive/ZIPSTORE.md) | Validate complete directories with CRC and quotas; build a one-member archive without extraction | [ZIP records](archive/zipstore.trame) |
@@ -37,6 +38,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [UTF-8 cursors](text/SEEK.md) | Local byte cuts, reverse decoding and bounded scalar steps · [text porting map](text/PORTING.md) | [seek](text/seek.trame) |
 | [Chunked CSV](records/CSVSTREAM.md) | Count rows or decode fields across fragments, with byte and column limits | [CSV stream](records/csvstream.trame) |
 | [CSV fields](records/README.md) | Borrowed field scan, CRLF boundaries, doubled quotes, exact sizing, encode and decode | [CSV](records/csv.trame) |
+| [Integer fields](text/PRESENT.md) and [messages](text/MESSAGE.md) | Signs, prefixes, alignment, explicit word indices, exact sizing and atomic capacity checks | [presentation](text/present.trame), [messages](text/message.trame) |
 | [Scalar spans](text/RUNES.md) | UTF-8 fields, whitespace, slicing, trimming, padding and scalar reversal | [runes](text/runes.trame) |
 | [Text](text/README.md) | Strict UTF-8 and UTF-16, resumable conversion, signed and unsigned integers in bases 2–36 | [UTF-8](text/utf8.trame), [UTF-16](text/utf16.trame), [convert](text/transcode.trame), [unsigned](text/integer.trame), [signed](text/signed.trame) |
 | [Reproducible sampling](random/README.md) | Explicit PCG streams, jump ahead, bounded draws and resumable shuffle | [generator](random/pcg.trame), [sampling](random/sample.trame) |

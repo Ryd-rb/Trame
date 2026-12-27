@@ -108,7 +108,7 @@ Reproduce by name, not page line number: take the three Rust sections through th
 
 * **C01** Use exact reference vectors, all truncations and noncanonical tails. Short buffers return a size without writing; chunk boundaries must not alter results.
 * **C02** Keep bytes, scalars and grapheme clusters distinct. Reject isolated surrogates and overlong forms. Pin optional table versions and normalization tests.
-* **C03** Check exact-fit, width and truncation policies, signed minima and trailing input. A sizing pass must never invoke an IO provider.
+* **C03** Check exact-fit, width and truncation policies, signed minima and trailing input. A sizing pass must never invoke an IO provider. Check [fields](text/PRESENT.md) and reject a malformed [message](text/MESSAGE.md) before any output.
 * **C04** Use a literal oracle on every short split and repeated prefix. Specify empty and overlapping matches. Bind a work budget for a pattern language.
 * **C05** Split input at every byte of a quoted field or escape. Specify duplicate handling after decoding, nesting and numeric limits, and error offsets.
 * **C06** Separate text and attribute escaping. Refuse external resolution by default; bound nesting and expansion. Keep transports out of message parsing.
