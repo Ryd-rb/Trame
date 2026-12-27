@@ -11,6 +11,10 @@ These programs check **application contracts**, not the compiler's own
   not just the selected entry call. Partial witnesses are not a proof.
   The opt-in [affine profile](#exact-results-across-calls) also checks
   equations over original parameters and uses known bits for word bounds.
+* [Guarded differences](difference/) retain comparisons **between**
+  inputs on each path. For example, an unsigned subtraction can be safe
+  because the program first compared the two readings, even if both
+  readings separately span the entire type.
 * [Checked arithmetic elision](#checked-arithmetic-elision) uses those
   proofs to replace redundant overflow checks. It is an opt-in source
   transformation with exact replay of **both** Windows packages.
@@ -90,7 +94,7 @@ the checked commands together as `NAME.exe`.
 
 | Manifest | Commands |
 | --- | --- |
-| [obligations/tools.trc](obligations/tools.trc) | `systems_obligations`, `systems_memory`, `systems_handoff`, `systems_induction`, `systems_order` |
+| [obligations/tools.trc](obligations/tools.trc) | `systems_obligations`, `systems_memory`, `systems_handoff`, `systems_induction`, `systems_order`, `systems_difference` |
 | [candidate/manifest.trc](candidate/manifest.trc) | `systems_candidate`, `systems_controls` |
 | [tools.trc](tools.trc) | `math_build`, `math_tests` |
 
@@ -102,6 +106,7 @@ systems_memory controls
 systems_handoff controls
 systems_induction controls
 systems_order controls
+systems_difference controls
 systems_controls FRESH
 recovery-verify derivation FRESH/problem.trc FRESH/goals.trc FRESH/derivation.trc
 math_build windows-x64 SOURCE CONTRACT KIT KITPIN CHECKERPIN CANDIDATEPIN NEW_DIR [OLD_DIR]
@@ -115,6 +120,8 @@ math_tests reuse CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
 math_tests parallel CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
 math_tests loops CASES KIT KITPIN BUILDPIN INDUCTIONPIN CANDIDATEPIN NEW_DIR
 math_tests order CASES KIT KITPIN BUILDPIN ORDERPIN CANDIDATEPIN NEW_DIR
+math_tests difference CASES KIT KITPIN BUILDPIN DIFFERENCEPIN CANDIDATEPIN NEW_DIR
+math_tests difference-reject CASES KIT KITPIN BUILDPIN DIFFERENCEPIN CANDIDATEPIN NEW_DIR
 math_tests put-job 2047 255 NEW_JOB
 math_build systems/1 PUT CONTRACT KIT KITPIN MEMORYPIN CANDIDATEPIN NEW_DIR NEW_JOB [OLD_DIR]
 math_tests store REPO KIT KITPIN BUILDPIN MEMORYPIN CANDIDATEPIN NEW_DIR
@@ -138,6 +145,37 @@ the full u32 domain and calls it at 11 from the console root.
 [quota](cases/quota.trame) is source-only: its [hint](cases/quota.trc)
 describes the remaining balance as a function of the completed iterations.
 The cap of four trillion withdrawals is a contract, not a test count.
+
+For `trame.difference/1` substitute `DIFFERENCEPIN`, the checked
+`systems_difference` digest. [Meter](cases/meter.trame) has three
+helpers. Its [contract](cases/meter.trc) specifies billable usage as
+`max(0, reading − previous − 1000)` on all u64 pairs and the exact
+distance between any two i32 values as a u32. For three u64 sequence
+numbers it asks for a **range**, not an exact result. On the strictly
+increasing path, excluding two units from the span needs both comparisons:
+`first < middle < last` implies `last − first ≥ 2`. Changing the second
+test to `≤` keeps the console sample working but admits the faulting
+triple (0, 1, 1). The [tests](difference_tests.trame) also change an
+intermediate, a proof multiplier, the contract and the actual executable.
+They require rejection of a valid derivation that omits an entire root
+or silently excludes the smallest signed input.
+
+The [difference search](candidate/difference.trame) treats the integer
+inequality `x − y + k ≥ 0` as an edge from x to y of weight k. A vertex
+for zero lets the same calculation use box endpoints. Strict comparisons
+subtract one before search. For 2–8 integer variables, a full box prefix
+and an explicit two-variable difference bound, search composes edges
+through each intermediate vertex. It keeps only strict improvements,
+tracking the contributing premise indices in a 64-bit set. Negative cycles
+or a repeated edge in a proposed improvement stop search. For a required
+`m·(x − y) + c ≥ 0`, a path of weight w supplies multipliers m (1 or 2)
+and slack `c − m·w`, which must be nonnegative. The stock kernel checks
+the resulting `lin` steps. For a disjointness goal, adding the two
+opposing bounds must cancel every variable and leave a strictly negative
+constant. Search tries the last pair, then the first guard and the last
+if the first cross-variable guard moved ahead of single-variable guards.
+Neither this graph nor a successful sample execution is a premise
+supplied to the checker.
 
 For `trame.order/1` substitute `ORDERPIN`, the checked `systems_order`
 digest. [Median](cases/median.trame) branches on two signed 64-bit inputs

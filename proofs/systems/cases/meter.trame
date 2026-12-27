@@ -1,0 +1,52 @@
+!s1 (name Meter entry main decls [
+  [fn usage [u64 u64] [u64] billable [
+    [start [[reading u64] [previous u64]] [
+      [reset [[back bool]] [lt] [reading previous]]
+    ] [period if back [free []] [delta [previous reading]]]]
+    [delta [[base u64] [current u64]] [
+      [change [[used u64]] [sub] [current base]]
+      [covered [[small bool]] [le] [used [u64 '1000']]]
+    ] [allowance if small [free []] [charge [used]]]]
+    [charge [[amount u64]] [
+      [discount [[units u64]] [sub] [amount [u64 '1000']]]
+    ] [total ret [units]]]
+    [free [] [] [noCharge ret [[u64 '0']]]]
+  ]]
+  [fn spread [i32 i32] [u32] magnitude [
+    [start [[first i32] [last i32]] [
+      [reverse [[descending bool]] [lt] [last first]]
+    ] [orient if descending [width [last first]] [width [first last]]]]
+    [width [[low i32] [high i32]] [
+      [smaller [[a i64]] [cast i64] [low]]
+      [larger [[b i64]] [cast i64] [high]]
+      [distance [[gap i64]] [sub] [b a]]
+      [convert [[range u32]] [cast u32] [gap]]
+    ] [measured ret [range]]]
+  ]]
+  [fn missing [u64 u64 u64] [u64] lost [
+    [start [[first u64] [middle u64] [last u64]] [
+      [left [[after bool]] [lt] [first middle]]
+    ] [checkLeft if after [next [last middle first]] [unordered []]]]
+    [next [[end u64] [point u64] [begin u64]] [
+      [right [[before bool]] [lt] [point end]]
+    ] [checkRight if before [count [begin end]] [unordered []]]]
+    [count [[lower u64] [upper u64]] [
+      [interval [[length u64]] [sub] [upper lower]]
+      [exclude [[remaining u64]] [sub] [length [u64 '2']]]
+    ] [absent ret [remaining]]]
+    [unordered [] [] [ignored ret [[u64 '0']]]]
+  ]]
+  [fn main [] [u32] sample [
+    [start [] [
+      [charge [[units u64]] [call usage] [[u64 '1242'] [u64 '200']]]
+      [paid [[ok bool]] [eq] [units [u64 '42']]]
+      [read [[gap u32]] [call spread] [[i32 '-2147483648'] [i32 '2147483647']]]
+      [fits [[wide bool]] [eq] [gap [u32 '4294967295']]]
+      [audit [[holes u64]] [call missing] [[u64 '63'] [u64 '65'] [u64 '68']]]
+      [check [[counted bool]] [eq] [holes [u64 '3']]]
+      [amount [[first u32]] [select] [ok [u32 '42'] [u32 '1']]]
+      [status [[second u32]] [select] [wide first [u32 '2']]]
+      [answer [[result u32]] [select] [counted second [u32 '3']]]
+    ] [done ret [result]]]
+  ]]
+])
