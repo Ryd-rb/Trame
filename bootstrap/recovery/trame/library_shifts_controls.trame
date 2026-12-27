@@ -1,0 +1,131 @@
+!s2 (name RecoveryLibraryShiftsControls decls [
+ [fn r_ss_bit u64 [x at] [[return [rem [div x [shl 1 at]] 2]]]]
+ [fn r_ss_bits v [x count left:b signed:b model:m] [
+  [let value 0] [let lost -]
+  [for source 0 64 [
+   [if [ne [r_ss_bit x source] 0] [
+    [if left [
+     [let target [add source count]]
+     [if [lt target 64] [[set value [add value [shl 1 target]]]] [[set lost +]]]
+    ] [
+     [if [ge source count] [[set value [add value [shl 1 [sub source count]]]]] [[set lost +]]]
+    ]]
+   ]]
+  ]]
+  [if [both [not left] [both signed [ge x 9223372036854775808]]] [
+   [for target [sub 64 count] 64 [[set value [add value [shl 1 target]]]]]
+  ]]
+  [put64 model 0 value] [put64 model 8 [r_l_b lost]] [ret]
+ ]]
+ [fn r_ss_count_model v [op x k model:m] [
+  [let left [eq [rem op 2] 0]]
+  [if [lt op 2] [
+   [r_ss_bits x [rem k 64] left - model] [put64 model 8 [r_l_b [ge k 64]]] [ret]
+  ]]
+  [put64 model 0 0] [put64 model 8 0] [if [ge k 64] [[ret]]]
+  [r_ss_bits x k left - model] [let valid [either [lt op 4] [eq [get64 model 8] 0]]]
+  [if [not valid] [[put64 model 0 0]]] [put64 model 8 [r_l_b valid]] [ret]
+ ]]
+ [fn r_ss_count_case v [s:m op x k model:m] [
+  [r_ss_count_model op x k model]
+  [if [eq op 0] [[r_l_in s 'overflowing_shl' 'uu' x k 0 0 0 0 0 0]]]
+  [if [eq op 1] [[r_l_in s 'overflowing_shr' 'uu' x k 0 0 0 0 0 0]]]
+  [if [eq op 2] [[r_l_in s 'checked_shl' 'uu' x k 0 0 0 0 0 0]]]
+  [if [eq op 3] [[r_l_in s 'checked_shr' 'uu' x k 0 0 0 0 0 0]]]
+  [if [eq op 4] [[r_l_in s 'shl_exact' 'uu' x k 0 0 0 0 0 0]]]
+  [if [eq op 5] [[r_l_in s 'shr_exact' 'uu' x k 0 0 0 0 0 0]]]
+  [r_t_expect s 'ub' [get64 model 0] [get64 model 8] 0 0 nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_ss_funnel_model v [high low k left:b model:m] [
+  [put64 model 0 0] [put64 model 8 0] [if [ge k 64] [[ret]]]
+  [let value 0]
+  [for target 0 64 [
+   [let source [select left [sub [add target 64] k] [add target k]]]
+   [let bit 0]
+   [if [ge source 64] [[set bit [r_ss_bit high [sub source 64]]]] [[set bit [r_ss_bit low source]]]]
+   [if [ne bit 0] [[set value [add value [shl 1 target]]]]]
+  ]]
+  [put64 model 0 value] [put64 model 8 1] [ret]
+ ]]
+ [fn r_ss_funnel_case v [s:m high low k model:m] [
+  [for direction 0 2 [
+   [let left [eq direction 0]] [r_ss_funnel_model high low k left model]
+   [r_l_in s [select left 'funnel_shl' 'funnel_shr'] 'uuu' high low k 0 0 0 0 0]
+   [r_t_expect s 'ub' [get64 model 0] [get64 model 8] 0 0 nil 0 0 0] [r_t_noaccess s]
+  ]] [ret]
+ ]]
+ [fn r_ss_distance_model v [x delta signed:b model:m] [
+  [let negative [ge delta 9223372036854775808]]
+  [let magnitude [select negative [subw 0 delta] delta]]
+  [let count [r_min magnitude 64]]
+  [r_ss_bits x count [not negative] signed model] [ret]
+ ]]
+ [fn r_ss_distance_case v [s:m x delta model:m] [
+  [for sign 0 2 [
+   [r_ss_distance_model x delta [ne sign 0] model]
+   [r_l_in s [select [eq sign 0] 'shift_u64' 'shift_i64'] [select [eq sign 0] 'ui' 'ii'] x delta 0 0 0 0 0 0]
+   [r_t_expect s [select [eq sign 0] 'u' 'i'] [get64 model 0] 0 0 0 nil 0 0 0] [r_t_noaccess s]
+  ]] [ret]
+ ]]
+ [fn r_ss_counts v [s:m model:m] [
+  [let c [getm [getm s 0] 0]]
+  [let values [r_l_list c '!1 [0 1 3 7 2147483648 4294967296 4611686018427387904 9223372036854775808 9223372036854775809 18446744073709551614 18446744073709551615 6148914691236517205 12297829382473034410]']]
+  [for vi 0 13 [[for k 0 65 [[for op 0 6 [[r_ss_count_case s op [r_l_at values vi] k model]]]]]]]
+  [let counts [r_l_list c '!1 [0 1 2 7 31 32 62 63 64 65 127 128 9223372036854775808 18446744073709551615]']]
+  [for bit 0 64 [[for ki 0 14 [[for op 0 6 [
+   [r_ss_count_case s op [shl 1 bit] [r_l_at counts ki] model]
+  ]]]]]]
+  [for vi 0 13 [[for ki 9 14 [[for op 0 6 [[r_ss_count_case s op [r_l_at values vi] [r_l_at counts ki] model]]]]]]]
+  [drop values] [drop counts] [ret]
+ ]]
+ [fn r_ss_funnels v [s:m model:m] [
+  [let c [getm [getm s 0] 0]]
+  [let pairs [r_l_list c '!1 [0 0 0 18446744073709551615 18446744073709551615 0 18446744073709551615 18446744073709551615 1 9223372036854775808 9223372036854775808 1 6148914691236517205 12297829382473034410 12297829382473034410 6148914691236517205 81985529216486895 18364758544493064720 18446744073709551614 3]']]
+  [for pi 0 10 [[for k 0 65 [[r_ss_funnel_case s [r_l_at pairs [mul pi 2]] [r_l_at pairs [add [mul pi 2] 1]] k model]]]]]
+  [let counts [r_l_list c '!1 [0 1 2 31 32 62 63 64 65 127 9223372036854775808 18446744073709551615]']]
+  [for bit 0 64 [[for ki 0 12 [
+   [let word [shl 1 bit]] [let k [r_l_at counts ki]]
+   [r_ss_funnel_case s word 0 k model] [r_ss_funnel_case s 0 word k model]
+   [r_ss_funnel_case s word [sub r_none word] k model]
+  ]]]]
+  [drop pairs] [drop counts] [ret]
+ ]]
+ [fn r_ss_distances v [s:m model:m] [
+  [let c [getm [getm s 0] 0]]
+  [let values [r_l_list c '!1 [0 1 2 3 9223372036854775807 9223372036854775808 9223372036854775809 18446744073709551613 18446744073709551614 18446744073709551615 6148914691236517205 12297829382473034410]']]
+  [for vi 0 12 [[for k 0 65 [
+   [r_ss_distance_case s [r_l_at values vi] k model]
+   [r_ss_distance_case s [r_l_at values vi] [subw 0 k] model]
+  ]]]]
+  [let deltas [r_l_list c '!1 [65 127 128 9223372036854775807 9223372036854775808 9223372036854775809 18446744073709551488 18446744073709551550 18446744073709551551 18446744073709551552 18446744073709551553]']]
+  [for vi 0 12 [[for di 0 11 [[r_ss_distance_case s [r_l_at values vi] [r_l_at deltas di] model]]]]]
+  [for bit 0 64 [
+   [let word [shl 1 bit]]
+   [r_ss_distance_case s word 1 model] [r_ss_distance_case s word r_none model]
+   [r_ss_distance_case s [sub r_none word] 63 model] [r_ss_distance_case s [sub r_none word] [subw 0 63] model]
+  ]]
+  [drop values] [drop deltas] [ret]
+ ]]
+ [fn r_ss_model_controls v [c:m model:m] [
+  [r_ss_count_model 0 1 64 model]
+  [r_need c [both [eq [get64 model 0] 1] [eq [get64 model 8] 1]] r_internal 0 0 'independent overflowing shift must wrap count, not data loss']
+  [r_ss_count_model 2 r_none 1 model]
+  [r_need c [both [eq [get64 model 0] [sub r_none 1]] [eq [get64 model 8] 1]] r_internal 0 0 'independent checked shift must allow discarded bits']
+  [r_ss_count_model 4 r_none 1 model]
+  [r_need c [both [eq [get64 model 0] 0] [eq [get64 model 8] 0]] r_internal 0 0 'independent exact shift must reject discarded bits']
+  [r_ss_funnel_model 1 9223372036854775808 1 + model]
+  [r_need c [both [eq [get64 model 0] 3] [eq [get64 model 8] 1]] r_internal 0 0 'independent high-left half selection failed']
+  [r_ss_funnel_model 1 0 1 - model]
+  [r_need c [both [eq [get64 model 0] 9223372036854775808] [eq [get64 model 8] 1]] r_internal 0 0 'independent low-right half selection failed']
+  [r_ss_distance_model 18446744073709551613 r_none + model]
+  [r_need c [eq [get64 model 0] 18446744073709551614] r_internal 0 0 'independent signed right shift must round down']
+  [r_ss_distance_model 9223372036854775808 9223372036854775808 + model]
+  [r_need c [eq [get64 model 0] r_none] r_internal 0 0 'independent signed minimum distance must saturate without negation overflow'] [ret]
+ ]]
+ [fn r_library_shifts v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'numbers/shifts.trame\']']] [r_t_contracts owner] [r_a_standalone owner]
+  [let s [r_t_session owner 'numbers/shifts.trame']] [let model [r_alloc c 16]]
+  [r_ss_model_controls c model] [r_ss_counts s model] [r_ss_funnels s model] [r_ss_distances s model]
+  [r_t_report owner 'shifts-controls'] [drop model] [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

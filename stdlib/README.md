@@ -13,6 +13,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Base32 and chunked codecs](binary/BASE32.md) | Strict Base32 and Base32hex, integral chunk planning for three radices | [Base32](binary/base32.trame) |
 | [Text-safe bytes](binary/ARMOUR.md) | Strict hexadecimal, padded and unpadded Base64 and Base64url, ASCII classes, case and trimming | [hex](binary/hex.trame), [Base64](binary/base64.trame), [ASCII](text/ascii.trame) |
 | [Byte glob](bytes/GLOB.md) | Validated wildcard and class matching, slash policy, literal quoting, explicit work budget | [glob](bytes/glob.trame) |
+| [Byte classes](bytes/SHIFT.md) | Carry a 64-bit prefix mask across chunks with overlapping or greedy hits | [shift](bytes/shift.trame) |
 | [Literal patterns and fields](bytes/PATTERN.md) | Linear matching with an explicit overlap policy, forward/reverse fields, borrowed words and lines | [pattern](bytes/pattern.trame), [cursors](bytes/fields.trame) |
 | [URI references](identifiers/URI.md) | Borrowed components, checked authorities, port conversion, query fields and reference resolution | [URI](identifiers/uri.trame), [resolve](identifiers/resolve.trame) |
 | [Address values](identifiers/ADDRESS.md) | Strict IPv4 and IPv6, compressed and mapped text, network ranges and common prefixes | [IPv4](identifiers/ipv4.trame), [IPv6](identifiers/ipv6.trame), [prefixes](identifiers/network.trame) |
@@ -32,6 +33,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Scalar spans](text/RUNES.md) | UTF-8 fields, whitespace, slicing, trimming, padding and scalar reversal | [runes](text/runes.trame) |
 | [Text](text/README.md) | Strict UTF-8 and UTF-16, resumable conversion, signed and unsigned integers in bases 2–36 | [UTF-8](text/utf8.trame), [UTF-16](text/utf16.trame), [convert](text/transcode.trame), [unsigned](text/integer.trame), [signed](text/signed.trame) |
 | [Reproducible sampling](random/README.md) | Explicit PCG streams, jump ahead, bounded draws and resumable shuffle | [generator](random/pcg.trame), [sampling](random/sample.trame) |
+| [Shift counts](numbers/SHIFTS.md) | Count checks, exact and wrapping shifts, signed distances and two-word funnels | [shifts](numbers/shifts.trame) |
 | [Numbers](numbers/README.md) | Signed and unsigned checked arithmetic, saturation, rounding, integer roots, rotations, bit fields | [scalar](numbers/scalar.trame), [bits](numbers/bits.trame) |
 | [Fixed point](numbers/FIXED.md) | Signed multiply-divide, exact rescaling, decimal arithmetic and text with nine rounding policies | [fixed](numbers/fixed.trame) |
 | [Exact arithmetic](numbers/ARITHMETIC.md) | Carry and borrow chains, wide multiply/divide, signed rounding, combinations and rational operations | [limbs](numbers/word.trame), [division](numbers/division.trame), [counts](numbers/combinatorics.trame), [ratios](numbers/ratio.trame) |

@@ -1,0 +1,155 @@
+!s1 (name ClassPattern entry match_feed decls [
+  [fn mc_word [ptr u64] [ptr] mc_word_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[index i128]] [cast i128] [i]]
+      [scale [[offset i128]] [mul] [index [i128 '8']]]
+      [locate [[addr ptr]] [off] [p offset]]
+    ] [return_entry ret [addr]]]
+  ]]
+  [fn mc_get [ptr u64] [u64] mc_get_contract [
+    [entry [[p ptr] [i u64]] [
+      [address [[addr ptr]] [call mc_word] [p i]]
+      [read [[value u64]] [load u64] [addr]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn mc_put [ptr u64 u64] [] mc_put_contract [
+    [entry [[p ptr] [i u64] [value u64]] [
+      [address [[addr ptr]] [call mc_word] [p i]]
+      [write [] [store u64] [addr value]]
+    ] [return_entry ret []]]
+  ]]
+  [fn mc_read [ptr u64] [u8] mc_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [extend [[offset i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p offset]]
+      [read [[value u8]] [load u8] [q]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn mc_shape [u64 u64] [bool] mc_shape_contract [
+    [entry [[m u64] [cap u64]] [
+      [minimum [[one bool]] [lt] [[u64 '0'] m]]
+      [maximum [[fit bool]] [le] [m [u64 '64']]]
+      [pattern [[width bool]] [and] [one fit]]
+      [table [[size bool]] [le] [cap [u64 '2305843009213693951']]]
+      [valid [[ok bool]] [and] [width size]]
+    ] [return_entry ret [ok]]]
+  ]]
+  [fn mc_hitbit [u64] [u64] mc_hitbit_contract [
+    [entry [[m u64]] [
+      [index [[i u64]] [sub] [m [u64 '1']]]
+      [distance [[n u8]] [cast u8] [i]]
+      [last [[accept u64]] [shl] [[u64 '1'] n]]
+    ] [return_entry ret [accept]]]
+  ]]
+  [fn mc_advance [u64 u64 u64 bool] [u64 bool] mc_advance_contract [
+    [entry [[mask u64] [bit u64] [state u64] [overlap bool]] [
+      [grow [[shifted u64]] [shl] [state [u8 '1']]]
+      [start [[candidates u64]] [or] [shifted [u64 '1']]]
+      [accept [[partial u64]] [and] [candidates mask]]
+      [last [[final u64]] [and] [partial bit]]
+      [match [[hit bool]] [eq] [final bit]]
+      [short [[low u64]] [sub] [bit [u64 '1']]]
+      [keep [[pending u64]] [and] [partial low]]
+      [possible [[carry bool]] [select] [hit overlap [bool +]]]
+      [greedy [[next u64]] [select] [carry pending [u64 '0']]]
+    ] [return_entry ret [next hit]]]
+  ]]
+  [fn match_step [u64 u64 u64 bool] [u16 u64 bool] match_step_contract [
+    [entry [[mask u64] [m u64] [state u64] [overlap bool]] [
+      [shape [[ok bool]] [call mc_shape] [m [u64 '256']]]
+    ] [check_entry if ok [verify [mask m state overlap]] [bad []]]]
+    [verify [[mask u64] [m u64] [state u64] [overlap bool]] [
+      [test [[bit u64]] [call mc_hitbit] [m]]
+      [valid [[small bool]] [lt] [state bit]]
+    ] [check_verify if small [update [mask bit state overlap]] [bad []]]]
+    [update [[mask u64] [bit u64] [state u64] [overlap bool]] [
+      [advance [[next u64] [hit bool]] [call mc_advance] [mask bit state overlap]]
+    ] [return_update ret [[u16 '0'] next hit]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u64 '0'] [bool -]]]]
+  ]]
+  [fn match_feed [ptr u64 u64 u64 bool ptr u64] [u16 u64 u64 u64 u64] match_feed_contract [
+    [entry [[table ptr] [cap u64] [m u64] [state u64] [overlap bool] [p ptr] [n u64]] [
+      [shape [[ok bool]] [call mc_shape] [m cap]]
+    ] [check_entry if ok [verify [table cap m state overlap p n]] [bad [[u16 '3']]]]]
+    [verify [[table ptr] [cap u64] [m u64] [state u64] [overlap bool] [p ptr] [n u64]] [
+      [accept [[bit u64]] [call mc_hitbit] [m]]
+      [valid [[small bool]] [lt] [state bit]]
+    ] [check_verify if small [space [table cap bit state overlap p n]] [bad [[u16 '3']]]]]
+    [space [[table ptr] [cap u64] [bit u64] [state u64] [overlap bool] [p ptr] [n u64]] [
+      [minimum [[room bool]] [le] [[u64 '256'] cap]]
+    ] [check_space if room [scan [table bit state overlap p n [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]] [bad [[u16 '2']]]]]
+    [scan [[table ptr] [bit u64] [state u64] [overlap bool] [p ptr] [n u64] [i u64] [first u64] [last u64] [count u64]] [
+      [pending [[more bool]] [lt] [i n]]
+    ] [check_scan if more [step [table bit state overlap p n i first last count]] [done [state first last count]]]]
+    [step [[table ptr] [bit u64] [state u64] [overlap bool] [p ptr] [n u64] [i u64] [first u64] [last u64] [count u64]] [
+      [read [[c u8]] [call mc_read] [p i]]
+      [position [[x u64]] [cast u64] [c]]
+      [row [[mask u64]] [call mc_get] [table x]]
+      [update [[next u64] [hit bool]] [call mc_advance] [mask bit state overlap]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [latest [[end u64]] [select] [hit j last]]
+      [empty [[none bool]] [eq] [count [u64 '0']]]
+      [earliest [[begin u64]] [select] [none end first]]
+      [increment [[increment u64]] [select] [hit [u64 '1'] [u64 '0']]]
+      [matches [[total u64]] [add] [count increment]]
+    ] [to_step go [scan [table bit next overlap p n j begin end total]]]]
+    [done [[state u64] [first u64] [last u64] [count u64]] [] [return_done ret [[u16 '0'] state first last count]]]
+    [bad [[s u16]] [] [return_bad ret [s [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn mc_toggle [ptr u64 u64] [] mc_toggle_contract [
+    [entry [[table ptr] [i u64] [bit u64]] [
+      [read [[was u64]] [call mc_get] [table i]]
+      [invert [[next u64]] [xor] [was bit]]
+      [write [] [call mc_put] [table i next]]
+    ] [return_entry ret []]]
+  ]]
+  [fn match_masks [ptr ptr u64 ptr u64] [u16] match_masks_contract [
+    [entry [[lo ptr] [hi ptr] [m u64] [table ptr] [cap u64]] [
+      [shape [[ok bool]] [call mc_shape] [m cap]]
+    ] [check_entry if ok [space [lo hi m table cap]] [bad [[u16 '3']]]]]
+    [space [[lo ptr] [hi ptr] [m u64] [table ptr] [cap u64]] [
+      [room [[enough bool]] [le] [[u64 '256'] cap]]
+    ] [check_space if enough [validate [lo hi m table [u64 '0']]] [bad [[u16 '2']]]]]
+    [validate [[lo ptr] [hi ptr] [m u64] [table ptr] [i u64]] [
+      [left [[a u8]] [call mc_read] [lo i]]
+      [right [[b u8]] [call mc_read] [hi i]]
+      [ordered [[valid bool]] [le] [a b]]
+    ] [check_validate if valid [advance [lo hi m table i]] [bad [[u16 '4']]]]]
+    [advance [[lo ptr] [hi ptr] [m u64] [table ptr] [i u64]] [
+      [increase [[j u64]] [add] [i [u64 '1']]]
+      [range [[more bool]] [lt] [j m]]
+    ] [check_advance if more [validate [lo hi m table j]] [clear [lo hi m table [u64 '0']]]]]
+    [clear [[lo ptr] [hi ptr] [m u64] [table ptr] [i u64]] [
+      [reset [] [call mc_put] [table i [u64 '0']]]
+      [increment [[j u64]] [add] [i [u64 '1']]]
+      [again [[more bool]] [lt] [j [u64 '256']]]
+    ] [check_clear if more [clear [lo hi m table j]] [endpoints [lo hi m table [u64 '0']]]]]
+    [endpoints [[lo ptr] [hi ptr] [m u64] [table ptr] [i u64]] [
+      [start [[x u8]] [call mc_read] [lo i]]
+      [stop [[y u8]] [call mc_read] [hi i]]
+      [lower [[a u64]] [cast u64] [x]]
+      [upper [[b u64]] [cast u64] [y]]
+      [past [[end u64]] [add] [b [u64 '1']]]
+      [distance [[shift u8]] [cast u8] [i]]
+      [column [[bit u64]] [shl] [[u64 '1'] shift]]
+      [toggle_on [] [call mc_toggle] [table a bit]]
+      [within [[inside bool]] [lt] [end [u64 '256']]]
+    ] [check_endpoints if inside [close [lo hi m table i bit end]] [next [lo hi m table i]]]]
+    [close [[lo ptr] [hi ptr] [m u64] [table ptr] [i u64] [bit u64] [end u64]] [
+      [toggle_off [] [call mc_toggle] [table end bit]]
+    ] [to_close go [next [lo hi m table i]]]]
+    [next [[lo ptr] [hi ptr] [m u64] [table ptr] [i u64]] [
+      [next_range [[j u64]] [add] [i [u64 '1']]]
+      [repeat [[more bool]] [lt] [j m]]
+    ] [check_next if more [endpoints [lo hi m table j]] [prefix [table [u64 '0'] [u64 '0']]]]]
+    [prefix [[table ptr] [i u64] [active u64]] [
+      [read [[toggles u64]] [call mc_get] [table i]]
+      [switch [[row u64]] [xor] [active toggles]]
+      [write [] [call mc_put] [table i row]]
+      [following [[j u64]] [add] [i [u64 '1']]]
+      [finish [[more bool]] [lt] [j [u64 '256']]]
+    ] [check_prefix if more [prefix [table j row]] [done []]]]
+    [done [] [] [return_done ret [[u16 '0']]]]
+    [bad [[s u16]] [] [return_bad ret [s]]]
+  ]]
+])

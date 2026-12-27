@@ -1,0 +1,128 @@
+!s1 (name ShiftCounts entry checked_shl decls [
+  [fn overflowing_shl [u64 u64] [u64 bool] overflowing_shl_contract [
+    [entry [[x u64] [k u64]] [
+      [reduce [[residue u64]] [and] [k [u64 '63']]]
+      [amount [[n u8]] [cast u8] [residue]]
+      [apply [[value u64]] [shl] [x n]]
+      [range [[wrapped bool]] [le] [[u64 '64'] k]]
+    ] [return_entry ret [value wrapped]]]
+  ]]
+  [fn checked_shl [u64 u64] [u64 bool] checked_shl_contract [
+    [entry [[x u64] [k u64]] [
+      [shift [[raw u64] [over bool]] [call overflowing_shl] [x k]]
+      [success [[ok bool]] [eq] [over [bool -]]]
+      [result [[value u64]] [select] [ok raw [u64 '0']]]
+    ] [return_entry ret [value ok]]]
+  ]]
+  [fn shl_exact [u64 u64] [u64 bool] shl_exact_contract [
+    [entry [[x u64] [k u64]] [
+      [shift [[raw u64] [valid bool]] [call checked_shl] [x k]]
+      [reduce [[residue u64]] [and] [k [u64 '63']]]
+      [amount [[n u8]] [cast u8] [residue]]
+      [reverse [[back u64]] [lsr] [raw n]]
+      [lossless [[equal bool]] [eq] [back x]]
+      [accept [[ok bool]] [and] [valid equal]]
+      [result [[value u64]] [select] [ok raw [u64 '0']]]
+    ] [return_entry ret [value ok]]]
+  ]]
+  [fn funnel_shl [u64 u64 u64] [u64 bool] funnel_shl_contract [
+    [entry [[high u64] [low u64] [k u64]] [
+      [range [[valid bool]] [lt] [k [u64 '64']]]
+    ] [check_entry if valid [shift [high low k]] [bad []]]]
+    [shift [[high u64] [low u64] [k u64]] [
+      [amount [[n u8]] [cast u8] [k]]
+      [inverse [[other u8]] [sub] [[u8 '63'] n]]
+      [move [[a u64]] [shl] [high n]]
+      [head [[prefix u64]] [lsr] [low [u8 '1']]]
+      [rest [[b u64]] [lsr] [prefix other]]
+      [join [[value u64]] [or] [a b]]
+    ] [return_shift ret [value [bool +]]]]
+    [bad [] [] [return_bad ret [[u64 '0'] [bool -]]]]
+  ]]
+  [fn overflowing_shr [u64 u64] [u64 bool] overflowing_shr_contract [
+    [entry [[x u64] [k u64]] [
+      [reduce [[residue u64]] [and] [k [u64 '63']]]
+      [amount [[n u8]] [cast u8] [residue]]
+      [apply [[value u64]] [lsr] [x n]]
+      [range [[wrapped bool]] [le] [[u64 '64'] k]]
+    ] [return_entry ret [value wrapped]]]
+  ]]
+  [fn checked_shr [u64 u64] [u64 bool] checked_shr_contract [
+    [entry [[x u64] [k u64]] [
+      [shift [[raw u64] [over bool]] [call overflowing_shr] [x k]]
+      [success [[ok bool]] [eq] [over [bool -]]]
+      [result [[value u64]] [select] [ok raw [u64 '0']]]
+    ] [return_entry ret [value ok]]]
+  ]]
+  [fn shr_exact [u64 u64] [u64 bool] shr_exact_contract [
+    [entry [[x u64] [k u64]] [
+      [shift [[raw u64] [valid bool]] [call checked_shr] [x k]]
+      [reduce [[residue u64]] [and] [k [u64 '63']]]
+      [amount [[n u8]] [cast u8] [residue]]
+      [reverse [[back u64]] [shl] [raw n]]
+      [lossless [[equal bool]] [eq] [back x]]
+      [accept [[ok bool]] [and] [valid equal]]
+      [result [[value u64]] [select] [ok raw [u64 '0']]]
+    ] [return_entry ret [value ok]]]
+  ]]
+  [fn funnel_shr [u64 u64 u64] [u64 bool] funnel_shr_contract [
+    [entry [[high u64] [low u64] [k u64]] [
+      [range [[valid bool]] [lt] [k [u64 '64']]]
+    ] [check_entry if valid [shift [high low k]] [bad []]]]
+    [shift [[high u64] [low u64] [k u64]] [
+      [amount [[n u8]] [cast u8] [k]]
+      [inverse [[other u8]] [sub] [[u8 '63'] n]]
+      [move [[a u64]] [lsr] [low n]]
+      [head [[prefix u64]] [shl] [high [u8 '1']]]
+      [rest [[b u64]] [shl] [prefix other]]
+      [join [[value u64]] [or] [a b]]
+    ] [return_shift ret [value [bool +]]]]
+    [bad [] [] [return_bad ret [[u64 '0'] [bool -]]]]
+  ]]
+  [fn shift_u64 [u64 i64] [u64] shift_u64_contract [
+    [entry [[x u64] [delta i64]] [
+      [back [[negative bool]] [lt] [delta [i64 '0']]]
+    ] [check_entry if negative [right [x delta]] [left [x delta]]]]
+    [left [[x u64] [k i64]] [
+      [bound [[small bool]] [lt] [k [i64 '64']]]
+    ] [check_left if small [grow [x k]] [zero []]]]
+    [grow [[x u64] [k i64]] [
+      [count [[n u8]] [cast u8] [k]]
+      [increase [[y u64]] [shl] [x n]]
+    ] [return_grow ret [y]]]
+    [zero [] [] [return_zero ret [[u64 '0']]]]
+    [right [[x u64] [k i64]] [
+      [limit [[small bool]] [lt] [[i64 '-64'] k]]
+    ] [check_right if small [shrink [x k]] [full [x]]]]
+    [shrink [[x u64] [k i64]] [
+      [negate [[d i64]] [sub] [[i64 '0'] k]]
+      [amount [[n u8]] [cast u8] [d]]
+      [decrease [[y u64]] [lsr] [x n]]
+    ] [return_shrink ret [y]]]
+    [full [[x u64]] [] [return_full ret [[u64 '0']]]]
+  ]]
+  [fn shift_i64 [i64 i64] [i64] shift_i64_contract [
+    [entry [[x i64] [delta i64]] [
+      [back [[negative bool]] [lt] [delta [i64 '0']]]
+    ] [check_entry if negative [right [x delta]] [left [x delta]]]]
+    [left [[x i64] [k i64]] [
+      [bound [[small bool]] [lt] [k [i64 '64']]]
+    ] [check_left if small [grow [x k]] [zero []]]]
+    [grow [[x i64] [k i64]] [
+      [count [[n u8]] [cast u8] [k]]
+      [increase [[y i64]] [shl] [x n]]
+    ] [return_grow ret [y]]]
+    [zero [] [] [return_zero ret [[i64 '0']]]]
+    [right [[x i64] [k i64]] [
+      [limit [[small bool]] [lt] [[i64 '-64'] k]]
+    ] [check_right if small [shrink [x k]] [full [x]]]]
+    [shrink [[x i64] [k i64]] [
+      [negate [[d i64]] [sub] [[i64 '0'] k]]
+      [amount [[n u8]] [cast u8] [d]]
+      [decrease [[y i64]] [asr] [x n]]
+    ] [return_shrink ret [y]]]
+    [full [[x i64]] [
+      [sign [[fill i64]] [asr] [x [u8 '63']]]
+    ] [return_full ret [fill]]]
+  ]]
+])
