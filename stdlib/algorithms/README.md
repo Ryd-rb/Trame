@@ -1,6 +1,6 @@
 # Algorithms on u64 slices
 
-[Porting from another library](SLICES.md) · [Look up a strided key](COLUMNS.md) · [Find words and runs](OCCURRENCES.md)
+[Porting from another library](SLICES.md) · [Splice words in place](SPLICE.md) · [Look up a strided key](COLUMNS.md) · [Find words and runs](OCCURRENCES.md)
 
 The modules here stand alone: no imports, recursion, dynamic allocation or caller scratch. For two inputs, separate output, partition or stable key/payload sorting with explicit scratch, see [ordered slices](ORDERED.md). Use the whole file or [select](../SELECTION.md) specific operations. Import `NAME procedure NAME_contract`. Names without a public row below are private helpers.
 

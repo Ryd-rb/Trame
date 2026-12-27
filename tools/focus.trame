@@ -213,9 +213,9 @@
     [return output]
   ]]
   [fn cv_main v [] [
-    [d_check [ge [os_argc] 2] 'focus SOURCE [--check FILE] [[--local] DECL ... | --block FUNCTION LABEL | --plan FN ... | --explain FN ... | --library PLAN | --bundle [PROVIDER ...] | --compose PLAN [PROVIDER ...] | --account PRODUCT | --suggest-binary PRODUCT PIN] [--entry FN] [--also FN]... [--limits FILE | --suggest-limits] [--why NAME]']
+    [d_check [ge [os_argc] 2] 'focus SOURCE [--check FILE] [[--local] DECL ... | --block FUNCTION LABEL | --plan FN ... | --explain FN ... | --library PLAN | --bundle [PROVIDER ...] | --compose PLAN [PROVIDER ...] | --account PRODUCT | --suggest-binary PRODUCT PIN] [--entry FN] [--also FN]... [--keep MODULE FN]... [--limits FILE | --suggest-limits] [--why NAME]']
     [let names [t_list]] [let check nil] [let local -] [let block -]
-    [let library nil] [let limits nil] [let suggest -] [let why nil] [let chosen nil] [let extras nil]
+    [let library nil] [let limits nil] [let suggest -] [let why nil] [let chosen nil] [let extras nil] [let kept nil]
     [let i 2]
     [while [lt i [os_argc]] [
       [let value [os_arg i]]
@@ -237,6 +237,13 @@
         [if [eq extras nil] [[set extras [t_list]]]]
         [t_push extras extra] [continue]
       ]]
+      [if [t_eq value '--keep'] [
+        [d_check [lt [add i 1] [os_argc]] 'missing provider root']
+        [let provider [os_arg i]] [let operation [os_arg [add i 1]]] [set i [add i 2]]
+        [d_check [both [t_ident provider] [t_ident operation]] 'invalid provider root']
+        [if [eq kept nil] [[set kept [t_list]]]]
+        [t_push kept [j_strings [t_pair provider operation]]] [continue]
+      ]]
       [if [t_eq value '--why'] [
         [d_check [and [eq why nil] [lt i [os_argc]]] 'expected one dependency name']
         [set why [os_arg i]] [set i [add i 1]]
@@ -257,7 +264,7 @@
       [d_try [not [t_first value '-']] 'duplicate or unknown option' value]
       [t_push names value]
     ]]
-    [if [or [ne chosen nil] [ne extras nil]] [[d_check [both [ne library nil] [t_word_in library '--bundle --compose']] 'entry selection requires --bundle or --compose']]]
+    [if [or [ne kept nil] [or [ne chosen nil] [ne extras nil]]] [[d_check [both [ne library nil] [t_word_in library '--bundle --compose']] 'entry selection requires --bundle or --compose']]]
     [if [ne why nil] [
       [d_check [both [ne library nil] [t_word_in library '--plan --bundle']] 'dependency paths require --plan or --bundle']
       [d_check [not suggest] 'choose a dependency path or a suggestion']
@@ -282,7 +289,8 @@
         [set plan [d_read [getm args 0] 4194304]]
         [set args [t_between args 1 [len args]]]
       ]]
-      [set bytes [cv_bundle raw args plan limits suggest why chosen extras]]
+      [let providers [select [eq kept nil] [t_empty] [t_items kept]]]
+      [set bytes [cv_bundle raw args plan limits suggest why chosen extras providers]]
     ] [
       [if [both [ne library nil] [t_eq library '--account']] [
         [set bytes [cv_account raw args limits]]

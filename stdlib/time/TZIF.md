@@ -24,4 +24,4 @@ Pass `starts,offsets,cap,rows,stop` unchanged to [zone_local or zone_candidates]
 5. **1** for unavailable history. With transitions, require `stop` **at or before** the final transition. That final second itself is not covered; never extrapolate. Without transitions require an absent or empty footer. An exact designation `-00` active during any part of the window also refuses it.
 6. **2** for a short destination; return the exact required row count.
 
-Memory faults remain faults. A caller that wants recurring future times, leap adjustments or a larger format profile must use a separate explicit provider. This is not a general-purpose validator for the full RFC.
+Memory faults remain faults. A caller that wants recurring future times, leap adjustments or a larger format profile must use a separate explicit provider. For one independently decoded annual transition, use [recurrence](RECURRENCE.md#decoded-time-changes). This is not a general-purpose validator for the full RFC.

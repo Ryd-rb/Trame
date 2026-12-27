@@ -96,6 +96,7 @@ By contrast, `json_pointer` resolves a path against a document. It needs all fiv
 | [text/seek](text/seek.trame) | `utf8_bounds` `utf8_locate` `utf8_previous` `utf8_steps` | `text/utf8` |
 | [text/signed](text/signed.trame) | `format_i64` `i64_width` `parse_i64` | `text/integer` |
 | [text/transcode](text/transcode.trame) | `utf16_to_utf8` `utf8_to_utf16` | `text/utf16` `text/utf8` |
+| [time/recurrence](time/recurrence.trame) | `day_ordinal` `ordinal_day` `rule_day` `rule_stamp` `shift_month` `weekday_in_month` | `time/civil` |
 | [time/stamp](time/stamp.trame) | `date_read` `date_write` | `time/civil` |
 | [time/stamp](time/stamp.trame) | `stamp_read` `stamp_write` | `time/civil` `time/clock` |
 | [time/tzif](time/tzif.trame) | `tzif_rows` `tzif_window` | `binary/endian` |
