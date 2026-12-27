@@ -55,7 +55,8 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Traversal](algorithms/ITERATE.md) | Chain and Cartesian positions, enumeration, zip longest, groups and positional combinations | [iterate](algorithms/iterate.trame) |
 | [Direct-call policies](algorithms/WALK.md) | Resumable map/filter, stable compaction and early-stop folds with replaceable providers | [walk](algorithms/walk.trame), [policies](algorithms/policy.trame) |
 | [Ranges and reductions](algorithms/README.md#ranges-and-reductions) | Chunk and window bounds, strict zip, checked sums, differences, extrema indices and progression fill | [views](algorithms/views.trame), [reduce](algorithms/reduce.trame) |
-| [Slice algorithms](algorithms/README.md) | Equal ranges, sorted prefix, reverse, rotate, adjacent deduplication, next permutation and in-place sort | [bounds](algorithms/bounds.trame), [sequence](algorithms/sequence.trame), [sort](algorithms/sort.trame) |
+| [Slice algorithms](algorithms/README.md) · [Porting map](algorithms/SLICES.md) | Equal ranges, sorted prefix, reverse, rotate, adjacent deduplication, next permutation and in-place sort | [bounds](algorithms/bounds.trame), [sequence](algorithms/sequence.trame), [sort](algorithms/sort.trame) |
+| [Column search](algorithms/COLUMNS.md) | Ascending and descending key cuts, duplicate ranges and ordered query batches | [columns](algorithms/columns.trame) |
 | [Stable multi-key order](algorithms/RADIX.md) | Strided columns and incoming tie order, constant digits skipped | [radix](algorithms/radix.trame) |
 | [Indirect order](algorithms/INDIRECT.md) | Stable row indices, top k, rank, selection, validation and keyed lookup | [indirect](algorithms/indirect.trame) |
 | [Strided matrices](algorithms/MATRIX.md) | Validate views, transpose, broadcast, reverse axes and multiply by a vector with a checked prefix | [matrix](algorithms/matrix.trame) |
@@ -96,6 +97,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Decimal grouping](text/GROUPING.md) | Explicit primary, repeated and minimum group sizes, UTF-8 separator, canonical read/write | [grouping](text/grouping.trame) |
 | [Exact variance and frequencies](algorithms/MOMENTS.md) | Merge u32 moments, return sample or population variance as a fraction, count modes and histogram bins | [moments](algorithms/moments.trame) |
 | [Order statistics](algorithms/STATISTICS.md) | Nth selection, smallest k, exact quantiles, median, mean and checked product/dot | [select](algorithms/select.trame), [fold](algorithms/fold.trame) |
+| [Word search](algorithms/OCCURRENCES.md) | Directional scans, repeated values and scratch-free contiguous matches | [occurrences](algorithms/occurrences.trame) |
 | [Sequence matching](algorithms/SEQUENCES.md) | Earliest witnesses, stable partition, common subsequences and runs, budgeted edit distance | [subsequence](algorithms/subsequence.trame), [distance](algorithms/distance.trame) |
 | [Ordered slices](algorithms/ORDERED.md) | Stable key/payload sort, multiset arithmetic, containment, mismatch, prefix/suffix tests and partition | [merge](algorithms/multiset.trame), [compare](algorithms/compare.trame), [pairs](algorithms/stable.trame) |
 | [Ordered collections](collections/README.md) | Sorted set, lower bounds, ordered key/value lookup, packed bitset and set algebra | [set](collections/vector.trame), [map](collections/ordered_map.trame), [bitset](collections/bitset.trame) |
