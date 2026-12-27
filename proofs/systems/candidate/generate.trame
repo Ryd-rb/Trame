@@ -25,7 +25,12 @@
   [ret]
  ]]
  [fn ap_argument v [q:m args row:m i] [
-  [let p [getm q 0]] [let magnitude [r_bytes_copy [getm p 0] row [mul i r_big_stride] r_big_stride]]
+  [let p [getm q 0]] [let used [r_big_used row i]]
+  [if [eq used 0] [[r_p_push p args [r_p_text p '0']] [ret]]]
+  [if [both [eq used 1] [eq [r_big_limb row i 0] 1]] [
+   [r_sc_tick q 1] [r_p_push p args [r_p_text p '1']] [ret]
+  ]]
+  [let magnitude [r_bytes_copy [getm p 0] row [mul i r_big_stride] r_big_stride]]
   [put64 magnitude 8 0] [let decimal [r_sc_big_text q magnitude]] [drop magnitude]
   [r_p_push p args [r_p_text p decimal]] [drop decimal] [ret]
  ]]
