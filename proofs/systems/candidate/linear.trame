@@ -4,19 +4,26 @@
   [r_sc_tick q [ap_columns n]]
   [return [r_alloc [getm [getm q 0] 0] [mul [ap_columns n] r_big_stride]]]
  ]]
+ [fn ap_scale v [q:m row:m n] [
+  [let c [getm [getm q 0] 0]]
+  [let factor [add n 1]] [let temp [add n 2]]
+  [for i 0 [add n 1] [
+   [r_sc_tick q [mul [r_big_used row i] [r_big_used row factor]]]
+   [r_big_product c row temp i factor] [r_big_copy row i temp]
+  ]]
+  [ret]
+ ]]
  [fn ap_combine v [q:m left:m right:m n product:b minus:b] [
   [let c [getm [getm q 0] 0]]
   [let factor [add n 1]] [let temp [add n 2]]
-  [if product [[copy left [mul factor r_big_stride] right [mul n r_big_stride] r_big_stride]]]
-  [for i 0 [add n 1] [
-   [if product [
-    [r_sc_tick q [mul [r_big_used left i] [r_big_used left factor]]]
-    [r_big_product c left temp i factor]
-   ] [
+  [if product [
+   [copy left [mul factor r_big_stride] right [mul n r_big_stride] r_big_stride]
+   [ap_scale q left n]
+  ] [
+   [for i 0 [add n 1] [
     [copy left [mul factor r_big_stride] right [mul i r_big_stride] r_big_stride]
-    [r_big_add c left temp i factor minus]
+    [r_big_add c left temp i factor minus] [r_big_copy left i temp]
    ]]
-   [r_big_copy left i temp]
   ]]
   [drop right] [ret]
  ]]
@@ -30,9 +37,41 @@
   [r_need [getm p 0] [lt index n] r_invalid 0 index 'free variable in arithmetic goal']
   [return index]
  ]]
+ [fn ap_visit v [q:m depth] [
+  [r_sc_tick q 1]
+  [r_need [getm [getm q 0] 0] [le depth 64] r_unsupported 0 depth 'arithmetic term exceeds candidate depth'] [ret]
+ ]]
+ [fn ap_leaf b [p:m node product:b] [
+  [return [either [r_p_form p node 'z' 2] [both [not product] [r_p_form p node 'v' 2]]]]
+ ]]
+ [fn ap_pair m [q:m first second n depth product:b minus:b] [
+  [let p [getm q 0]] [let c [getm p 0]]
+  [let tail [ap_leaf p second product]]
+  [let reverse [both [not tail] [ap_leaf p first product]]]
+  [let row nil]
+  [if [not reverse] [[set row [ap_term q first n depth]]]]
+  [if [not [or tail reverse]] [
+   [ap_combine q row [ap_term q second n depth] n product minus] [return row]
+  ]]
+  [let leaf [select reverse first second]] [let column n] [let literal nil]
+  [ap_visit q depth]
+  [if [r_p_form p leaf 'z' 2] [[set literal [ap_literal q leaf]]] [[set column [ap_variable p leaf n]]]]
+  [r_sc_tick q [ap_columns n]]
+  [if reverse [[set row [ap_term q second n depth]]]]
+  [let value [add n 1]] [let temp [add n 2]]
+  [if [eq literal nil] [[r_big_small row value 1]] [[copy row [mul value r_big_stride] literal 0 r_big_stride] [drop literal]]]
+  [if product [[ap_scale q row n] [return row]]]
+  [if [both reverse minus] [
+   [for i 0 [add n 1] [
+    [let used [r_big_used row i]]
+    [if [ne used 0] [[r_big_header row i used [not [r_big_negative row i]]]]]
+   ]]
+  ]]
+  [r_big_add c row temp column value [both minus [not reverse]]]
+  [r_big_copy row column temp] [return row]
+ ]]
  [fn ap_term m [q:m node n depth] [
-  [let p [getm q 0]] [let c [getm p 0]] [r_sc_tick q 1]
-  [r_need c [le depth 64] r_unsupported 0 depth 'arithmetic term exceeds candidate depth']
+  [let p [getm q 0]] [let c [getm p 0]] [ap_visit q depth]
   [if [r_p_form p node 'toZ' 2] [
    [let natural [r_p_at p node 1]] [let steps 0]
    [while [r_p_form p natural 'succ' 2] [
@@ -69,14 +108,11 @@
     [set first second] [set second [r_p_at p node 1]]
    ]]
   ]]
-  [let left [ap_term q first n [add depth 1]]]
-  [let right [ap_term q second n [add depth 1]]]
-  [ap_combine q left right n times minus] [return left]
+  [return [ap_pair q first second n [add depth 1] times minus]]
  ]]
  [fn ap_difference m [q:m formula n] [
   [let p [getm q 0]]
-  [let row [ap_term q [r_p_at p formula 2] n 0]]
-  [ap_combine q row [ap_term q [r_p_at p formula 1] n 0] n - +]
+  [let row [ap_pair q [r_p_at p formula 2] [r_p_at p formula 1] n 0 - +]]
   [if [r_p_form p formula 'lt' 3] [
    [r_big_small row [add n 1] 1]
    [r_big_add [getm p 0] row [add n 2] n [add n 1] +]

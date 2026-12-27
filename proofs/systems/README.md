@@ -343,7 +343,16 @@ one nonzero variable coefficient, +1 or −1. `ap_interval` returns the
 variable index and sign as a key (or `r_none` for a constant). Callers
 consume the constant in slot zero of the exact-integer workspace before
 reusing it. Search still charges for two full rows.
-Compound terms and variable pairs still use full affine rows.
+
+For general affine expressions, [the writer](candidate/linear.trame)
+keeps just one row for a sum or difference if an operand is a literal
+or a variable. It updates the constant or the variable's coefficient
+in that row. For `leaf − expression` it first negates every nonzero
+coefficient of the expression, including the constant. A literal factor
+uses the row's scratch space to scale all columns. Two compound operands
+still need separate rows. Empty domains **and** empty hypotheses need no
+interval table. These shortcuts retain operand validation, term depth,
+exact integer limits and the full search charge, including skipped rows.
 
 The package is under `products/arithmetic`, `products/reduced` (opt-in elision)
 or `products/store`. Never deliver the
