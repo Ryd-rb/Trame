@@ -225,7 +225,7 @@
     ]]
     [return [t_pair result record]]
   ]]
-  [fn cv_reason m [reports:m bundled:b wanted:m plan:m limits:m] [
+  [fn cv_reason m [reports:m bundled:b wanted:m plan:m limits:m kept:m] [
     [let edges [t_table]] [let where [t_table]]
     [for i 0 [len reports] [
       [let report [getm reports i]] [let part [j_get report 'plan']]
@@ -246,6 +246,10 @@
     [let roots [j_texts [j_get [j_get client 'plan'] 'roots']]]
     [let parent [t_table]]
     [for i 0 [len roots] [[t_insert parent [getm roots i] [getm roots i]]]]
+    [for i 0 [len kept] [
+      [let name [cv_id [j_items [getm kept i]] 1]]
+      [t_insert parent name name]
+    ]]
     [let queue [getm parent 0]] [let i 0]
     [while [not [t_contains_key parent wanted]] [
       [d_check [lt i [t_size queue]] 'selected declaration has no source path']
@@ -278,19 +282,19 @@
       [let imports [j_texts [j_get report 'imports']]] [let ops [j_texts [j_get report 'operations']]]
       [return [cv_suggest [len [getm projection 0]] [j_num report 'functions'] imports ops [t_one report]]]
     ]]
-    [if [ne why nil] [[return [cv_reason [t_one report] - why [j_encode [j_get report 'plan']] limits]]]]
+    [if [ne why nil] [[return [cv_reason [t_one report] - why [j_encode [j_get report 'plan']] limits [t_empty]]]]]
     [let actual [j_encode report]]
     [if [eq plan nil] [[return actual]]]
     [d_identical actual plan 'stale or modified library plan']
     [return [getm projection 0]]
   ]]
-  [fn cv_providers m [sources:m modules:m] [
-    [let names [t_table]] [let catalog [t_table]]
+  [fn cv_providers m [sources:m modules:m slots:m] [
+    [let catalog [t_table]]
     [for i 0 [len sources] [
       [let root [cv_source [getm sources i]]]
       [putm modules i root]
       [let name [cv_name [j_get root 'name']]]
-      [t_insert names name name]
+      [t_insert slots name name]
       [if [eq [add i 1] [len sources]] [[continue]]]
       [let decls [j_list root 'decls']]
       [for k 0 [len decls] [
@@ -322,7 +326,7 @@
       [t_push bindings [j_record 'consumer name contract provider' edge]]
     ]]
   ]]
-  [fn cv_bundle m [client:m paths:m plan:m limits:m suggest:b why:m chosen:m extras:m] [
+  [fn cv_bundle m [client:m paths:m plan:m limits:m suggest:b why:m chosen:m extras:m kept:m] [
     [let n [len paths]]
     [d_check [lt n 64] 'bundle exceeds 64 modules']
     [let count [add n 1]]
@@ -335,7 +339,8 @@
     ]]
     [putm sources n client]
     [let modules [refs count]]
-    [let catalog [cv_providers sources modules]]
+    [let slots [t_table]]
+    [let catalog [cv_providers sources modules slots]]
     [let roots [refs count]] [let reports [refs count]] [let bindings [t_list]]
     [for i 0 count [[putm roots i [t_table]]]]
     [let app [getm modules n]]
@@ -349,6 +354,14 @@
         [t_insert local name name]
       ]]
       [t_free extras]
+    ]]
+    [for i 0 [len kept] [
+      [let pair [j_items [getm kept i]]]
+      [let owner [cv_id pair 0]] [let name [cv_id pair 1]]
+      [let at [t_slot slots owner]]
+      [d_try [lt at count] 'unknown provider module' owner]
+      [d_try [lt at n] 'not a provider module' owner]
+      [t_insert [getm roots at] name name]
     ]]
     [for step 0 count [
       [let i [sub n step]] [let root [getm modules i]]
@@ -382,7 +395,12 @@
     [let names [t_keys functions]] [let imports [t_order [t_keys edges]]] [let codes [t_order [t_keys ops]]]
     [if [ne limits nil] [[cv_limits limits [len result] [len names] names imports codes reports]]]
     [let record [j_map]]
-    [j_text record 'format' 'trame.bundle-plan/1']
+    [if [eq [len kept] 0] [
+      [j_text record 'format' 'trame.bundle-plan/1']
+    ] [
+      [j_text record 'format' 'trame.bundle-plan/2']
+      [j_array record 'kept' kept]
+    ]]
     [j_array record 'modules' reports] [j_array record 'bindings' [t_items bindings]]
     [j_put record 'functions' [j_strings names]]
     [j_put record 'imports' [j_strings imports]] [j_put record 'operations' [j_strings codes]]
@@ -390,7 +408,7 @@
     [j_put record 'output' [j_pin 'output' result]]
     [let actual [j_encode record]]
     [d_check [le [len actual] 4194304] 'bundle plan exceeds 4 MiB']
-    [if [ne why nil] [[return [cv_reason reports + why actual limits]]]]
+    [if [ne why nil] [[return [cv_reason reports + why actual limits kept]]]]
     [if suggest [[return [cv_suggest [len result] [len names] imports codes reports]]]]
     [if [eq plan nil] [[return actual]]]
     [d_identical actual plan 'stale or modified bundle plan']

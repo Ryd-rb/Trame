@@ -68,10 +68,17 @@ pins the exact policy bytes. A source budget is not a binary size limit.
 By default the source's declared entry is the only client root. To
 choose a different primary function add `--entry NAME`. To keep more
 operations, repeat `--also NAME` once per additional function. Use the
-same options and order on `--bundle` and `--compose`. Every root must be
+same options and order on `--bundle` and `--compose`. Each client root must be
 a distinct definition in that client, not an import. Only the primary
 becomes the module entry; shared dependencies appear once. Review the
 client's ordered roots in the plan even when the emitted bytes agree.
+
+To include additional provider definitions, repeat `--keep MODULE FN`
+with the declared name of an explicitly listed provider and its local
+function. This does not invent an import or change the entry. Review
+the ordered pairs in `kept` (`trame.bundle-plan/2`) and repeat them
+when composing. Without that option the plan remains version 1.
+[Example and path priority](../../stdlib/SELECTION.md#keep-a-definition-from-another-module).
 
 For per-function rules, change the source policy format to
 `trame.library-limits/2` and add a required `procedures` list.

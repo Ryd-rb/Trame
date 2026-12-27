@@ -1,6 +1,6 @@
 # Trame standard library
 
-[Compare capabilities and pick the next task](ROADMAP.md) · [Find a Rust, C++ or Python name](CROSSWALK.md) · [Select only the functions you need](SELECTION.md) · [Look up a procedure’s provider files](PROVIDERS.md)
+[Compare capabilities and pick the next task](ROADMAP.md) · [Find a Rust, C++ or Python name](CROSSWALK.md) · [Select only the functions you need](SELECTION.md) · [Look up a procedure’s provider files](PROVIDERS.md) · [Compare logical work](COSTS.md)
 
 The implementations are compact UM-S source files. A caller supplies typed inputs, explicit storage and access rights. The algorithms have no hidden allocator. The library is under development. The independent interpreter checks library contracts on concrete inputs. Native clients exercise the same sources through the self-built compiler. Neither route grants release approval.
 

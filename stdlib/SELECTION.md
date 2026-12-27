@@ -180,9 +180,29 @@ focus stdlib/io/progress.trame --compose duplex.trc stdlib/memory/bytes.trame st
 
 The two seven-function closures share five definitions. The union has **nine**, not fourteen. The writer remains the entry. Only `pull_bytes` and `read_progress` are added; `fill_bytes` and `move_bytes` are still absent. To use the result as a provider, name the composed module instead of the original three, then the [unchanged consumer](../bootstrap/verify/cases/progress.trame) and its runner. This creates no new process entry point.
 
-* The primary root is the declared entry unless changed by `--entry`. Extra roots follow it in command order. All must be distinct definitions in the client. A provider procedure is not a client root. Repeating `--entry` is still an error.
+* The primary root is the declared entry unless changed by `--entry`. Extra `--also` roots follow it in command order. These must be distinct definitions in the client. A provider procedure is not a client root. Repeating `--entry` is still an error.
 * Review **every** root in the client plan and repeat the same ordered list at composition. Even naming an already reachable helper explicitly changes the plan. It does not duplicate that definition in the output.
 * The combined closure must satisfy the same policy. Use `--suggest-limits` on the **combined** request for a draft. With `--why NAME`, a shortest path can start at any selected root: the reader explains `pull_bytes`, and the writer wins the equal-length tie for `io_decide`. No provider is discovered automatically.
+
+### Keep a definition from another module
+
+Use `--keep MODULE FN` if you want to expose a procedure from an **explicitly listed provider** as well as definitions from the client. The module argument is its declared name, not a path. You do not need a wrapper call or an artificial import.
+
+For example, combine [field cursors](bytes/fields.trame) with [literal matching](bytes/pattern.trame) but leave the replacement writer out. Supply exactly these two files. Inspect the plan before composition:
+
+```text
+focus stdlib/bytes/fields.trame --bundle stdlib/bytes/pattern.trame --also byte_rfield --also byte_line --also byte_word --keep BytePattern match_bytes > kept.trc
+focus stdlib/bytes/fields.trame --compose kept.trc stdlib/bytes/pattern.trame --also byte_rfield --also byte_line --also byte_word --keep BytePattern match_bytes > kept.trame
+focus stdlib/bytes/fields.trame --compose kept.trc stdlib/bytes/pattern.trame --also byte_rfield --also byte_line --also byte_word --keep BytePattern match_bytes --check kept.trame
+```
+
+This produces one `ByteFields` module, entry `byte_field`, with twelve definitions and no imports. The six matching definitions include the scratch-table builder but no `replace_bytes`. The output alone can supply the [existing consumer](../bootstrap/verify/cases/pattern.trame). Add its runner as usual. Keeping a function includes all of its code, **not** any permissions to call it.
+
+* With at least one `--keep`, the result of planning is `trame.bundle-plan/2`. Review the additional top-level `kept` list, here `[[BytePattern match_bytes]]`, in flag order. Without it, plans stay `trame.bundle-plan/1`. Reproduce the same requests when composing, including redundant ones. Removing or reordering explicit provider requests changes the plan even if the output would not change.
+* The provider must define the requested name itself. No fallback to a namesake, an import or a client root. Repeating the same request is an error. A kept provider can itself require **earlier** providers. Its plan lists explicit roots first, then any additional roots required by imports. A kept root creates no import on its own. Unused providers, ambiguous bindings and duplicate included definitions are still errors.
+* For `--why`, paths start from the primary client root, then the `--also` list, then the `--keep` list. Shortest path wins; this order breaks ties between roots. Use the same ordered lists for budget suggestions. The same exclusions and limits cover the full union. An explicit request cannot override them.
+
+For the work done on real inputs, [compare source ticks](COSTS.md). A source-size limit does not constrain the number of times a function can run.
 
 ## Account for the actual executable
 
