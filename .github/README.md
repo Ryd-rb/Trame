@@ -11,7 +11,7 @@ The [development compiler](../progress/provisional/self-host/compiler-01/work/RE
 <!-- languages:start -->
 🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦
 
-🟦 **Trame 100.0%** · 1,292 files · 10,509,879 bytes
+🟦 **Trame 100.0%** · 1,323 files · 10,757,799 bytes
 <!-- languages:end -->
 
 [Updated on push](workflows/languages.yml) by tracked source bytes, including `.trame`. Compact records, documentation and archives are excluded.
@@ -55,6 +55,8 @@ trame-export.exe --source input/split.trame --target web-um16/1 --product split-
 ```
 
 The exporter checks the original input and replays the product before writing `split-web/program.wasm`. Keep `split-checks` separately. This is a development build, not a release authorization.
+
+For simultaneous Windows x64 scalar builds, use the [top-level `tramec.exe`](../bootstrap/verify/INSTALLED.md#incremental-project-builds). Share a private queue and the external installation pin, but give each caller a fresh output directory. This is a development path, not checked delivery.
 
 The local compiler, `bin/tramec-native.exe`, needs no Rust, Cargo, Node.js or external linker, but calling it directly bypasses the isolated launcher. The separate `bin/tramec.exe` client requires a protected service.
 

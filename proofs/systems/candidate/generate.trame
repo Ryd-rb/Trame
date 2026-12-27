@@ -25,7 +25,12 @@
   [ret]
  ]]
  [fn ap_argument v [q:m args row:m i] [
-  [let p [getm q 0]] [let magnitude [r_bytes_copy [getm p 0] row [mul i r_big_stride] r_big_stride]]
+  [let p [getm q 0]] [let used [r_big_used row i]]
+  [if [eq used 0] [[r_p_push p args [r_p_text p '0']] [ret]]]
+  [if [both [eq used 1] [eq [r_big_limb row i 0] 1]] [
+   [r_sc_tick q 1] [r_p_push p args [r_p_text p '1']] [ret]
+  ]]
+  [let magnitude [r_bytes_copy [getm p 0] row [mul i r_big_stride] r_big_stride]]
   [put64 magnitude 8 0] [let decimal [r_sc_big_text q magnitude]] [drop magnitude]
   [r_p_push p args [r_p_text p decimal]] [drop decimal] [ret]
  ]]
@@ -52,7 +57,7 @@
   [ap_argument q args row n] [drop row]
   [return [r_sc_emit q 'lin' premises args domains hypotheses conclusion]]
  ]]
- [fn ap_solve u64 [q:m domains hypotheses conclusion bounds:m which:m depth] [
+ [fn ap_solve u64 [q:m domains hypotheses conclusion bounds:m which:m reflect depth] [
   [let p [getm q 0]]
   [if [gt depth 64] [[return r_none]]]
   [let cached [r_sc_cached q domains hypotheses conclusion]]
@@ -64,6 +69,7 @@
   ]]
   [if [ap_order p conclusion] [
    [if [eq which nil] [[return [ap_chain q domains hypotheses conclusion bounds]]]]
+   [if [ne reflect r_none] [[return [ad_lin q domains hypotheses conclusion bounds which reflect]]]]
    [return [ap_lin q domains hypotheses conclusion bounds which]]
   ]]
   [if [r_p_form p conclusion 'eq' 3] [
@@ -71,9 +77,9 @@
    [if [r_p_equal p term [r_p_at p conclusion 2]] [[return [ap_identical q domains hypotheses term]]]]
   ]]
   [if [not [r_p_form p conclusion 'and' 3]] [[return r_none]]]
-  [let a [ap_solve q domains hypotheses [r_p_at p conclusion 1] bounds which [add depth 1]]]
+  [let a [ap_solve q domains hypotheses [r_p_at p conclusion 1] bounds which reflect [add depth 1]]]
   [if [eq a r_none] [[return r_none]]]
-  [let b [ap_solve q domains hypotheses [r_p_at p conclusion 2] bounds which [add depth 1]]]
+  [let b [ap_solve q domains hypotheses [r_p_at p conclusion 2] bounds which reflect [add depth 1]]]
   [if [eq b r_none] [[return r_none]]]
   [return [r_sc_emit q 'andI' [r_cg_references p a b] [r_p_list p] domains hypotheses conclusion]]
  ]]
@@ -127,10 +133,9 @@
   [if [not [r_p_form p conclusion 'eq' 3]] [[return r_none]]]
   [return [ap_read q domains hypotheses conclusion 0]]
  ]]
- [fn ap_disjoint u64 [q:m domains hypotheses conclusion n] [
+ [fn ap_opposed u64 [q:m domains hypotheses conclusion n first second] [
   [let p [getm q 0]]
-  [if [ne [r_p_count p hypotheses] 2] [[return r_none]]]
-  [let a [r_p_at p hypotheses 0]] [let b [r_p_at p hypotheses 1]]
+  [let a [r_p_at p hypotheses first]] [let b [r_p_at p hypotheses second]]
   [if [not [both [ap_order p a] [ap_order p b]]] [[return r_none]]]
   [let sum [ap_difference q a n]]
   [ap_combine q sum [ap_difference q b n] n - -]
@@ -138,9 +143,19 @@
   [for i 0 n [[if [ne [r_big_used sum i] 0] [[set conflict -]]]]]
   [drop sum]
   [if [not conflict] [[return r_none]]]
-  [let x [r_sc_hyp q domains hypotheses 0]] [let y [r_sc_hyp q domains hypotheses 1]]
+  [let x [r_sc_hyp q domains hypotheses first]] [let y [r_sc_hyp q domains hypotheses second]]
   [let args [r_p_list p]] [r_p_push p args [r_p_text p '1']] [r_p_push p args [r_p_text p '1']] [r_p_push p args [r_p_text p '0']]
   [return [r_sc_emit q 'lin' [r_cg_references p x y] args domains hypotheses conclusion]]
+ ]]
+ [fn ap_disjoint u64 [q:m domains hypotheses conclusion n] [
+  [let count [r_p_count [getm q 0] hypotheses]]
+  [if [eq count 2] [[return [ap_opposed q domains hypotheses conclusion n 0 1]]]]
+  [let head [mul n 2]]
+  [if [either [either [lt n 2] [gt n 8]] [lt count [add head 2]]] [[return r_none]]]
+  [let prior [sub count 2]] [let last [sub count 1]]
+  [let result [ap_opposed q domains hypotheses conclusion n prior last]]
+  [if [either [ne result r_none] [eq prior head]] [[return result]]]
+  [return [ap_opposed q domains hypotheses conclusion n head last]]
  ]]
  [fn r_sc_prove u64 [q:m domains hypotheses conclusion] [
   [let p [getm q 0]] [let c [getm p 0]] [let n [r_p_count p domains]]
@@ -148,15 +163,37 @@
   [if [r_p_form p conclusion 'all' 3] [[return [ai_goal q domains hypotheses conclusion 0]]]]
   [if [both [gt n 0] [r_p_scalar p [r_p_at p domains 0] 'Nat']] [[return [ai_goal q domains hypotheses conclusion 0]]]]
   [for i 0 n [[if [not [r_p_scalar p [r_p_at p domains i] 'Int']] [[return [ap_map q domains hypotheses conclusion]]]]]]
-  [if [r_p_truth p conclusion -] [[return [ap_disjoint q domains hypotheses conclusion n]]]]
-  [let bounds nil] [let which nil]
-  [if [both [gt n 0] [ap_chains q hypotheses]] [
-   [set bounds [ap_closure q hypotheses n]]
-  ] [
-   [set bounds [ap_vector q [mul 2 n]]] [set which [r_alloc c [mul 16 n]]]
-   [ap_bounds q hypotheses n bounds which]
+  [let disjoint [r_p_truth p conclusion -]]
+  [if disjoint [
+   [let pair [ap_disjoint q domains hypotheses conclusion n]]
+   [if [either [ne pair r_none] [either [ne n 2] [lt [r_p_count p hypotheses] 5]]] [[return pair]]]
   ]]
-  [let result [ap_solve q domains hypotheses conclusion bounds which 0]]
+  [if [both [eq n 0] [eq [r_p_count p hypotheses] 0]] [
+   [r_sc_tick q [ap_columns 0]]
+   [return [ap_solve q domains hypotheses conclusion nil nil r_none 0]]
+  ]]
+  [let bounds nil] [let which nil]
+  [let reflect [ad_context p hypotheses n]]
+  [if [both disjoint [eq reflect r_none]] [[set reflect n]]]
+  [if [ne reflect r_none] [
+   [let cells [mul [add n 1] [add n 1]]]
+   [set bounds [ap_vector q cells]] [set which [r_alloc c [mul 8 cells]]]
+   [let cycle [ad_close q hypotheses n bounds which reflect]]
+   [if disjoint [
+    [drop bounds] [drop which]
+    [if [eq cycle 0] [[return r_none]]]
+    [return [ad_emit q domains hypotheses conclusion cycle 1 nil n]]
+   ]]
+   [r_need c [eq cycle 0] r_unsupported 0 cycle 'inconsistent difference constraints']
+  ] [
+   [if [both [gt n 0] [ap_chains q hypotheses]] [
+    [set bounds [ap_closure q hypotheses n]]
+   ] [
+    [set bounds [ap_vector q [mul 2 n]]] [set which [r_alloc c [mul 16 n]]]
+    [ap_bounds q hypotheses n bounds which]
+   ]]
+  ]]
+  [let result [ap_solve q domains hypotheses conclusion bounds which reflect 0]]
   [drop bounds] [drop which] [return result]
  ]]
 ])

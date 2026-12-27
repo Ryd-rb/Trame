@@ -1,12 +1,23 @@
 !s2 (name CheckedDirectReplay decls [
- [fn mb_compile m [ctx:m id:m target:m source:m job:m] [
+ [fn mb_begin m [ctx:m id:m target:m source:m job:m] [
   [let scheduled [t_eq target 'systems/1']]
   [d_check [and [eq scheduled [ne job nil]] [select scheduled [t_eq id 'store'] [and [t_eq target 'windows-x64'] [t_word_in id 'arithmetic reduced']]]] 'not a direct proof target']
   [let dir [d_sub 'products' id]] [let options [select scheduled [t_pair '--job' job] nil]]
   [let args [x_more [t_four 'build' source '--target' target] [t_pair '--out' dir]]]
-  [x_run ctx [t_cat id '-build'] x_compiler [x_more args options]]
-  [x_extra ctx dir options]
-  [return [t_triple id [d_index [x_path ctx dir]] [t_triple target source options]]]
+  [let label [t_cat id '-build']]
+  [let pending [t_four id nil [t_triple target source options] label]]
+  [let child [x_start ctx label x_compiler [x_more args options] 'audit' 3600000 nil nil]]
+  [putm pending 1 child] [return pending]
+ ]]
+ [fn mb_built m [ctx:m pending:m] [
+  [let status [x_join ctx [getm pending 3] [getm pending 1] '0']]
+  [let id [getm pending 0]] [let call [getm pending 2]]
+  [let dir [d_sub 'products' id]]
+  [x_extra ctx dir [getm call 2]]
+  [return [t_triple id [d_index [x_path ctx dir]] call]]
+ ]]
+ [fn mb_compile m [ctx:m id:m target:m source:m job:m] [
+  [return [mb_built ctx [mb_begin ctx id target source job]]]
  ]]
  [fn mb_replay v [ctx:m pack:m] [
   [if [either [eq pack nil] [eq [getm pack 2] nil]] [[ret]]]

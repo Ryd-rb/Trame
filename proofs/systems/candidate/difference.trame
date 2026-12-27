@@ -1,0 +1,118 @@
+!s2 (name BoundedDifferenceSearch decls [
+ [fn ad_context u64 [p:m hypotheses n] [
+  [let begin [mul 2 n]]
+  [if [either [lt n 2] [either [gt n 8] [le [r_p_count p hypotheses] begin]]] [[return r_none]]]
+  [let edge [r_p_at p hypotheses begin]]
+  [if [not [ap_order p edge]] [[return r_none]]]
+  [let term [r_p_at p edge 1]] [let bound [r_p_at p edge 2]]
+  [let reflect n]
+  [if [not [both [r_p_form p term 'sub' 3] [r_p_form p bound 'z' 2]]] [
+   [if [ne n 2] [[return r_none]]]
+   [if [r_p_form p term 'z' 2] [[set term bound]] [[if [not [r_p_form p bound 'z' 2]] [[return r_none]]]]]
+   [if [not [r_p_form p term 'add' 3]] [[return r_none]]]
+   [set reflect 1]
+  ]]
+  [let a [r_p_at p term 1]] [let b [r_p_at p term 2]]
+  [if [not [both [r_p_form p a 'v' 2] [r_p_form p b 'v' 2]]] [[return r_none]]]
+  [return [select [r_p_equal p a b] r_none reflect]]
+ ]]
+ [fn ad_cell u64 [c:m row:m n limit reflect] [
+  [let positive n] [let negative n] [let scale 0]
+  [for i 0 n [
+   [if [eq [r_big_used row i] 0] [[continue]]]
+   [let m [r_big_limb row i 0]]
+   [r_need c [both [eq [r_big_used row i] 1] [le m limit]] r_unsupported 0 i 'not a unit difference']
+   [r_need c [either [eq scale 0] [eq m scale]] r_unsupported 0 i 'unbalanced difference']
+   [set scale m]
+   [if [ne [r_big_negative row i] [eq i reflect]] [
+    [r_need c [eq negative n] r_unsupported 0 i 'second negative coefficient']
+    [set negative i]
+   ] [
+    [r_need c [eq positive n] r_unsupported 0 i 'second positive coefficient']
+    [set positive i]
+   ]]
+  ]]
+  [r_big_small row [add n 1] scale]
+  [return [add [mul [add n 1] positive] negative]]
+ ]]
+ [fn ad_offer u64 [c:m weights:m paths:m width cell a b] [
+  [let newWeight [mul width width]]
+  [if [eq [div cell width] [rem cell width]] [
+   [if [not [r_big_negative weights newWeight]] [[return 0]]]
+   [r_need c [eq [and a b] 0] r_unsupported 0 cell 'repeated edge in contradiction']
+   [return [or a b]]
+  ]]
+  [let offset [mul cell 8]]
+  [if [both [ne [get64 paths offset] 0] [ge [r_big_order weights newWeight cell] [cast i64 0]]] [[return 0]]]
+  [r_need c [eq [and a b] 0] r_unsupported 0 cell 'repeated edge in difference witness']
+  [r_big_copy weights cell newWeight] [put64 paths offset [or a b]] [return 0]
+ ]]
+ [fn ad_close u64 [q:m hypotheses n weights:m paths:m reflect] [
+  [let p [getm q 0]] [let c [getm p 0]] [let width [add n 1]] [let cells [mul width width]]
+  [let seen 0] [let count [r_p_count p hypotheses]]
+  [r_need c [le count 64] r_unsupported 0 count 'difference witness exceeds 64 premises']
+  [r_sc_tick q [add count [mul cells width]]]
+  [for h 0 count [
+   [let fact [r_p_at p hypotheses h]] [let cell 0]
+   [r_need c [ap_order p fact] r_unsupported 0 h 'expected a difference constraint']
+   [if [lt h [mul 2 n]] [
+    [let key [ap_interval q fact n h]]
+    [r_need c [both [ne key r_none] [r_p_form p fact 'le' 3]] r_unsupported 0 h 'expected inclusive bounds']
+    [r_need c [eq [and seen [shl 1 key]] 0] r_unsupported 0 h 'duplicate box endpoint']
+    [set seen [or seen [shl 1 key]]]
+    [let i [div key 2]]
+    [let positive [ne [eq [rem key 2] 0] [eq i reflect]]]
+    [set cell [select positive [add [mul width i] n] [add [mul width n] i]]]
+    [copy weights [mul cells r_big_stride] [getm p 3] 0 r_big_stride]
+   ] [
+    [let row [ap_difference q fact n]] [set cell [ad_cell c row n 1 reflect]]
+    [copy weights [mul cells r_big_stride] row [mul n r_big_stride] r_big_stride] [drop row]
+   ]]
+   [let diagonal [ad_offer c weights paths width cell [shl 1 h] 0]]
+   [if [ne diagonal 0] [[return diagonal]]]
+  ]]
+  [for k 0 width [
+   [for i 0 width [
+    [let left [add [mul i width] k]] [let a [get64 paths [mul 8 left]]]
+    [if [eq a 0] [[continue]]]
+    [for j 0 width [
+     [let right [add [mul k width] j]] [let b [get64 paths [mul 8 right]]]
+     [if [eq b 0] [[continue]]]
+     [r_big_add c weights cells left right -]
+     [let cycle [ad_offer c weights paths width [add [mul i width] j] a b]]
+     [if [ne cycle 0] [[return cycle]]]
+    ]]
+   ]]
+  ]]
+  [return 0]
+ ]]
+ [fn ad_lin u64 [q:m domains hypotheses goal weights:m paths:m reflect] [
+  [let p [getm q 0]] [let c [getm p 0]] [let n [r_p_count p domains]]
+  [let row [ap_difference q goal n]] [let cell [ad_cell c row n 2 reflect]]
+  [let scale [r_big_limb row [add n 1] 0]] [let path [get64 paths [mul 8 cell]]]
+  [if [ne scale 0] [
+   [r_need c [ne path 0] r_unsupported 0 cell 'no difference path']
+   [let scratch [mul [add n 1] [add n 1]]]
+   [r_sc_tick q [r_big_used weights cell]]
+   [r_big_small weights scratch scale]
+   [r_big_product c weights [add scratch 1] scratch cell]
+   [copy row [mul [add n 1] r_big_stride] weights [mul [add scratch 1] r_big_stride] r_big_stride]
+   [r_big_add c row [add n 2] n [add n 1] +] [r_big_copy row n [add n 2]]
+  ]]
+  [if [r_big_negative row n] [[drop row] [return r_none]]]
+  [return [ad_emit q domains hypotheses goal path scale row n]]
+ ]]
+ [fn ad_emit u64 [q:m domains hypotheses goal path scale row:m n] [
+  [let p [getm q 0]]
+  [let refsList [r_p_list p]] [let args [r_p_list p]]
+  [r_sc_tick q [r_p_count p hypotheses]]
+  [for h 0 [r_p_count p hypotheses] [
+   [if [ne [and path [shl 1 h]] 0] [
+    [r_p_push p refsList [r_p_number p [r_sc_hyp q domains hypotheses h]]]
+    [r_p_push p args [r_p_text p [select [eq scale 1] '1' '2']]]
+   ]]
+  ]]
+  [if [eq row nil] [[r_p_push p args [r_p_text p '0']]] [[ap_argument q args row n] [drop row]]]
+  [return [r_sc_emit q 'lin' refsList args domains hypotheses goal]]
+ ]]
+])

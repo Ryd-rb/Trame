@@ -1,0 +1,199 @@
+!s2 (name CompilerNativeFuelCandidate decls [
+ [fn r_nfc_open u64 [q:m term witness depth] [
+  [r_sel_depth q depth] [let proof [getm q 0]]
+  [if [r_p_form proof term 'v' 2] [
+   [let index [r_sel_unsigned q [r_p_at proof term 1]]]
+   [if [lt index depth] [[return term]]]
+   [if [gt index depth] [[return [r_cg_variable proof [sub index 1]]]]]
+   [let value witness] [for level 0 depth [[set value [r_ssc_shift q value 0 0]]]] [return value]
+  ]]
+  [if [ne [r_p_kind proof term] r_list] [[return term]]]
+  [if [r_p_form proof term 'all' 3] [[return [r_p_apply2 proof 'all' [r_p_at proof term 1] [r_nfc_open q [r_p_at proof term 2] witness [add depth 1]]]]]]
+  [let value [r_p_list proof]]
+  [for index 0 [r_p_count proof term] [[r_p_push proof value [r_nfc_open q [r_p_at proof term index] witness depth]]]] [return value]
+ ]]
+ [fn r_nfc_check v [q:m term depth] [
+  [r_sel_depth q depth] [let proof [getm q 0]] [let c [getm proof 0]]
+  [if [eq [r_p_kind proof term] r_boolean] [[ret]]]
+  [r_need c [eq [r_p_kind proof term] r_list] r_unsupported 0 term 'fuel formula has an unsupported scalar']
+  [if [r_p_form proof term 'v' 2] [[let index [r_sel_unsigned q [r_p_at proof term 1]]] [ret]]]
+  [if [either [r_p_form proof term 'z' 2] [r_p_form proof term 'n' 2]] [[let text [r_p_string proof [r_p_at proof term 1]]] [ret]]]
+  [if [r_p_form proof term 'all' 3] [
+   [r_ssc_sort_shape q [r_p_at proof term 1] 0] [r_nfc_check q [r_p_at proof term 2] [add depth 1]] [ret]
+  ]]
+  [if [r_p_form proof term 'get' 3] [
+   [let index [r_sel_unsigned q [r_p_at proof term 2]]]
+   [r_nfc_check q [r_p_at proof term 1] [add depth 1]] [ret]
+  ]]
+  [let tag [r_p_string proof [r_p_at proof term 0]]] [let count [r_p_count proof term]]
+  [if [both [r_bytes_equal tag 'tuple'] [gt count 1]] [
+   [for index 1 count [[r_nfc_check q [r_p_at proof term index] [add depth 1]]]] [ret]
+  ]]
+  [let unary [both [eq count 2] [r_p_one_of tag 'toZ succ']]]
+  [let binary [both [eq count 3] [r_p_one_of tag 'add sub mul le lt eq and or imp read']]]
+  [let ternary [both [eq count 4] [r_p_one_of tag 'ite put']]]
+  [r_need c [either unary [either binary ternary]] r_unsupported 0 term 'fuel term shape is unsupported']
+  [for index 1 count [[r_nfc_check q [r_p_at proof term index] [add depth 1]]]] [ret]
+ ]]
+ [fn r_nfc_prepare v [q:m domains hypotheses conclusion] [
+  [let proof [getm q 0]] [let c [getm proof 0]]
+  [r_need c [both [eq [r_p_kind proof domains] r_list] [eq [r_p_kind proof hypotheses] r_list]] r_invalid 0 0 'fuel context needs D H lists']
+  [r_need c [both [le [r_p_count proof domains] r_sel_max_domain] [le [r_p_count proof hypotheses] r_sel_max_hypotheses]] r_unsupported 0 0 'fuel context budget exhausted']
+  [for index 0 [r_p_count proof domains] [[r_ssc_sort_shape q [r_p_at proof domains index] 0]]]
+  [for index 0 [r_p_count proof hypotheses] [[r_nfc_check q [r_p_at proof hypotheses index] 0]]]
+  [r_nfc_check q conclusion 0]
+  [drop [getm q 5]] [putm q 5 nil]
+  [let definitions [r_alloc c [mul [add [r_p_count proof domains] 1] 16]]] [putm q 5 definitions]
+  [for index 0 [r_p_count proof domains] [[put64 definitions [mul index 16] r_none]]] [ret]
+ ]]
+ [fn r_nfc_integer_term b [q:m domains term] [
+  [let proof [getm q 0]]
+  [if [r_p_form proof term 'v' 2] [
+   [let index [r_sel_unsigned q [r_p_at proof term 1]]]
+   [if [ge index [r_p_count proof domains]] [[return -]]]
+   [return [r_p_scalar proof [r_p_at proof domains [sub [sub [r_p_count proof domains] 1] index]] 'Int']]
+  ]]
+  [return [either [r_p_form proof term 'z' 2] [either [r_p_form proof term 'toZ' 2] [either [r_p_form proof term 'add' 3] [either [r_p_form proof term 'sub' 3] [r_p_form proof term 'mul' 3]]]]]]
+ ]]
+ [fn r_nfc_collect v [q:m domains hypotheses node facts depth] [
+  [r_sel_depth q depth] [let proof [getm q 0]] [let formula [r_sel_conclusion q node]]
+  [if [either [r_p_form proof formula 'le' 3] [r_p_form proof formula 'lt' 3]] [
+   [for index 0 [r_p_count proof facts] [[if [eq [r_node_get [getm proof 1] [r_p_at proof facts index] 24] node] [[ret]]]]]
+   [r_need [getm proof 0] [lt [r_p_count proof facts] 32] r_unsupported 0 0 'fuel order-fact budget exhausted']
+   [r_p_push proof facts [r_p_number proof node]] [ret]
+  ]]
+  [if [r_p_form proof formula 'eq' 3] [
+   [let left [r_p_at proof formula 1]] [let right [r_p_at proof formula 2]]
+   [if [both [r_nfc_integer_term q domains left] [r_nfc_integer_term q domains right]] [
+    [let reflexive [r_sel_emit q 'lin' [r_p_list proof] [r_cg_list1 proof [r_p_text proof '0']] domains hypotheses [r_p_apply2 proof 'le' left left]]]
+    [let first_template [r_p_apply2 proof 'le' [r_ssc_shift q left 0 0] [r_cg_variable proof 0]]]
+    [let first [r_sel_emit q 'subst' [r_cg_references proof node reflexive] [r_cg_list1 proof first_template] domains hypotheses [r_p_apply2 proof 'le' left right]]]
+    [let second_template [r_p_apply2 proof 'le' [r_cg_variable proof 0] [r_ssc_shift q left 0 0]]]
+    [let second [r_sel_emit q 'subst' [r_cg_references proof node reflexive] [r_cg_list1 proof second_template] domains hypotheses [r_p_apply2 proof 'le' right left]]]
+    [r_nfc_collect q domains hypotheses first facts [add depth 1]] [r_nfc_collect q domains hypotheses second facts [add depth 1]]
+   ]] [ret]
+  ]]
+  [if [r_p_form proof formula 'and' 3] [
+   [for side 1 3 [
+    [let selected [r_sel_emit q [select [eq side 1] 'andL' 'andR'] [r_cg_reference proof node] [r_p_list proof] domains hypotheses [r_p_at proof formula side]]]
+    [r_nfc_collect q domains hypotheses selected facts [add depth 1]]
+   ]] [ret]
+  ]]
+  [if [r_p_form proof formula 'imp' 3] [
+   [let antecedent [r_p_at proof formula 1]] [let available [r_ssc_assume q domains hypotheses antecedent]]
+   [if [both [eq available r_none] [either [r_p_form proof antecedent 'le' 3] [r_p_form proof antecedent 'lt' 3]]] [[set available [r_nfc_linear q domains hypotheses antecedent facts]]]]
+   [if [ne available r_none] [
+    [let result [r_sel_emit q 'impE' [r_cg_references proof node available] [r_p_list proof] domains hypotheses [r_p_at proof formula 2]]]
+    [r_nfc_collect q domains hypotheses result facts [add depth 1]]
+   ]] [ret]
+  ]]
+  [if [both [lt depth 8] [r_p_form proof formula 'all' 3]] [
+   [if [not [r_p_scalar proof [r_p_at proof formula 1] 'Nat']] [[ret]]]
+   [for index 0 [add [r_p_count proof domains] 1] [
+    [let witness [r_p_apply1 proof 'n' [r_p_text proof '0']]]
+    [if [lt index [r_p_count proof domains]] [
+     [if [not [r_p_scalar proof [r_p_at proof domains index] 'Nat']] [[continue]]]
+     [set witness [r_cg_variable proof [sub [sub [r_p_count proof domains] 1] index]]]
+    ]]
+    [let instance [r_nfc_open q [r_p_at proof formula 2] witness 0]]
+    [let result [r_sel_emit q 'allE' [r_cg_list1 proof [r_p_number proof node]] [r_cg_list1 proof witness] domains hypotheses instance]]
+    [r_nfc_collect q domains hypotheses result facts [add depth 1]]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_nfc_equal u64 [q:m domains hypotheses left right depth] [
+  [r_sel_depth q depth] [let proof [getm q 0]]
+  [if [r_p_form proof left 'get' 3] [
+   [let tuple [r_p_at proof left 1]]
+   [if [both [eq [r_p_kind proof tuple] r_list] [r_p_scalar proof [r_p_at proof tuple 0] 'tuple']] [
+    [let index [r_sel_unsigned q [r_p_at proof left 2]]]
+    [r_need [getm proof 0] [lt [add index 1] [r_p_count proof tuple]] r_invalid 0 index 'fuel tuple projection is out of bounds']
+    [let component [r_p_at proof tuple [add index 1]]]
+    [let projected [r_sel_emit q 'proj' [r_p_list proof] [r_p_list proof] domains hypotheses [r_p_apply2 proof 'eq' left component]]]
+    [if [r_p_equal proof component right] [[return projected]]]
+    [let rest [r_nfc_equal q domains hypotheses component right [add depth 1]]]
+    [return [r_sel_transitive q domains hypotheses projected rest]]
+   ]]
+  ]]
+  [for side 0 2 [
+   [let term [select [eq side 0] left right]]
+   [if [r_p_form proof term 'ite' 4] [
+    [let guard [r_p_at proof term 1]] [let yes [r_ssc_assume q domains hypotheses guard]]
+    [let negative [r_p_apply2 proof 'imp' guard [r_p_bool proof -]]]
+    [let no [r_ssc_assume q domains hypotheses negative]]
+    [if [either [ne yes r_none] [ne no r_none]] [
+     [let selected [r_p_at proof term [select [ne yes r_none] 2 3]]]
+     [let chosen [r_sel_emit q 'branch' [r_cg_reference proof [select [ne yes r_none] yes no]] [r_p_list proof] domains hypotheses [r_p_apply2 proof 'eq' term selected]]]
+     [if [eq side 0] [
+      [let rest [r_nfc_equal q domains hypotheses selected right [add depth 1]]]
+      [return [r_sel_transitive q domains hypotheses chosen rest]]
+     ] [
+      [let rest [r_nfc_equal q domains hypotheses left selected [add depth 1]]]
+      [return [r_sel_transitive q domains hypotheses rest [r_sel_symmetry q domains hypotheses chosen]]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [return [r_ssc_equal q domains hypotheses left right depth]]
+ ]]
+ [fn r_nfc_derive u64 [q:m domains hypotheses conclusion depth] [
+  [r_sel_depth q depth] [r_nfc_prepare q domains hypotheses conclusion]
+  [let proof [getm q 0]] [let empty [r_p_list proof]]
+  [let cached [r_sel_cached q domains hypotheses conclusion]] [if [ne cached r_none] [[return cached]]]
+  [let assumed [r_ssc_assume q domains hypotheses conclusion]] [if [ne assumed r_none] [[return assumed]]]
+  [if [both [not [r_p_truth proof conclusion -]] [r_ssc_ground q conclusion 0]] [[return [r_sel_emit q 'eval' empty empty domains hypotheses conclusion]]]]
+  [if [r_p_form proof conclusion 'and' 3] [
+   [let a [r_nfc_derive q domains hypotheses [r_p_at proof conclusion 1] [add depth 1]]]
+   [let b [r_nfc_derive q domains hypotheses [r_p_at proof conclusion 2] [add depth 1]]]
+   [return [r_sel_emit q 'andI' [r_cg_references proof a b] empty domains hypotheses conclusion]]
+  ]]
+  [if [r_p_form proof conclusion 'imp' 3] [
+   [let extended [r_p_copy proof hypotheses]] [r_p_push proof extended [r_p_at proof conclusion 1]]
+   [let result [r_nfc_derive q domains extended [r_p_at proof conclusion 2] [add depth 1]]]
+   [return [r_sel_emit q 'impI' [r_cg_reference proof result] empty domains hypotheses conclusion]]
+  ]]
+  [if [r_p_form proof conclusion 'all' 3] [
+   [r_need [getm proof 0] [r_p_scalar proof [r_p_at proof conclusion 1] 'Nat'] r_unsupported 0 0 'fuel induction supports only Nat']
+   [let base [r_nfc_open q [r_p_at proof conclusion 2] [r_p_apply1 proof 'n' [r_p_text proof '0']] 0]]
+   [let initial [r_nfc_derive q domains hypotheses base [add depth 1]]]
+   [let extended [r_p_copy proof domains]] [r_p_push proof extended [r_p_text proof 'Nat']]
+   [let lifted [r_p_list proof]]
+   [for index 0 [r_p_count proof hypotheses] [[r_p_push proof lifted [r_ssc_shift q [r_p_at proof hypotheses index] 0 0]]]]
+   [r_p_push proof lifted [r_p_at proof conclusion 2]]
+   [let universal [r_ssc_shift q conclusion 0 0]]
+   [let after [r_nfc_open q [r_p_at proof universal 2] [r_p_apply1 proof 'succ' [r_cg_variable proof 0]] 0]]
+   [let successor [r_nfc_derive q extended lifted after [add depth 1]]]
+   [return [r_sel_emit q 'ind' [r_cg_references proof initial successor] empty domains hypotheses conclusion]]
+  ]]
+
+  [let orders [r_p_list proof]]
+  [for pass 0 2 [
+   [for index 0 [r_p_count proof hypotheses] [
+    [let node [r_sel_emit q 'hyp' empty [r_cg_reference proof index] domains hypotheses [r_p_at proof hypotheses index]]]
+    [r_nfc_collect q domains hypotheses node orders 0]
+   ]]
+  ]]
+  [if [either [r_p_truth proof conclusion -] [either [r_p_form proof conclusion 'le' 3] [r_p_form proof conclusion 'lt' 3]]] [
+   [let result [r_nfc_linear q domains hypotheses conclusion orders]] [if [ne result r_none] [[return result]]]
+  ]]
+  [for index 0 [r_p_count proof hypotheses] [
+   [let partition [r_p_at proof hypotheses index]]
+   [if [r_p_form proof partition 'or' 3] [
+    [let a [r_p_at proof partition 1]] [let b [r_p_at proof partition 2]]
+    [let known_a [r_ssc_assume q domains hypotheses a]] [let known_b [r_ssc_assume q domains hypotheses b]]
+    [if [both [eq known_a r_none] [eq known_b r_none]] [
+     [let left [r_p_copy proof hypotheses]] [r_p_push proof left a]
+     [let right [r_p_copy proof hypotheses]] [r_p_push proof right b]
+     [let first [r_nfc_derive q domains left conclusion [add depth 1]]]
+     [let second [r_nfc_derive q domains right conclusion [add depth 1]]]
+     [let original [r_ssc_assume q domains hypotheses partition]]
+     [let premises [r_cg_references proof original first]] [r_p_push proof premises [r_p_number proof second]]
+     [return [r_sel_emit q 'orE' premises empty domains hypotheses conclusion]]
+    ]]
+   ]]
+  ]]
+  [if [r_p_form proof conclusion 'eq' 3] [[return [r_nfc_equal q domains hypotheses [r_p_at proof conclusion 1] [r_p_at proof conclusion 2] depth]]]]
+  [r_fail [getm proof 0] r_unsupported 0 0 'fuel goal exceeds bounded construction strategies; no partial package'] [return 0]
+ ]]
+ [fn r_nfc_prove u64 [q:m domains hypotheses conclusion] [[return [r_nfc_derive q domains hypotheses conclusion 0]]]]
+])

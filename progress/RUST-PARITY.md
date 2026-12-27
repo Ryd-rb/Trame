@@ -366,17 +366,23 @@ with incremental edits; qualify clean builds and releases separately.
 
 **Development path:** [Application proofs](../proofs/systems/README.md)
 bind scalar intervals, [exact affine results across calls](../proofs/systems/README.md#exact-results-across-calls),
-known-bit bounds, [countdown induction](../proofs/systems/loops/),
+known-bit bounds, [guarded differences](../proofs/systems/difference/)
+with exact distance and excess contracts, [countdown induction](../proofs/systems/loops/),
 [rank and sorted-multiset contracts](../proofs/systems/ordering/) for
 two to four input words, a single-buffer guarded store and a
 [two-task channel handoff](../proofs/systems/handback/) to original
-UM-S inputs and complete target packages. The handoff checks exclusive
+UM-S inputs and complete target packages. For [pinned module lists](../proofs/systems/README.md#pinned-module-lists),
+the driver checks imports and both Windows packages, then binds the
+arithmetic proof to the same linked program and executable. This costs a
+second build and does not cover separate binary linking. The handoff checks exclusive
 slice access and return through a join for all enabled interleavings
-of one protocol. On an exact dependency match the driver can skip
-discovery but still reconstructs obligations and rechecks the proof and
-product. After a [source edit](../proofs/systems/README.md#proof-search-after-a-source-edit)
+of one protocol. With a complete proof and obligations under an exact
+dependency match, the driver can skip discovery and run the kernel
+alongside the new build. It still reconstructs obligations and rechecks
+the proof and product. After a [source edit](../proofs/systems/README.md#proof-search-after-a-source-edit)
 it can rebind an unchanged derivation body or replace isolated literal
-bounds in a small proof. For a [changed scheduled job](../proofs/systems/README.md#proof-search-after-a-job-edit)
+bounds in a small proof, including signed and unsigned 128-bit endpoints.
+For a [changed scheduled job](../proofs/systems/README.md#proof-search-after-a-job-edit)
 it can rebind the body only if the fresh goals match exactly. The new
 obligations, proof and product still require full checks. It never reuses
 a verdict. Opt-in [arithmetic check removal](../proofs/systems/README.md#checked-arithmetic-elision)

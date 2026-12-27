@@ -11,6 +11,12 @@ These programs check **application contracts**, not the compiler's own
   not just the selected entry call. Partial witnesses are not a proof.
   The opt-in [affine profile](#exact-results-across-calls) also checks
   equations over original parameters and uses known bits for word bounds.
+  [Pinned module lists](#pinned-module-lists) extend these two profiles
+  to imports across separately authored files in one Windows build.
+* [Guarded differences](difference/) retain comparisons **between**
+  inputs on each path. For example, an unsigned subtraction can be safe
+  because the program first compared the two readings, even if both
+  readings separately span the entire type.
 * [Checked arithmetic elision](#checked-arithmetic-elision) uses those
   proofs to replace redundant overflow checks. It is an opt-in source
   transformation with exact replay of **both** Windows packages.
@@ -90,7 +96,7 @@ the checked commands together as `NAME.exe`.
 
 | Manifest | Commands |
 | --- | --- |
-| [obligations/tools.trc](obligations/tools.trc) | `systems_obligations`, `systems_memory`, `systems_handoff`, `systems_induction`, `systems_order` |
+| [obligations/tools.trc](obligations/tools.trc) | `systems_obligations`, `systems_memory`, `systems_handoff`, `systems_induction`, `systems_order`, `systems_difference` |
 | [candidate/manifest.trc](candidate/manifest.trc) | `systems_candidate`, `systems_controls` |
 | [tools.trc](tools.trc) | `math_build`, `math_tests` |
 
@@ -102,12 +108,17 @@ systems_memory controls
 systems_handoff controls
 systems_induction controls
 systems_order controls
+systems_difference controls
 systems_controls FRESH
 recovery-verify derivation FRESH/problem.trc FRESH/goals.trc FRESH/derivation.trc
 math_build windows-x64 SOURCE CONTRACT KIT KITPIN CHECKERPIN CANDIDATEPIN NEW_DIR [OLD_DIR]
+math_build windows-x64-list LIST CONTRACT KIT KITPIN CHECKERPIN CANDIDATEPIN NEW_DIR [OLD_DIR]
 math_build windows-x64-elide SOURCE CONTRACT KIT KITPIN CHECKERPIN CANDIDATEPIN NEW_DIR [OLD_DIR]
 math_tests claims CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
 math_tests affine CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
+math_tests modules CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
+math_tests modules-reject CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
+math_tests modules-parallel CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
 math_tests elision CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
 math_tests elision-reject CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
 math_tests tamper CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
@@ -115,6 +126,8 @@ math_tests reuse CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
 math_tests parallel CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
 math_tests loops CASES KIT KITPIN BUILDPIN INDUCTIONPIN CANDIDATEPIN NEW_DIR
 math_tests order CASES KIT KITPIN BUILDPIN ORDERPIN CANDIDATEPIN NEW_DIR
+math_tests difference CASES KIT KITPIN BUILDPIN DIFFERENCEPIN CANDIDATEPIN NEW_DIR
+math_tests difference-reject CASES KIT KITPIN BUILDPIN DIFFERENCEPIN CANDIDATEPIN NEW_DIR
 math_tests put-job 2047 255 NEW_JOB
 math_build systems/1 PUT CONTRACT KIT KITPIN MEMORYPIN CANDIDATEPIN NEW_DIR NEW_JOB [OLD_DIR]
 math_tests store REPO KIT KITPIN BUILDPIN MEMORYPIN CANDIDATEPIN NEW_DIR
@@ -138,6 +151,56 @@ the full u32 domain and calls it at 11 from the console root.
 [quota](cases/quota.trame) is source-only: its [hint](cases/quota.trc)
 describes the remaining balance as a function of the completed iterations.
 The cap of four trillion withdrawals is a contract, not a test count.
+
+For `trame.difference/1` substitute `DIFFERENCEPIN`, the checked
+`systems_difference` digest. [Meter](cases/meter.trame) has three
+helpers. Its [contract](cases/meter.trc) specifies billable usage as
+`max(0, reading − previous − 1000)` on all u64 pairs and the exact
+distance between any two i32 values as a u32. For three u64 sequence
+numbers it asks for a **range**, not an exact result. On the strictly
+increasing path, excluding two units from the span needs both comparisons:
+`first < middle < last` implies `last − first ≥ 2`. Changing the second
+test to `≤` keeps the console sample working but admits the faulting
+triple (0, 1, 1). The [tests](difference_tests.trame) also change an
+intermediate, a proof multiplier, the contract and the actual executable.
+They require rejection of a valid derivation that omits an entire root
+or silently excludes the smallest signed input.
+
+The [difference search](candidate/difference.trame) treats the integer
+inequality `x − y + k ≥ 0` as an edge from x to y of weight k. A vertex
+for zero lets the same calculation use box endpoints. Strict comparisons
+subtract one before search. For 2–8 integer variables, a full box prefix
+and an explicit two-variable difference bound, search composes edges
+through each intermediate vertex. It keeps only strict improvements,
+tracking the contributing premise indices in a 64-bit set. A negative cycle
+blocks ordinary order goals; a repeated edge cannot justify an improvement.
+For a required `m·(x − y) + c ≥ 0`, a path of weight w supplies multipliers
+m (1 or 2) and slack `c − m·w`, which must be nonnegative. The stock kernel checks
+the resulting `lin` steps. For a disjointness goal, adding the two
+opposing bounds must cancel every variable and leave a strictly negative
+constant. Search tries the last pair, then the first guard and the last
+if the first cross-variable guard moved ahead of single-variable guards.
+If neither pair suffices for a two-input case, a negative cycle can
+certify **false**: the coefficients cancel and the sum of the constants
+is strictly negative. For example, a negative unsigned sum conflicts
+with the two input lower bounds together, not either one alone.
+This only discharges explicit disjointness questions. It cannot replace
+the checker's nonempty input boxes or required original branch witnesses.
+Neither this graph nor a successful sample execution is a premise
+supplied to the checker.
+
+With two integer inputs the first guard can instead bound their **sum**
+on either side, using `le` or `lt` between `[add [v 0] [v 1]]` (or its
+reverse) and an integer literal. Search negates coordinate 1 in the
+graph only. It reverses that coefficient in every box, guard and goal,
+never the constant. Thus `x + y ≤ M` becomes `x − (−y) ≤ M`. Negating
+the same column on both sides preserves equality of coefficient vectors,
+so the selected multipliers and slack still apply to the **original**
+sequents checked by the kernel. A context needing both orientations is
+outside this search. [Controls](candidate/controls.trame) include strict
+and touching endpoints, bounds requiring two or three premises, a mixed
+orientation and the refusal of an ordinary goal on an empty region.
+This extends proof search, not the set of checked source contracts.
 
 For `trame.order/1` substitute `ORDERPIN`, the checked `systems_order`
 digest. [Median](cases/median.trame) branches on two signed 64-bit inputs
@@ -206,17 +269,22 @@ the scope, problem and goals again from the current inputs, compare their
 exact bytes and check the proof. Neither step counts an old result as evidence.
 Package construction, checking, replay and final comparisons are all required.
 
-After building a product, the driver pins its complete file set. Two jobs
-can now read that product at once: the first mathematical pass and the
-ordinary sequence of source-bound check, compiler check, replay and
-source-bound check of the replay. On a complete hit the first math pass
-is fresh checking after kernel replay, not discovery. If the cached proof
-fails in the kernel, the product still goes through ordinary replay.
-The same schedule applies separately to the replacement in an elision build.
-Each audit has its own output, temporary directory and launcher log.
-The driver joins both jobs even on replay failure. A successful math
-response alone never qualifies the product. The two jobs may use more
-memory together than sequentially; this is not a speed or memory claim.
+On a complete hit for a Windows or scheduled build, the driver pins the
+copied proof and starts the compiler and kernel without waiting for one
+to finish before starting the other. The compiler reads the new source
+and any job; the kernel reads the copied problem, goals and derivation.
+It cannot establish that they describe the new product. The driver joins
+both jobs even on failure. A compiler failure yields no build receipt.
+
+After compilation the driver pins the complete product. The first
+original-bound math pass (fresh checking on a complete hit, discovery
+otherwise) can read it alongside the ordinary sequence of source-bound
+check, compiler check, replay and source-bound check of the replay. If
+the kernel rejects a cached proof, the product still goes through ordinary
+replay. A replacement in an elision build has its own discovery and replay
+after the original proof succeeds. Each audit has its own output, temporary
+directory and launcher log. The driver joins both jobs even on replay
+failure. Concurrent jobs may use more memory; this is not a speed claim.
 
 An incomplete proof is a miss. With only a proof shard, the driver regenerates
 the obligations and reuses the candidate only if problem and goals match.
@@ -240,10 +308,19 @@ can skip the separate `propose` process:
 * For a previous derivation and fresh goals of at most 16 KiB each, keep
   the graph and replace only terminal `eval` steps with empty contexts.
   Their new conclusions must be true comparisons (`le`, `lt`) of
-  nonnegative integer literals up to 2⁶⁴−1 or conjunctions thereof.
+  canonical integer literals or conjunctions thereof. Compare signs,
+  digit counts and digits directly, reversing magnitude order for two
+  negatives. The search limit is 39 digits per magnitude, enough for
+  signed and unsigned 128-bit endpoints. No machine conversion or
+  wrapping is involved.
   Roots must keep their order and identifiers. Shared roots must agree,
   no changed step may serve as a premise and no two steps may merge.
-  An invoice quantity edit exercises this case.
+  This covers edits to invoice quantities, signed factors and the
+  [two offsets](cases/halves.trame) from the starts of the negative
+  `i128` and upper `u128` ranges. Changing both arguments under the
+  [interval contract](cases/halves.trc) changes two caller bounds.
+  The [exact contract](cases/halves-exact.trc) also changes nonliteral
+  substitutions on the same edit and therefore needs fresh search.
 
 Otherwise use normal search. A chosen candidate must pass the installed
 kernel and independent original-bound check; rejection does **not** retry
@@ -305,14 +382,72 @@ one nonzero variable coefficient, +1 or −1. `ap_interval` returns the
 variable index and sign as a key (or `r_none` for a constant). Callers
 consume the constant in slot zero of the exact-integer workspace before
 reusing it. Search still charges for two full rows.
-Compound terms and variable pairs still use full affine rows.
 
-The package is under `products/arithmetic`, `products/reduced` (opt-in elision)
-or `products/store`. Never deliver the
+For general affine expressions, [the writer](candidate/linear.trame)
+keeps just one row for a sum or difference if an operand is a literal
+or a variable. It updates the constant or the variable's coefficient
+in that row. For `leaf − expression` it first negates every nonzero
+coefficient of the expression, including the constant. A literal factor
+uses the row's scratch space to scale all columns. Two compound operands
+still need separate rows. Empty domains **and** empty hypotheses need no
+interval table. These shortcuts retain operand validation, term depth,
+exact integer limits and the full search charge, including skipped rows.
+
+The writer borrows a one-byte decimal digit from the immutable term
+arena. `ap_consume_literal` writes that digit to its destination without
+freeing the borrowed string. Other literals still use the full integer
+parser and its owned temporary, which the same helper copies and frees.
+When emitting nonnegative coefficients and slack, the writer spells
+zero and one directly. Digit charges are unchanged, including the
+zero-cost spelling of an output zero.
+
+The package is under `products/arithmetic`, `products/parts` (module list),
+`products/reduced` (opt-in elision) or `products/store`. Never deliver the
 private directory; the checks, inputs, logs and proofs stay outside the
 eleven-member product. `released ~` means no publication authority. Independent
 target reconstruction is not a universal proof of compiler correctness.
 No Rust speed, energy, broad safety or release claim follows from these tests.
+
+## Pinned module lists
+
+Use `windows-x64-list` with a caller-selected `trame.sources/1` list
+and an arithmetic contract (`/1` or `/2`) in definition order across
+**all** the files. Put the fresh output outside the list's directory.
+The [driver](modules.trame) snapshots 2–256 distinct, pinned modules
+(up to 4 MiB total). The usual compiler, recovery and arithmetic limits
+also apply. This checks one closed program, not separate object files,
+dynamic linking or compatibility with future libraries.
+
+1. Build and replay the list under `products/parts`. Stock recovery
+   checks the original files, order and partitions, earlier procedure
+   imports and contract names, the last module's entry, all definitions
+   and their [joined source](../../bootstrap/recovery/trame/source.trame).
+   It also checks the words and native package. The driver checks the
+   list again against the caller's files before reporting.
+2. Use that exact `linked.trame` as the **only** source for a second
+   `windows-x64` build under `products/arithmetic`. This is the ordinary
+   native arithmetic proof path, including reconstruction from the source,
+   replay and verification of the full companion package. The derivation
+   is about this program, not about the correctness of the linker.
+3. Require both checked packages to agree byte for byte on `linked.trame`,
+   `code.words`, `sites.tsv`, `build.bin` and `program.exe`. Check their
+   source locations and maps separately: an offset in a module need not
+   be the same offset in the joined file. Neither equality nor a proof
+   about an unbound copy suffices. The driver and these comparisons are
+   part of the trust boundary.
+
+On success the `trame.math-list/1` receipt pins the list package's
+`manifest` and `executable`, the `linked` source and the `companion`
+manifest. Its dependency record binds the exact list, including relative
+paths and module digests. Both builds and checks run even on a full
+proof hit. A changed list or contract starts fresh discovery. This
+extra compilation is a cost, not a speed improvement.
+
+The [module tests](module_tests.trame) split Tariff into a quote, a
+surcharge and a console caller. Changing the imported quote can break
+its contract while leaving the console answer at 51. The tests also
+split Invoice, narrow an imported precondition and leave a branch
+unwitnessed. Run `modules-parallel` only with room for two builds.
 
 ## Exact results across calls
 
@@ -441,9 +576,11 @@ rejected here as redundant evidence, not reported as a false theorem.
 The concurrency tests compare unchanged/edited requests to clean products
 and require refusal of a second writer, an in-flight edit and a timed-out
 request. They also occupy the replay destination on cold and warm builds:
-even a fresh positive checker response must not yield a receipt. Reuse
-controls include a real proof from a different body with a forged cache
-key, and a damaged native proof that must fail in the kernel.
+even a fresh positive checker response must not yield a receipt. A compiler
+refusal must block a receipt both without a cache and with a kernel-valid
+proof under a forged key for the unbuildable source. Other controls use a
+real proof from a different body and a damaged native proof that must fail
+in the kernel.
 
 No compiler or stock kernel sources changed. A protected independent
 acceptance, more general fault and resource semantics, verification of
