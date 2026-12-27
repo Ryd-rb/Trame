@@ -1,0 +1,228 @@
+!s2 (name EffectFlow decls [
+  [const fx_faults 'overflow zero cast shift identity position alignment access uninitialized boolean']
+  [const fx_overflow 1]
+  [const fx_zero 2]
+  [const fx_cast 4]
+  [const fx_shift 8]
+  [const fx_identity 16]
+  [const fx_position 32]
+  [const fx_alignment 64]
+  [const fx_access 128]
+  [const fx_uninitialized 256]
+  [const fx_boolean 512]
+
+  [fn fx_word m [tuple:m i] [[return [j_string [getm tuple i]]]]]
+  [fn fx_list m [tuple:m i] [[return [j_items [getm tuple i]]]]]
+  [fn fx_bit u64 [i] [
+    [d_check [lt i 64] 'effect input index exceeds 63']
+    [return [shl 1 i]]
+  ]]
+  [fn fx_node m [summary:b] [
+    [return [t_triple [new 9] [t_list] [select summary [refs 64] nil]]]
+  ]]
+  [fn fx_mask u64 [node:m] [[return [get64 [getm node 0] 0]]]]
+  [fn fx_mark v [graph:m dst:m bits site:m src:m gate:m] [
+    [let before [fx_mask dst]]
+    [let fresh [and bits [inv before]]]
+    [if [eq fresh 0] [[ret]]]
+    [let state [getm dst 0]]
+    [put64 state 0 [or before fresh]]
+    [if [eq [get8 state 8] 0] [[put8 state 8 1] [t_push [getm graph 0] dst]]]
+    [let traces [getm dst 2]]
+    [if [eq traces nil] [[ret]]]
+    [for i 0 64 [
+      [if [eq [and fresh [fx_bit i]] 0] [[continue]]]
+      [let tail nil]
+      [if [ne gate nil] [
+        [set tail [getm [getm [getm gate 0] 2] [t_nth gate 1]]]
+      ] [
+        [if [both [ne src nil] [ne [getm src 2] nil]] [[set tail [getm [getm src 2] i]]]]
+      ]]
+      [putm traces i [t_pair site tail]]
+    ]]
+  ]]
+  [fn fx_wire v [graph:m src:m dst:m gate:m site:m] [
+    [let count [getm graph 2]]
+    [d_check [lt [get64 count 0] 262144] 'effect graph limit']
+    [put64 count 0 [add [get64 count 0] 1]]
+    [let edge [t_four src dst gate site]]
+    [t_push [getm src 1] edge]
+    [if [ne gate nil] [[t_push [getm [getm gate 0] 1] edge]]]
+  ]]
+  [fn fx_close v [graph:m] [
+    [let pending [getm graph 0]]
+    [while [ne [t_size pending] 0] [
+      [let node [t_pop pending]]
+      [put8 [getm node 0] 8 0]
+      [let edges [getm node 1]]
+      [for i 0 [t_size edges] [
+        [let edge [t_get edges i]] [let gate [getm edge 2]]
+        [if [both [ne gate nil] [eq [and [fx_mask [getm gate 0]] [fx_bit [t_nth gate 1]]] 0]] [[continue]]]
+        [let src [getm edge 0]]
+        [fx_mark graph [getm edge 1] [fx_mask src] [getm edge 3] src gate]
+      ]]
+    ]]
+    [let pointers [getm graph 1]]
+    [for i 0 [t_size pointers] [
+      [let pair [t_get pointers i]]
+      [d_try [ne [fx_mask [getm pair 0]] 0] 'unresolved pointer origin at' [getm pair 1]]
+    ]]
+  ]]
+
+  [fn fx_type m [locals:m value:m] [
+    [if [j_is value j_array_tag] [[return [fx_word [j_items value] 0]]]]
+    [return [getm [t_fetch locals [j_string value]] 0]]
+  ]]
+  [fn fx_width u64 [kind:m] [
+    [return [t_unsigned [slice kind 1 [sub [len kind] 1]]]]
+  ]]
+  [fn fx_risks u64 [locals:m op:m args:m] [
+    [let name [fx_word op 0]]
+    [if [t_word_in name 'add sub mul'] [[return fx_overflow]]]
+    [if [t_word_in name 'div rem shl lsr asr'] [
+      [let kind [fx_type locals [getm args 0]]]
+      [let rhs [getm args 1]]
+      [let literal [select [j_is rhs j_array_tag] [fx_word [j_items rhs] 1] nil]]
+      [if [t_word_in name 'div rem'] [
+        [let zero [select [or [eq literal nil] [t_eq literal '0']] fx_zero 0]]
+        [let neg [and [t_first kind 'i'] [or [eq literal nil] [t_eq literal '-1']]]]
+        [return [or zero [select neg fx_overflow 0]]]
+      ]]
+      [return [select [either [eq literal nil] [ge [t_unsigned literal] [fx_width kind]]] fx_shift 0]]
+    ]]
+    [if [t_eq name 'cast'] [
+      [let before [fx_type locals [getm args 0]]] [let after [fx_word op 1]]
+      [let a [fx_width before]] [let b [fx_width after]]
+      [if [eq [get8 before 0] [get8 after 0]] [[return [select [le a b] 0 fx_cast]]]]
+      [return [select [and [t_first before 'u'] [lt a b]] 0 fx_cast]]
+    ]]
+    [if [t_word_in name 'off pos'] [[return [or fx_identity fx_position]]]]
+    [if [t_word_in name 'load store'] [
+      [let kind [fx_word op 1]] [let bits [or fx_identity fx_access]]
+      [if [not [t_word_in kind 'u8 i8 bool']] [[set bits [or bits fx_alignment]]]]
+      [if [t_eq name 'load'] [
+        [set bits [or bits fx_uninitialized]]
+        [if [t_eq kind 'bool'] [[set bits [or bits fx_boolean]]]]
+      ]]
+      [return bits]
+    ]]
+    [d_try [t_word_in name 'addw subw mulw and or xor inv eq lt le bits select'] 'unsupported effect operation' name]
+    [return 0]
+  ]]
+
+  [fn fx_pointer m [locals:m args:m i] [
+    [let p [getm [t_fetch locals [fx_word args i]] 1]]
+    [d_check [ne p nil] 'expected a pointer operand']
+    [return p]
+  ]]
+  [fn fx_slots m [graph:m bindings:m where:m entry:b] [
+    [let slots [refs [len bindings]]]
+    [for i 0 [len bindings] [
+      [let binding [fx_list bindings i]]
+      [if [t_eq [fx_word binding 1] 'ptr'] [
+        [let node [fx_node -]]
+        [putm slots i node]
+        [t_push [getm graph 1] [t_pair node where]]
+        [if entry [[fx_mark graph node [fx_bit i] nil nil nil]]]
+      ]]
+    ]]
+    [return slots]
+  ]]
+  [fn fx_bind v [locals:m bindings:m slots:m] [
+    [for i 0 [len bindings] [
+      [let pair [fx_list bindings i]]
+      [t_insert locals [fx_word pair 0] [t_pair [fx_word pair 1] [getm slots i]]]
+    ]]
+  ]]
+  [fn fx_transfer v [graph:m locals:m args:m targets:m site:m] [
+    [d_check [eq [len args] [len targets]] 'effect transfer width']
+    [for i 0 [len targets] [
+      [let dst [getm targets i]]
+      [if [ne dst nil] [[fx_wire graph [fx_pointer locals args i] dst nil site]]]
+    ]]
+  ]]
+  [fn fx_call v [graph:m locals:m args:m results:m fnrow:m callee:m site:m] [
+    [fx_wire graph [getm callee 0] [getm fnrow 0] nil site]
+    [let returns [getm callee 3]]
+    [for i 0 [len args] [
+      [if [not [t_eq [fx_type locals [getm args i]] 'ptr']] [[continue]]]
+      [let actual [fx_pointer locals args i]]
+      [let slot [t_num i]]
+      [for k 1 3 [
+        [fx_wire graph actual [getm fnrow k] [t_pair [getm callee k] slot] site]
+      ]]
+      [for j 0 [len results] [
+        [if [ne [getm results j] nil] [
+          [fx_wire graph actual [getm results j] [t_pair [getm returns j] slot] site]
+        ]]
+      ]]
+    ]]
+  ]]
+  [fn fx_step v [graph:m functions:m fnrow:m locals:m prefix:m step:m] [
+    [let bindings [fx_list step 1]] [let op [fx_list step 2]] [let args [fx_list step 3]]
+    [let name [fx_word op 0]]
+    [let site [t_three prefix [fx_word step 0] [t_cat ':' name]]]
+    [let results [fx_slots graph bindings site -]]
+    [if [t_eq name 'call'] [
+      [fx_call graph locals args results fnrow [t_fetch functions [fx_word op 1]] site]
+    ] [
+      [let risks [fx_risks locals op args]]
+      [if [ne risks 0] [[fx_mark graph [getm fnrow 0] risks site nil nil]]]
+      [if [t_word_in name 'load store'] [
+        [let mode [select [t_eq name 'load'] 1 2]]
+        [fx_wire graph [fx_pointer locals args 0] [getm fnrow mode] nil site]
+      ]]
+      [if [both [ne [len results] 0] [ne [getm results 0] nil]] [
+        [let dst [getm results 0]]
+        [if [t_eq name 'off'] [
+          [fx_wire graph [fx_pointer locals args 0] dst nil site]
+        ] [
+          [d_check [t_eq name 'select'] 'unsupported pointer result']
+          [for i 1 3 [[fx_wire graph [fx_pointer locals args i] dst nil site]]]
+        ]]
+      ]]
+    ]]
+    [fx_bind locals bindings results]
+  ]]
+  [fn fx_body v [graph:m functions:m decl:m] [
+    [let name [fx_word decl 1]] [let fnrow [t_fetch functions name]]
+    [let blocks [fx_list decl 5]] [let params [t_table]] [let prefix [t_cat name '.']]
+    [for i 0 [len blocks] [
+      [let block [fx_list blocks i]] [let label [fx_word block 0]]
+      [t_insert params label [fx_slots graph [fx_list block 1] [t_cat prefix label] [eq i 0]]]
+    ]]
+    [for i 0 [len blocks] [
+      [let block [fx_list blocks i]] [let locals [t_table]]
+      [fx_bind locals [fx_list block 1] [t_fetch params [fx_word block 0]]]
+      [let steps [fx_list block 2]]
+      [for j 0 [len steps] [[fx_step graph functions fnrow locals prefix [fx_list steps j]]]]
+      [let term [fx_list block 3]] [let kind [fx_word term 1]]
+      [let site [t_three prefix [fx_word term 0] [t_cat ':' kind]]]
+      [if [t_eq kind 'ret'] [
+        [fx_transfer graph locals [fx_list term 2] [getm fnrow 3] site]
+      ] [
+        [d_try [t_word_in kind 'if go'] 'unsupported effect terminator' kind]
+        [for k [select [t_eq kind 'if'] 3 2] [len term] [
+          [let edge [fx_list term k]]
+          [fx_transfer graph locals [fx_list edge 1] [t_fetch params [fx_word edge 0]] site]
+        ]]
+      ]]
+    ]]
+  ]]
+  [fn fx_solve m [decls:m] [
+    [let functions [t_table]]
+    [let graph [t_triple [t_list] [t_list] [t_num 0]]]
+    [for i 0 [len decls] [
+      [let decl [fx_list decls i]]
+      [d_check [t_eq [fx_word decl 0] 'fn'] 'effects require a linked function program']
+      [let types [fx_list decl 3]] [let returns [refs [len types]]]
+      [for j 0 [len types] [
+        [if [t_eq [fx_word types j] 'ptr'] [[putm returns j [fx_node +]]]]
+      ]]
+      [t_insert functions [fx_word decl 1] [t_four [fx_node +] [fx_node +] [fx_node +] returns]]
+    ]]
+    [for i 0 [len decls] [[fx_body graph functions [fx_list decls i]]]]
+    [fx_close graph]
+    [return functions]
+  ]]
+])

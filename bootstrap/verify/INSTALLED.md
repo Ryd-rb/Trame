@@ -69,6 +69,85 @@ and check the new output again after the non-replacing move. If a move
 fails while the destination is absent, the compiler retries up to three
 times, rechecking all staged files each time. It never replaces an output.
 
+## Checked effect contracts
+
+Use the top-level project compiler with a Windows x64 source or module
+list. Save the inferred compact record as UTF-8 without a BOM, then
+**review it**. Keep the reviewed file separate from the sources. Do not
+regenerate it as part of the build that it guards.
+
+```text
+tramec.exe effects modules.trc --installation-pin PIN > limits.trc
+tramec.exe check modules.trc --effects limits.trc --installation-pin PIN
+tramec.exe build modules.trc --effects limits.trc --out first --installation-pin PIN
+```
+
+For example, this contract lets a procedure read its first pointer
+and return an alias of its second, but never store through either:
+
+```text
+!1 (format trame.effects/1 entry inspect services [] functions (
+  inspect (contract inspect_contract inputs [ptr ptr] outputs [ptr]
+    needs [[read 0]] returns [[0 1]] fails [identity access uninitialized])))
+```
+
+This illustrates one signature, not a Windows console entry. Use every
+function in the linked program, including unused helpers. Entry, service
+list, function names, contract IDs and ordered types must match. A change
+may **narrow** the three sets in each row, never widen them. Duplicates,
+unknown fields, unknown effects and non-pointer indices are errors.
+
+* `needs` lists `[read input]` and `[write input]` separately. Input and
+  result positions count **all** arguments and results from zero.
+  `returns` lists `[result input]` for every possible pointer origin.
+  These refer to argument paths, not disjoint storage. If two arguments
+  alias, writing one may change what is visible through the other.
+* `fails` lists potential operation faults, not returned status values.
+  `overflow` covers checked addition, subtraction, multiplication and
+  signed quotient overflow (also remainder); `zero` covers division or
+  remainder by zero. `cast` covers conversions that may lose range and
+  `shift` unbounded or excessive shift counts. Safe widening, wrapping
+  arithmetic, in-range literal counts and safe literal divisors do not
+  add those faults. Pointer operations can require `identity` and
+  `position`; loads and stores can require `identity`, `access` and, for
+  multi-byte accesses, `alignment`. Loads also require `uninitialized`
+  and Boolean loads `boolean`.
+* `services` is empty for ordinary programs. The Windows build adapter
+  requires `[WinFilesV1]`. This records its presence, not the particular
+  files it may touch. No row grants host access or memory permissions.
+
+Analysis uses the independently checked linked UM-S, not a run or a
+provider's declaration. It follows both arms, simultaneous block
+transfers, pointer offsets, selects, calls and tuple returns to a fixed
+point, including loops and recursion. Changing a module in the ordered
+list selects a different provider at link time. A matching import name
+and contract ID are insufficient if the replacement adds effects:
+
+```text
+effect violation: main fails overflow at main.fee:call -> quote.calc:add
+```
+
+The path names original function and site IDs in the linked program.
+This is a conservative structural check, not a claim that the path is
+feasible. A preceding guard may prevent a listed fault. It does not
+prove safety, fuel, stack or storage bounds, validate the truth of a
+named contract, or change the program, timing model or release gates.
+Unresolved pointer origins, pointer inputs beyond index 63, more than
+262144 flow edges or a record over 4 MiB stop the requested check.
+
+The guard belongs to the requesting caller, not the shared queue job.
+It runs before copying, even on a cache hit. For asynchronous work put
+`--effects FILE` on `wait`, not `submit` or `batch`. A refusal leaves the
+requested product absent and does not invalidate another caller's build.
+Success adds a compact `trame.effect-check/1` line binding the installation,
+product manifest, exact policy bytes and canonical inference.
+
+For checked exports of `windows-x64` and structured CPU `kernel/1`
+programs, add `--infer-effects` or `--effects FILE` to the product command
+below. Both write `logs/effects.trc` and `logs/effect-check.trc` under the
+new evidence directory. Only the latter enforces a reviewed policy.
+Kernel signatures and sites describe the checked UM-S expansion.
+
 ## Checked exports
 
 Run the following from a private workspace, using the full path to

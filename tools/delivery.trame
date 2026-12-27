@@ -39,6 +39,16 @@
   [fn x_export_product v [kit:m digest:m src:m profile:m dest:m private:m args:m] [
     [d_try [t_word_in profile x_products] 'unsupported product profile' profile]
     [let sources [t_list]] [t_push sources src]
+    [let effects [x_any args '--effects --infer-effects']]
+    [let policy nil]
+    [if effects [
+      [d_check [t_word_in profile 'windows-x64 kernel/1'] 'effects require windows-x64 or kernel/1']
+      [if [t_contains_key args '--effects'] [
+        [d_check [not [t_contains_key args '--infer-effects']] 'choose --effects or --infer-effects']
+        [set policy [d_full [t_fetch args '--effects']]]
+        [t_push sources policy]
+      ]]
+    ]]
     [let flags [t_list]]
     [let optional [t_four '--job' '--image' '--plan' '--module']]
     [for i 0 [len optional] [
@@ -71,6 +81,13 @@
     [d_check_directory dir [t_keys saved]]
     [d_check [eq [len [t_keys saved]] 11] 'unexpected product members']
     [let manifest [t_fetch saved 'manifest.trc']]
+    [if effects [
+      [let raw [select [eq policy nil] nil [d_read policy 4194304]]]
+      [if [ne raw nil] [[d_check [t_eq [t_hash raw] [t_fetch initial policy]] 'changed effect policy']]]
+      [let inferred [fx_product dir saved raw]]
+      [d_save [x_path ctx 'logs/effects.trc'] inferred]
+      [d_save [x_path ctx 'logs/effect-check.trc'] [fx_receipt digest manifest raw inferred]]
+    ]]
     [let stage [t_cat dest '.pending']]
     [d_mkdir stage] [x_copy_index dir stage saved]
     [x_run ctx 'delivery' [x_verifier ctx] [x_more [t_four 'source-bound' profile src stage] options]]

@@ -69,4 +69,6 @@ The [generation rules](implementation/profile/um16.trc) omit worked solutions. T
 
 The [UM-S example](examples/put.trame) uses `!s1` for named values, typed blocks and an explicit memory store. The [application example](examples/palette.trame) uses `!w1` for a typed event-driven program. Both need independent profile-specific proofs. All examples are public test data and confer no approval.
 
+For closed Windows programs and structured CPU kernels, [effect contracts](bootstrap/verify/INSTALLED.md#checked-effect-contracts) bound reads, writes, returned pointer aliases and possible faults across calls. The separate `trame.effects/1` record neither changes the source grammar nor grants permissions.
+
 The [development guide](DEVELOPMENT.md) explains how to check live implementation status. The historical design, event journal and review evidence preserve their original byte identities.
