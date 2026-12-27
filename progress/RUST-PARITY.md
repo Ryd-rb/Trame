@@ -378,7 +378,8 @@ dependency match, the driver can skip discovery and run the kernel
 alongside the new build. It still reconstructs obligations and rechecks
 the proof and product. After a [source edit](../proofs/systems/README.md#proof-search-after-a-source-edit)
 it can rebind an unchanged derivation body or replace isolated literal
-bounds in a small proof. For a [changed scheduled job](../proofs/systems/README.md#proof-search-after-a-job-edit)
+bounds in a small proof, including signed and unsigned 128-bit endpoints.
+For a [changed scheduled job](../proofs/systems/README.md#proof-search-after-a-job-edit)
 it can rebind the body only if the fresh goals match exactly. The new
 obligations, proof and product still require full checks. It never reuses
 a verdict. Opt-in [arithmetic check removal](../proofs/systems/README.md#checked-arithmetic-elision)

@@ -302,10 +302,19 @@ can skip the separate `propose` process:
 * For a previous derivation and fresh goals of at most 16 KiB each, keep
   the graph and replace only terminal `eval` steps with empty contexts.
   Their new conclusions must be true comparisons (`le`, `lt`) of
-  nonnegative integer literals up to 2⁶⁴−1 or conjunctions thereof.
+  canonical integer literals or conjunctions thereof. Compare signs,
+  digit counts and digits directly, reversing magnitude order for two
+  negatives. The search limit is 39 digits per magnitude, enough for
+  signed and unsigned 128-bit endpoints. No machine conversion or
+  wrapping is involved.
   Roots must keep their order and identifiers. Shared roots must agree,
   no changed step may serve as a premise and no two steps may merge.
-  An invoice quantity edit exercises this case.
+  This covers edits to invoice quantities, signed factors and the
+  [two offsets](cases/halves.trame) from the starts of the negative
+  `i128` and upper `u128` ranges. Changing both arguments under the
+  [interval contract](cases/halves.trc) changes two caller bounds.
+  The [exact contract](cases/halves-exact.trc) also changes nonliteral
+  substitutions on the same edit and therefore needs fresh search.
 
 Otherwise use normal search. A chosen candidate must pass the installed
 kernel and independent original-bound check; rejection does **not** retry
