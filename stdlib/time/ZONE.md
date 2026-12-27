@@ -2,7 +2,7 @@
 
 [zone.trame](zone.trame) works on two ordinary arrays. No clock read, implicit local zone, system database, leap seconds, extrapolation or guessed daylight-saving rule. Use [civil dates and Unix seconds](README.md) for decomposition. A fixed numeric offset in a [timestamp](STAMP.md) does not identify a zone.
 
-Choose a zone, an edition of the data and a coverage window outside the program. Pin those choices and the **exact array bytes** alongside the other inputs; keep them immutable for the call. Include the offset already in force at the first covered second. Materialize all changes through the selected window, including any recurring rules. This module is **not** a TZif file parser or a database of historical rules.
+Choose a zone, an edition of the data and a coverage window outside the program. Pin those choices and the **exact array bytes** alongside the other inputs; keep them immutable for the call. Include the offset already in force at the first covered second. Materialize all changes through the selected window, including any recurring rules. For bounded historical data you can opt into a separate [TZif reader](TZIF.md). The array operations here require neither a file parser nor a database of historical rules.
 
 ## Input
 

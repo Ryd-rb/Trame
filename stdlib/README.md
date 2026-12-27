@@ -35,6 +35,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Numbers](numbers/README.md) | Signed and unsigned checked arithmetic, saturation, rounding, integer roots, rotations, bit fields | [scalar](numbers/scalar.trame), [bits](numbers/bits.trame) |
 | [Fixed point](numbers/FIXED.md) | Signed multiply-divide, exact rescaling, decimal arithmetic and text with nine rounding policies | [fixed](numbers/fixed.trame) |
 | [Exact arithmetic](numbers/ARITHMETIC.md) | Carry and borrow chains, wide multiply/divide, signed rounding, combinations and rational operations | [limbs](numbers/word.trame), [division](numbers/division.trame), [counts](numbers/combinatorics.trame), [ratios](numbers/ratio.trame) |
+| [TZif windows](time/TZIF.md) | Validate a finite zone history from bytes, size and fill explicit transition arrays | [tzif](time/tzif.trame) |
 | [Zone transitions](time/ZONE.md) | UTC windows, local gaps and folds, ordered batch offsets over a caller-pinned schedule | [zone](time/zone.trame) |
 | [Date and timestamp text](time/STAMP.md) | Gregorian dates, exact nanoseconds, signed offsets and unknown local offsets | [stamp](time/stamp.trame) |
 | [Calendar and duration](time/README.md) | Gregorian days, ISO week dates, signed Unix time, fixed offsets and checked nanosecond arithmetic | [civil](time/civil.trame), [clock](time/clock.trame), [duration](time/duration.trame) |
