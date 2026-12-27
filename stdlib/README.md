@@ -33,6 +33,8 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Scalar spans](text/RUNES.md) | UTF-8 fields, whitespace, slicing, trimming, padding and scalar reversal | [runes](text/runes.trame) |
 | [Text](text/README.md) | Strict UTF-8 and UTF-16, resumable conversion, signed and unsigned integers in bases 2–36 | [UTF-8](text/utf8.trame), [UTF-16](text/utf16.trame), [convert](text/transcode.trame), [unsigned](text/integer.trame), [signed](text/signed.trame) |
 | [Reproducible sampling](random/README.md) | Explicit PCG streams, jump ahead, bounded draws and resumable shuffle | [generator](random/pcg.trame), [sampling](random/sample.trame) |
+| [Mixed signs](numbers/MIXED.md) | Checked, saturating and overflowing signed displacement of unsigned words | [mixed](numbers/mixed.trame) |
+| [Periodic bits and powers](numbers/POWERS.md) | Repeat a low field, test multiples, divide exactly, saturate or wrap powers | [powers](numbers/powers.trame) |
 | [Shift counts](numbers/SHIFTS.md) | Count checks, exact and wrapping shifts, signed distances and two-word funnels | [shifts](numbers/shifts.trame) |
 | [Numbers](numbers/README.md) | Signed and unsigned checked arithmetic, saturation, rounding, integer roots, rotations, bit fields | [scalar](numbers/scalar.trame), [bits](numbers/bits.trame) |
 | [Fixed point](numbers/FIXED.md) | Signed multiply-divide, exact rescaling, decimal arithmetic and text with nine rounding policies | [fixed](numbers/fixed.trame) |
