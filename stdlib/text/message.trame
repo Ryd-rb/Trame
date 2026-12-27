@@ -1,0 +1,209 @@
+!s1 (name WordMessage entry message_write decls [
+  [import copy_bytes procedure copy_bytes_contract]
+  [import parse_u64 procedure parse_u64_contract]
+  [import word_style procedure word_style_contract]
+  [import word_field_size procedure word_field_size_contract]
+  [import word_field procedure word_field_contract]
+  [fn msg_peek [ptr u64 u64] [u8] msg_peek_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [in_bounds [[live bool]] [lt] [i n]]
+    ] [check_entry if live [read [p i]] [done [[u8 '0']]]]]
+    [read [[p ptr] [i u64]] [
+      [distance [[d i128]] [cast i128] [i]]
+      [address [[at ptr]] [off] [p d]]
+      [inspect [[x u8]] [load u8] [at]]
+    ] [to_read go [done [x]]]]
+    [done [[x u8]] [] [return_done ret [x]]]
+  ]]
+  [fn msg_accept [ptr u64 u64 u8 bool] [u64 u8] msg_accept_contract [
+    [entry [[p ptr] [n u64] [i u64] [x u8] [consume bool]] [] [check_entry if consume [advance [p n i]] [done [i x]]]]
+    [advance [[p ptr] [n u64] [i u64]] [
+      [step [[next u64]] [add] [i [u64 '1']]]
+      [inspect [[y u8]] [call msg_peek] [p n next]]
+    ] [to_advance go [done [next y]]]]
+    [done [[i u64] [x u8]] [] [return_done ret [i x]]]
+  ]]
+  [fn msg_format [ptr u64 u64] [u16 u64 u8 u8 u64] msg_format_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [inspect [[a u8]] [call msg_peek] [p n i]]
+      [left [[l bool]] [eq] [a [u8 '60']]]
+      [right [[r bool]] [eq] [a [u8 '62']]]
+      [center [[c bool]] [eq] [a [u8 '94']]]
+      [pad [[left_mode u8]] [select] [l [u8 '16'] [u8 '0']]]
+      [mode [[align u8]] [select] [c [u8 '24'] left_mode]]
+      [endpoints [[edge bool]] [or] [l r]]
+      [explicit [[aligned bool]] [or] [edge c]]
+      [consume_align [[j u64] [b u8]] [call msg_accept] [p n i a aligned]]
+      [plus [[positive bool]] [eq] [b [u8 '43']]]
+      [space [[blank bool]] [eq] [b [u8 '32']]]
+      [mark [[show bool]] [or] [positive blank]]
+      [plus_sign [[sig u8]] [select] [positive [u8 '1'] [u8 '0']]]
+      [sign [[sign_code u8]] [select] [blank [u8 '2'] sig]]
+      [consume_sign [[k u64] [x u8]] [call msg_accept] [p n j b show]]
+      [alternate [[hash bool]] [eq] [x [u8 '35']]]
+      [prefix [[tag u8]] [select] [hash [u8 '4'] [u8 '0']]]
+      [consume_hash [[m u64] [y u8]] [call msg_accept] [p n k x hash]]
+      [pad_zero [[zero bool]] [eq] [y [u8 '48']]]
+      [internal [[margin u8]] [select] [zero [u8 '8'] align]]
+      [start [[bits u8]] [or] [sign_code tag]]
+      [settings [[flags u8]] [or] [bits margin]]
+      [conflict [[clash bool]] [and] [aligned zero]]
+    ] [check_entry if clash [invalid []] [padding [p n m y zero flags]]]]
+    [padding [[p ptr] [n u64] [m u64] [y u8] [zero bool] [flags u8]] [
+      [consume_zero [[i u64] [next u8]] [call msg_accept] [p n m y zero]]
+      [minimum [[first bool]] [le] [[u8 '49'] next]]
+      [maximum [[last bool]] [le] [next [u8 '57']]]
+      [width [[present bool]] [and] [first last]]
+    ] [check_padding if present [size [p n i flags]] [missing [p n i next flags zero]]]]
+    [missing [[p ptr] [n u64] [i u64] [kind u8] [flags u8] [zero bool]] [] [check_missing if zero [invalid []] [code [p n i kind flags [u64 '0']]]]]
+    [size [[p ptr] [n u64] [i u64] [flags u8]] [
+      [digits [[s u16] [width u64] [next u64]] [call parse_u64] [p n i [u64 '10']]]
+      [bounded [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_size if ok [type [p n next flags width]] [invalid []]]]
+    [type [[p ptr] [n u64] [i u64] [flags u8] [width u64]] [
+      [kind_byte [[kind u8]] [call msg_peek] [p n i]]
+    ] [to_type go [code [p n i kind flags width]]]]
+    [code [[p ptr] [n u64] [i u64] [kind u8] [flags u8] [width u64]] [
+      [validate [[s u16] [base u64]] [call word_style] [kind flags]]
+      [accepted [[valid bool]] [eq] [s [u16 '0']]]
+    ] [check_code if valid [close [p n i kind flags width]] [invalid []]]]
+    [close [[p ptr] [n u64] [i u64] [kind u8] [flags u8] [width u64]] [
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [terminal [[t u8]] [call msg_peek] [p n j]]
+      [ending [[closed bool]] [eq] [t [u8 '125']]]
+    ] [check_close if closed [done [j kind flags width]] [invalid []]]]
+    [done [[j u64] [kind u8] [flags u8] [width u64]] [
+      [after [[stop u64]] [add] [j [u64 '1']]]
+    ] [return_done ret [[u16 '0'] stop kind flags width]]]
+    [invalid [] [] [return_invalid ret [[u16 '4'] [u64 '0'] [u8 '0'] [u8 '0'] [u64 '0']]]]
+  ]]
+  [fn message_piece [ptr u64 u64] [u16 u64 u64 u64 u8 u8 u64] message_piece_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [live [[some bool]] [lt] [i n]]
+    ] [check_entry if some [begin [p n i]] [empty [n i]]]]
+    [empty [[n u64] [i u64]] [
+      [boundary [[last bool]] [eq] [n i]]
+      [status [[s u16]] [select] [last [u16 '2'] [u16 '3']]]
+    ] [to_empty go [fail [s i]]]]
+    [begin [[p ptr] [n u64] [i u64]] [
+      [byte [[x u8]] [call msg_peek] [p n i]]
+      [open [[left bool]] [eq] [x [u8 '123']]]
+      [close [[right bool]] [eq] [x [u8 '125']]]
+      [special [[brace bool]] [or] [left right]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_begin if brace [pair [p n i j x left]] [run [p n i j]]]]
+    [run [[p ptr] [n u64] [i u64] [j u64]] [
+      [available [[more bool]] [lt] [j n]]
+    ] [check_run if more [read [p n i j]] [literal [i j]]]]
+    [read [[p ptr] [n u64] [i u64] [j u64]] [
+      [offset [[d i128]] [cast i128] [j]]
+      [locate [[ptr_byte ptr]] [off] [p d]]
+      [inspect [[b u8]] [load u8] [ptr_byte]]
+      [start [[opening bool]] [eq] [b [u8 '123']]]
+      [end [[closing bool]] [eq] [b [u8 '125']]]
+      [stop [[halt bool]] [or] [opening closing]]
+      [step [[k u64]] [add] [j [u64 '1']]]
+    ] [check_read if halt [literal [i j]] [run [p n i k]]]]
+    [literal [[i u64] [j u64]] [
+      [span [[count u64]] [sub] [j i]]
+    ] [return_literal ret [[u16 '0'] j count [u64 '0'] [u8 '0'] [u8 '0'] [u64 '0']]]]
+    [pair [[p ptr] [n u64] [i u64] [j u64] [x u8] [left bool]] [
+      [look [[y u8]] [call msg_peek] [p n j]]
+      [escaped [[same bool]] [eq] [x y]]
+    ] [check_pair if same [escape [j]] [field [p n i j y left]]]]
+    [escape [[j u64]] [
+      [repeat [[next u64]] [add] [j [u64 '1']]]
+    ] [return_escape ret [[u16 '0'] next [u64 '1'] [u64 '0'] [u8 '0'] [u8 '0'] [u64 '0']]]]
+    [field [[p ptr] [n u64] [i u64] [j u64] [y u8] [left bool]] [] [check_field if left [index [p n i j y]] [fail [[u16 '4'] i]]]]
+    [index [[p ptr] [n u64] [i u64] [j u64] [y u8]] [
+      [number [[s u16] [index u64] [k u64]] [call parse_u64] [p n j [u64 '10']]]
+      [seen [[parsed bool]] [eq] [s [u16 '0']]]
+      [length [[digits u64]] [sub] [k j]]
+      [one [[canonical bool]] [le] [digits [u64 '1']]]
+      [nonzero [[positive bool]] [lt] [[u8 '48'] y]]
+      [normal [[minimal bool]] [or] [positive canonical]]
+      [accepted [[ok bool]] [and] [parsed minimal]]
+    ] [check_index if ok [suffix [p n i k index]] [fail [[u16 '4'] i]]]]
+    [suffix [[p ptr] [n u64] [i u64] [k u64] [index u64]] [
+      [separator [[x u8]] [call msg_peek] [p n k]]
+      [done [[closed bool]] [eq] [x [u8 '125']]]
+    ] [check_suffix if closed [unsigned [k index]] [specifier [p n i k index x]]]]
+    [unsigned [[k u64] [index u64]] [
+      [finish [[next u64]] [add] [k [u64 '1']]]
+    ] [return_unsigned ret [[u16 '0'] next [u64 '0'] index [u8 '117'] [u8 '0'] [u64 '0']]]]
+    [specifier [[p ptr] [n u64] [i u64] [k u64] [index u64] [x u8]] [
+      [colon [[format bool]] [eq] [x [u8 '58']]]
+    ] [check_specifier if format [style [p n i k index]] [fail [[u16 '4'] i]]]]
+    [style [[p ptr] [n u64] [i u64] [k u64] [index u64]] [
+      [skip [[m u64]] [add] [k [u64 '1']]]
+      [options [[s u16] [next u64] [kind u8] [flags u8] [width u64]] [call msg_format] [p n m]]
+      [well_formed [[valid bool]] [eq] [s [u16 '0']]]
+    ] [check_style if valid [ready [next index kind flags width]] [fail [[u16 '4'] i]]]]
+    [ready [[next u64] [index u64] [kind u8] [flags u8] [width u64]] [] [return_ready ret [[u16 '0'] next [u64 '0'] index kind flags width]]]
+    [fail [[s u16] [i u64]] [] [return_fail ret [s i [u64 '0'] [u64 '0'] [u8 '0'] [u8 '0'] [u64 '0']]]]
+  ]]
+  [fn msg_word [ptr u64] [u64] msg_word_contract [
+    [entry [[values ptr] [index u64]] [
+      [bytes [[pos u64]] [mul] [index [u64 '8']]]
+      [displace [[d i128]] [cast i128] [pos]]
+      [address [[at ptr]] [off] [values d]]
+      [read [[word u64]] [load u64] [at]]
+    ] [return_entry ret [word]]]
+  ]]
+  [fn message_size [ptr u64 ptr u64] [u16 u64 u64] message_size_contract [
+    [entry [[p ptr] [n u64] [values ptr] [count u64]] [
+      [valid [[fits bool]] [lt] [count [u64 '2305843009213693952']]]
+    ] [check_entry if fits [loop [p n values count [u64 '0'] [u64 '0']]] [error [[u16 '3'] [u64 '0']]]]]
+    [loop [[p ptr] [n u64] [values ptr] [count u64] [i u64] [total u64]] [
+      [active [[more bool]] [lt] [i n]]
+    ] [check_loop if more [piece [p n values count i total]] [done [total n]]]]
+    [piece [[p ptr] [n u64] [values ptr] [count u64] [i u64] [total u64]] [
+      [inspect [[s u16] [next u64] [bytes u64] [index u64] [kind u8] [flags u8] [width u64]] [call message_piece] [p n i]]
+      [valid_piece [[valid bool]] [eq] [s [u16 '0']]]
+    ] [check_piece if valid [token [p n values count i total next bytes index kind flags width]] [error [s i]]]]
+    [token [[p ptr] [n u64] [values ptr] [count u64] [i u64] [total u64] [next u64] [bytes u64] [index u64] [kind u8] [flags u8] [width u64]] [
+      [raw [[literal bool]] [lt] [[u64 '0'] bytes]]
+    ] [check_token if literal [check [p n values count i total next bytes]] [field [p n values count i total next index kind flags width]]]]
+    [field [[p ptr] [n u64] [values ptr] [count u64] [i u64] [total u64] [next u64] [index u64] [kind u8] [flags u8] [width u64]] [
+      [bounds [[has bool]] [lt] [index count]]
+    ] [check_field if has [measure [p n values count i total next index kind flags width]] [error [[u16 '5'] i]]]]
+    [measure [[p ptr] [n u64] [values ptr] [count u64] [i u64] [total u64] [next u64] [index u64] [kind u8] [flags u8] [width u64]] [
+      [fetch [[word u64]] [call msg_word] [values index]]
+      [span [[status u16] [size u64]] [call word_field_size] [word kind flags width]]
+    ] [to_measure go [check [p n values count i total next size]]]]
+    [check [[p ptr] [n u64] [values ptr] [count u64] [i u64] [total u64] [next u64] [size u64]] [
+      [remaining [[room u64]] [sub] [[u64 '18446744073709551615'] total]]
+      [bounded [[enough bool]] [le] [size room]]
+    ] [check_check if enough [accumulate [p n values count total next size]] [error [[u16 '6'] i]]]]
+    [accumulate [[p ptr] [n u64] [values ptr] [count u64] [total u64] [next u64] [size u64]] [
+      [advance [[sum u64]] [add] [total size]]
+    ] [to_accumulate go [loop [p n values count next sum]]]]
+    [error [[s u16] [at u64]] [] [return_error ret [s [u64 '0'] at]]]
+    [done [[total u64] [n u64]] [] [return_done ret [[u16 '0'] total n]]]
+  ]]
+  [fn message_write [ptr u64 ptr u64 ptr u64] [u16 u64 u64] message_write_contract [
+    [entry [[p ptr] [n u64] [values ptr] [count u64] [dst ptr] [cap u64]] [
+      [measure [[s u16] [needed u64] [at u64]] [call message_size] [p n values count]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [fit [p n values dst cap needed]] [done [s needed at]]]]
+    [fit [[p ptr] [n u64] [values ptr] [dst ptr] [cap u64] [needed u64]] [
+      [capacity [[enough bool]] [le] [needed cap]]
+    ] [check_fit if enough [loop [p n values dst cap [u64 '0'] [u64 '0']]] [done [[u16 '1'] needed n]]]]
+    [loop [[p ptr] [n u64] [values ptr] [dst ptr] [cap u64] [i u64] [out u64]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [check_loop if more [piece [p n values dst cap i out]] [done [[u16 '0'] out n]]]]
+    [piece [[p ptr] [n u64] [values ptr] [dst ptr] [cap u64] [i u64] [out u64]] [
+      [parse [[s u16] [next u64] [bytes u64] [index u64] [kind u8] [flags u8] [width u64]] [call message_piece] [p n i]]
+      [literal [[span bool]] [lt] [[u64 '0'] bytes]]
+    ] [check_piece if span [copy [p n values dst cap i out next bytes]] [field [p n values dst cap out next index kind flags width]]]]
+    [copy [[p ptr] [n u64] [values ptr] [dst ptr] [cap u64] [i u64] [out u64] [next u64] [bytes u64]] [
+      [transfer [[status u16]] [call copy_bytes] [dst cap out p n i bytes]]
+      [advance [[stop u64]] [add] [out bytes]]
+    ] [to_copy go [loop [p n values dst cap next stop]]]]
+    [field [[p ptr] [n u64] [values ptr] [dst ptr] [cap u64] [out u64] [next u64] [index u64] [kind u8] [flags u8] [width u64]] [
+      [load_word [[word u64]] [call msg_word] [values index]]
+      [format [[status u16] [stop u64] [written u64]] [call word_field] [dst cap out word kind flags width]]
+    ] [to_field go [loop [p n values dst cap next stop]]]]
+    [done [[s u16] [size u64] [at u64]] [] [return_done ret [s size at]]]
+  ]]
+])

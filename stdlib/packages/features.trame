@@ -1,0 +1,125 @@
+!s1 (name FeaturePlan entry feature_plan decls [
+  [import dg_shape procedure dg_shape_contract]
+  [import dg_forward procedure dg_forward_contract]
+  [import dg_first procedure dg_first_contract]
+  [import dg_bit procedure dg_bit_contract]
+  [import dg_row procedure dg_row_contract]
+  [fn feature_plan [ptr u64 u64 u64] [u16 u64 u64] feature_plan_contract [
+    [entry [[p ptr] [n u64] [roots u64] [allow u64]] [
+      [masks [[given u64]] [or] [roots allow]]
+      [validate [[valid bool] [all u64]] [call dg_shape] [p n given]]
+    ] [check_entry if valid [run [p roots allow]] [bad []]]]
+    [run [[p ptr] [roots u64] [allow u64]] [
+      [include [[selected u64]] [call dg_forward] [p roots]]
+      [allowed [[kept u64]] [and] [selected allow]]
+      [blocked [[denied u64]] [xor] [selected kept]]
+      [admit [[clear bool]] [eq] [denied [u64 '0']]]
+      [status [[s u16]] [select] [clear [u16 '0'] [u16 '1']]]
+    ] [return_run ret [s selected denied]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn feature_why [ptr u64 u64 u64] [u16 u64 u64] feature_why_contract [
+    [entry [[p ptr] [n u64] [roots u64] [target u64]] [
+      [index [[fits bool]] [lt] [target n]]
+    ] [check_entry if fits [shape [p n roots target]] [bad []]]]
+    [shape [[p ptr] [n u64] [roots u64] [target u64]] [
+      [validate [[valid bool] [all u64]] [call dg_shape] [p n roots]]
+    ] [check_shape if valid [begin [p roots target]] [bad []]]]
+    [begin [[p ptr] [roots u64] [target u64]] [
+      [position [[bit u64]] [call dg_bit] [target]]
+      [source [[masked u64]] [and] [bit roots]]
+      [zero [[initial bool]] [eq] [bit masked]]
+    ] [check_begin if initial [root []] [level [p bit roots roots [u64 '0']]]]]
+    [root [] [] [return_root ret [[u16 '0'] [u64 '0'] [u64 '0']]]]
+    [level [[p ptr] [bit u64] [seen u64] [front u64] [hops u64]] [
+      [more [[active bool]] [lt] [[u64 '0'] front]]
+    ] [check_level if active [open [p bit seen front hops]] [missing []]]]
+    [open [[p ptr] [bit u64] [seen u64] [front u64] [hops u64]] [
+      [increase [[depth u64]] [add] [hops [u64 '1']]]
+    ] [to_open go [expand [p bit seen front depth [u64 '0'] [u64 '0']]]]]
+    [expand [[p ptr] [bit u64] [seen u64] [pending u64] [depth u64] [next u64] [parents u64]] [
+      [test [[more bool]] [lt] [[u64 '0'] pending]]
+    ] [check_expand if more [edge [p bit seen pending depth next parents]] [report [p bit seen depth next parents]]]]
+    [edge [[p ptr] [bit u64] [seen u64] [pending u64] [depth u64] [next u64] [parents u64]] [
+      [first [[index u64] [from u64]] [call dg_first] [pending]]
+      [rest [[tail u64]] [xor] [pending from]]
+      [load_row [[row u64]] [call dg_row] [p index]]
+      [gather [[total u64]] [or] [next row]]
+      [find [[hit u64]] [and] [bit row]]
+      [edge_to [[direct bool]] [eq] [hit bit]]
+      [qualify [[via u64]] [select] [direct from [u64 '0']]]
+      [collect [[addends u64]] [or] [parents via]]
+    ] [to_edge go [expand [p bit seen tail depth total addends]]]]
+    [report [[p ptr] [bit u64] [seen u64] [depth u64] [next u64] [parents u64]] [
+      [found [[reached bool]] [lt] [[u64 '0'] parents]]
+    ] [check_report if reached [done [depth parents]] [update [p bit seen depth next]]]]
+    [update [[p ptr] [bit u64] [seen u64] [depth u64] [next u64]] [
+      [mark [[marked u64]] [or] [next seen]]
+      [frontier [[fresh u64]] [xor] [marked seen]]
+    ] [to_update go [level [p bit marked fresh depth]]]]
+    [done [[depth u64] [parents u64]] [] [return_done ret [[u16 '0'] depth parents]]]
+    [missing [] [] [return_missing ret [[u16 '1'] [u64 '0'] [u64 '0']]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn feature_conflict [ptr u64 u64] [u16 u64 u64] feature_conflict_contract [
+    [entry [[q ptr] [n u64] [selected u64]] [
+      [validate [[valid bool] [all u64]] [call dg_shape] [q n selected]]
+    ] [check_entry if valid [scan [q n selected selected]] [bad []]]]
+    [scan [[q ptr] [n u64] [selected u64] [pending u64]] [
+      [test [[more bool]] [lt] [[u64 '0'] pending]]
+    ] [check_scan if more [row [q n selected pending]] [clear [n]]]]
+    [row [[q ptr] [n u64] [selected u64] [pending u64]] [
+      [first [[index u64] [bit u64]] [call dg_first] [pending]]
+      [rest [[tail u64]] [xor] [pending bit]]
+      [read [[bans u64]] [call dg_row] [q index]]
+      [overlap [[both u64]] [and] [bans selected]]
+      [found [[pair bool]] [lt] [[u64 '0'] both]]
+    ] [check_row if pair [hit [index both]] [scan [q n selected tail]]]]
+    [hit [[index u64] [both u64]] [
+      [second [[target u64] [flag u64]] [call dg_first] [both]]
+    ] [return_hit ret [[u16 '1'] index target]]]
+    [clear [[n u64]] [] [return_clear ret [[u16 '0'] n n]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn feature_ready [ptr u64 u64 u64] [u16 u64 u64] feature_ready_contract [
+    [entry [[p ptr] [n u64] [selected u64] [done u64]] [
+      [overlap [[inside u64]] [and] [selected done]]
+      [included [[subset bool]] [eq] [inside done]]
+    ] [check_entry if subset [shape [p n selected done]] [bad []]]]
+    [shape [[p ptr] [n u64] [selected u64] [done u64]] [
+      [validate [[valid bool] [all u64]] [call dg_shape] [p n selected]]
+    ] [check_shape if valid [scan [p selected done selected [u64 '0']]] [bad []]]]
+    [scan [[p ptr] [selected u64] [done u64] [pending u64] [ready u64]] [
+      [test [[more bool]] [lt] [[u64 '0'] pending]]
+    ] [check_scan if more [vertex [p selected done pending ready]] [finish [selected done ready]]]]
+    [vertex [[p ptr] [selected u64] [done u64] [pending u64] [ready u64]] [
+      [first [[index u64] [bit u64]] [call dg_first] [pending]]
+      [rest [[tail u64]] [xor] [pending bit]]
+      [read [[needs u64]] [call dg_row] [p index]]
+      [chosen [[here u64]] [and] [selected needs]]
+      [closure [[closed bool]] [eq] [here needs]]
+      [completed [[prior u64]] [and] [done bit]]
+      [built [[old bool]] [eq] [prior bit]]
+      [available [[built_needs u64]] [and] [needs done]]
+      [direct [[met bool]] [eq] [built_needs needs]]
+      [remaining [[open bool]] [inv] [old]]
+      [possible [[consistent bool]] [or] [open met]]
+      [check [[valid bool]] [and] [closed consistent]]
+    ] [check_vertex if valid [collect [p selected done tail ready bit open met]] [missing []]]]
+    [collect [[p ptr] [selected u64] [done u64] [tail u64] [ready u64] [bit u64] [open bool] [met bool]] [
+      [admit [[eligible bool]] [and] [open met]]
+      [choose [[newbit u64]] [select] [eligible bit [u64 '0']]]
+      [add_bit [[result u64]] [or] [ready newbit]]
+    ] [to_collect go [scan [p selected done tail result]]]]
+    [finish [[selected u64] [done u64] [ready u64]] [
+      [outstanding [[rest u64]] [xor] [selected done]]
+      [blocked [[waiting u64]] [xor] [rest ready]]
+      [no_ready [[none bool]] [eq] [[u64 '0'] ready]]
+      [remaining_work [[some bool]] [lt] [[u64 '0'] waiting]]
+      [cycle [[stuck bool]] [and] [none some]]
+      [status [[s u16]] [select] [stuck [u16 '1'] [u16 '0']]]
+    ] [return_finish ret [s ready waiting]]]
+    [missing [] [] [return_missing ret [[u16 '4'] [u64 '0'] [u64 '0']]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+  ]]
+])

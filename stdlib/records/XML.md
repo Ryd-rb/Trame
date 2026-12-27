@@ -1,5 +1,7 @@
 # XML character data
 
+For borrowed names, tokens and a separate bounded structural check, see [XML events](EVENTS.md).
+
 Escape raw UTF-8, decode a single reference or decode text once. These are **not** document, DTD, HTML, CDATA, comment, name or namespace parsers. No external entities, recursion, replacement table loading, allocation, whitespace folding or newline conversion.
 
 Supply [UTF-8](../text/utf8.trame), then [XML](xml.trame). A [selection](../SELECTION.md) of `xml_char` or `xml_reference` needs no provider. Import `NAME procedure NAME_contract`. All lengths, capacities and offsets below are u64 bytes. Input [0,n) is initialized and readable. Use separate, disjoint writable output. Invalid access or uninitialized reads are faults.

@@ -30,6 +30,8 @@ By contrast, `json_pointer` resolves a path against a document. It needs all fiv
 | [binary/cbor](binary/cbor.trame) | `cbor_token` `cbor_write_bytes` | `text/utf8` |
 | [bytes/decode](bytes/decode.trame) | `key_equal` `key_reserved` `key_scalar` | `bytes/scan` |
 | [bytes/lex](bytes/lex.trame) | `next_token` | `bytes/scan` |
+| [bytes/multimatch](bytes/multimatch.trame) | `match_set_next` | `bytes/shift` |
+| [bytes/multimatch](bytes/multimatch.trame) | `match_set_step` | — |
 | [compression/pack](compression/pack.trame) | `gzip_write` `zlib_write` | `binary/endian` `compression/checksum` `compression/deflate` |
 | [compression/unpack](compression/unpack.trame) | `gzip_header` | `binary/endian` `compression/checksum` |
 | [compression/unpack](compression/unpack.trame) | `gzip_read` `zlib_read` | `binary/endian` `compression/checksum` `compression/inflate` |
@@ -44,6 +46,10 @@ By contrast, `json_pointer` resolves a path against a document. It needs all fiv
 | [identifiers/uri](identifiers/uri.trame) | `uri_authority` `uri_reference` | `identifiers/ipv4` `identifiers/ipv6` |
 | [identifiers/uuid](identifiers/uuid.trame) | `uuid_layout` | — |
 | [identifiers/uuid](identifiers/uuid.trame) | `uuid_read` `uuid_write` | `binary/hex` |
+| [filesystem/names](filesystem/names.trame) | `path_edit` | `filesystem/path` `memory/bytes` |
+| [filesystem/names](filesystem/names.trame) | `path_edit_plan` `path_names` | `filesystem/path` |
+| [io/flush](io/flush.trame) | `flush_progress` | `io/memory_flush` |
+| [io/flush](io/flush.trame) | `write_flush` | `io/memory_flush` `memory/bytes` `io/memory_port` `io/progress` |
 | [io/memory_port](io/memory_port.trame) | `pull_bytes` `push_bytes` | `memory/bytes` |
 | [io/peer](io/peer.trame) | `deadline_ms` | — |
 | [io/peer](io/peer.trame) | `peer_pump` | `memory/bytes` |
@@ -52,6 +58,10 @@ By contrast, `json_pointer` resolves a path against a document. It needs all fiv
 | [io/stream](io/stream.trame) | `cursor_read` `cursor_resize` `cursor_write` | `memory/bytes` |
 | [io/vectors](io/vectors.trame) | `gather_bytes` `scatter_bytes` | `memory/bytes` |
 | [io/vectors](io/vectors.trame) | `vector_extent` `vector_position` | — |
+| [locale/translations](locale/translations.trame) | `mo_lookup` `mo_translate` `mo_validate` | `binary/endian` `bytes/search` `locale/mo` |
+| [locale/mo](locale/mo.trame) | `mo_entry` `mo_header` | `binary/endian` |
+| [locale/mo](locale/mo.trame) | `mo_form` | `bytes/search` |
+| [packages/features](packages/features.trame) | `feature_conflict` `feature_plan` `feature_ready` `feature_why` | `algorithms/dense` |
 | [protocol/frames](protocol/frames.trame) | `frame_peek` `frame_prefix` | `binary/endian` |
 | [protocol/response](protocol/response.trame) | `http_response` | `protocol/chunks` `protocol/http` |
 | [protocol/response](protocol/response.trame) | `http_response_head` `http_status_line` | `protocol/http` |
@@ -69,10 +79,18 @@ By contrast, `json_pointer` resolves a path against a document. It needs all fiv
 | [records/token](records/token.trame) | `json_token` | `text/utf8` `records/string` |
 | [records/xml](records/xml.trame) | `xml_char` `xml_reference` | — |
 | [records/xml](records/xml.trame) | `xml_escape` `xml_unescape` | `text/utf8` |
+| [records/xmldoc](records/xmldoc.trame) | `xml_document` | `records/xml` `text/utf8` `records/xmlnames` `records/xmlevents` |
+| [records/xmlevents](records/xmlevents.trame) | `xml_event` | `records/xml` `text/utf8` `records/xmlnames` |
+| [records/xmlnames](records/xmlnames.trame) | `xml_name` | `text/utf8` |
+| [records/xmlnames](records/xmlnames.trame) | `xml_name_char` `xml_name_start` | — |
 | [tasks/scope](tasks/scope.trame) | `scope_finish` `scope_ready` `scope_signal` `scope_start` | `numbers/mask` |
 | [testing/shrink](testing/shrink.trame) | `failure_boundary_u64` `shrink_bits_u64` | `testing/probe` |
 | [text/grouping](text/grouping.trame) | `grouped_read_u64` | `text/utf8` |
 | [text/grouping](text/grouping.trame) | `grouped_size_u64` `grouped_write_u64` | `text/integer` `text/utf8` |
+| [text/message](text/message.trame) | `message_piece` `message_size` | `text/integer` `text/present` |
+| [text/message](text/message.trame) | `message_write` | `memory/bytes` `text/integer` `text/present` |
+| [text/present](text/present.trame) | `word_field` `word_field_size` | `text/integer` |
+| [text/present](text/present.trame) | `word_style` | — |
 | [text/runes](text/runes.trame) | `unicode_space` | — |
 | [text/runes](text/runes.trame) | `utf8_field` `utf8_pad` `utf8_reverse` `utf8_slice` `utf8_trim` `utf8_word` | `text/utf8` |
 | [text/seek](text/seek.trame) | `utf8_bounds` `utf8_locate` `utf8_previous` `utf8_steps` | `text/utf8` |

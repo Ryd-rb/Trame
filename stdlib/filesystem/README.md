@@ -1,5 +1,7 @@
 # Lexical paths
 
+See [the porting map](PORTING.md) to choose between a path operation and a host service. For compound extensions and renaming components without an OS call, use [name edits](NAMES.md).
+
 Treat initialized caller bytes as text **syntax**, not a filesystem. No imports, locale, system calls, symlink resolution, device access or string allocation. A lexical filter never authorizes a path. Case, encoding, names reserved by an OS and storage rights remain the caller's concern.
 
 Choose the profile with a boolean `w` on **each** operation. Slash is always a separator; Windows (`w=true`) also recognizes backslash. Components are opaque bytes, not necessarily UTF-8. Offsets and capacities are u64 bytes, ranges half-open, success status u16 zero. Import `NAME procedure NAME_contract` from [path.trame](path.trame) or [project a subset](../SELECTION.md). Readable bytes must be initialized. Missing grants are faults. There is no trailing terminator.
