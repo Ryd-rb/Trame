@@ -80,7 +80,7 @@ Reproduce by name, not page line number: take the three Rust sections through th
 
 ### B · Acceptance probes
 
-* **B01** Replay pushes, wrapped drains and erases against a plain list. Distinguish order-preserving and swap removal; test iterator invalidation.
+* **B01** Replay pushes, wrapped drains and erases against a plain list. Compare [self-splices](algorithms/SPLICE.md) with an immutable snapshot. Distinguish order-preserving and swap removal; test iterator invalidation.
 * **B02** Specify key equality, collision policy, load ceiling, tie order and replacement. Include failed insertions and repeated delete/reuse cycles.
 * **B03** Change priority both ways and cancel stale handles. Specify equal-priority tie rules, deterministic top-k and counter underflow.
 * **B04** Compare every query against an unpacked model at word and page seams. Mask unused tail bits and refuse stale indexes.
@@ -115,7 +115,7 @@ Reproduce by name, not page line number: take the three Rust sections through th
 * **C07** Limit expanded bytes, depth and entry count. Test corrupt trailers and interrupted output. Inspect member names before granting any extraction.
 * **C08** Verify row types, rollback, migrations and interruption at commit. Treat opaque serialized values as data; never execute constructors from a record.
 * **C09** Keep path syntax selectable. Test drives, rooted components, [suffix edits](filesystem/NAMES.md), trailing separators and parent segments. Lexical normalization cannot authorize file access.
-* **C10** Exercise leap centuries, ISO week rollover, negative seconds and precision carry. Time zone data requires a pinned edition and a fold/gap rule.
+* **C10** Exercise leap centuries, ISO week rollover, [last versus fifth weekday](time/RECURRENCE.md), negative seconds and precision carry. Time zone data requires a pinned edition and a fold/gap rule.
 * **C11** Round-trip strict address and identifier forms including zeros and boundary lengths. Reject malformed escapes. Keep generation and network access separate.
 * **C12** Require an [explicit catalog](locale/README.md) or format profile. Test missing keys, absent forms, fallback order, numeric limits and deterministic transforms without a device.
 

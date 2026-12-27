@@ -49,6 +49,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Numbers](numbers/README.md) | Signed and unsigned checked arithmetic, saturation, rounding, integer roots, rotations, bit fields | [scalar](numbers/scalar.trame), [bits](numbers/bits.trame) |
 | [Fixed point](numbers/FIXED.md) | Signed multiply-divide, exact rescaling, decimal arithmetic and text with nine rounding policies | [fixed](numbers/fixed.trame) |
 | [Exact arithmetic](numbers/ARITHMETIC.md) | Carry and borrow chains, wide multiply/divide, signed rounding, combinations and rational operations | [limbs](numbers/word.trame), [division](numbers/division.trame), [counts](numbers/combinatorics.trame), [ratios](numbers/ratio.trame) |
+| [Months and annual rules](time/RECURRENCE.md) | Date ordinals, shifts, indexed weekdays and decoded annual transitions | [recurrence](time/recurrence.trame) |
 | [TZif windows](time/TZIF.md) | Validate a finite zone history from bytes, size and fill explicit transition arrays | [tzif](time/tzif.trame) |
 | [Zone transitions](time/ZONE.md) | UTC windows, local gaps and folds, ordered batch offsets over a caller-pinned schedule | [zone](time/zone.trame) |
 | [Date and timestamp text](time/STAMP.md) | Gregorian dates, exact nanoseconds, signed offsets and unknown local offsets | [stamp](time/stamp.trame) |
@@ -88,6 +89,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Test-only shrinking](testing/README.md) | Reproduce and reduce an integer counterexample with an explicit predicate and probe budget | [predicate](testing/probe.trame), [shrink](testing/shrink.trame) |
 | [In-memory peers](protocol/FRAMES.md) | Partial delivery and half-close, explicit deadlines and length-prefixed messages | [peer](io/peer.trame), [frames](protocol/frames.trame) |
 | [Records and tagged unions](memory/AGGREGATE.md) | Declared field positions and padded strides, checked tag widths and common payload offsets | [aggregate](memory/aggregate.trame) |
+| [In-place slices](algorithms/SPLICE.md) | Size and replace a word range, even from its own original contents, or erase without order | [splice](algorithms/splice.trame) |
 | [Reversible patches](algorithms/PATCH.md) | Capture changed words; apply or undo with explicit conflict checks | [patch](algorithms/patch.trame) |
 | [Edit scripts](algorithms/EDITS.md) | Deterministic minimum-cost action witnesses, two scratch bits per comparison plus one row | [script](algorithms/edits.trame) |
 | [Thresholded edit distance](algorithms/BAND.md) | Exact cost within k edits using a compact band and an exact cell budget | [band](algorithms/band.trame) |
