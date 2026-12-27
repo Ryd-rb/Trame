@@ -1,0 +1,158 @@
+!s1 (name Frequency entry weighted_mean_u64 decls [
+  [fn wfq_shape [u64 u64 u64] [bool] wfq_shape_contract [
+    [entry [[c u64] [a u64] [n u64]] [
+      [values [[px bool]] [le] [n c]]
+      [weights [[wx bool]] [le] [n a]]
+      [value_limit [[pc bool]] [le] [c [u64 '2305843009213693951']]]
+      [weight_limit [[wc bool]] [le] [a [u64 '2305843009213693951']]]
+      [fit [[x bool]] [and] [px wx]]
+      [small [[y bool]] [and] [pc wc]]
+      [valid [[ok bool]] [and] [x y]]
+    ] [return_entry ret [ok]]]
+  ]]
+  [fn wfq_read [ptr u64] [u64] wfq_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[index i128]] [cast i128] [i]]
+      [scale [[offset i128]] [mul] [index [i128 '8']]]
+      [locate [[addr ptr]] [off] [p offset]]
+      [read [[x u64]] [load u64] [addr]]
+    ] [return_entry ret [x]]]
+  ]]
+  [fn weighted_mean_u64 [ptr u64 ptr u64 u64] [u16 u64 u64 u64] weighted_mean_u64_contract [
+    [entry [[p ptr] [c u64] [w ptr] [a u64] [n u64]] [
+      [shape [[ok bool]] [call wfq_shape] [c a n]]
+    ] [check_entry if ok [scan [p w n [u64 '0'] [u64 '0'] [u128 '0']]] [invalid []]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [scan [[p ptr] [w ptr] [n u64] [i u64] [count u64] [sum u128]] [
+      [more [[next bool]] [lt] [i n]]
+    ] [check_scan if next [read [p w n i count sum]] [finish [count sum]]]]
+    [read [[p ptr] [w ptr] [n u64] [i u64] [count u64] [sum u128]] [
+      [weight [[f u64]] [call wfq_read] [w i]]
+      [total [[amount u64]] [addw] [count f]]
+      [overflow [[too_big bool]] [lt] [amount count]]
+    ] [check_read if too_big [large []] [test [p w n i amount sum f]]]]
+    [large [] [] [return_large ret [[u16 '4'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [test [[p ptr] [w ptr] [n u64] [i u64] [count u64] [sum u128] [f u64]] [
+      [keep [[live bool]] [lt] [[u64 '0'] f]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_test if live [take [p w n i j count sum f]] [scan [p w n j count sum]]]]
+    [take [[p ptr] [w ptr] [n u64] [i u64] [j u64] [count u64] [sum u128] [f u64]] [
+      [value [[x u64]] [call wfq_read] [p i]]
+      [sample [[sample128 u128]] [cast u128] [x]]
+      [wide [[f128 u128]] [cast u128] [f]]
+      [multiply [[term u128]] [mul] [sample128 f128]]
+      [accumulate [[total u128]] [add] [sum term]]
+    ] [to_take go [scan [p w n j count total]]]]
+    [finish [[count u64] [sum u128]] [
+      [any [[nonzero bool]] [lt] [[u64 '0'] count]]
+    ] [check_finish if nonzero [divide [count sum]] [empty []]]]
+    [empty [] [] [return_empty ret [[u16 '1'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [divide [[count u64] [sum u128]] [
+      [divisor [[den u128]] [cast u128] [count]]
+      [whole [[q u128]] [div] [sum den]]
+      [multiple [[product u128]] [mul] [q den]]
+      [remainder [[r u128]] [sub] [sum product]]
+      [first [[mean u64]] [cast u64] [q]]
+      [last [[rem u64]] [cast u64] [r]]
+    ] [return_divide ret [[u16 '0'] mean rem count]]]
+  ]]
+  [fn wfq_order [ptr ptr u64] [u16 u64] wfq_order_contract [
+    [entry [[p ptr] [w ptr] [n u64]] [] [to_entry go [scan [p w n [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [scan [[p ptr] [w ptr] [n u64] [i u64] [count u64] [last u64]] [
+      [more [[next bool]] [lt] [i n]]
+    ] [check_scan if next [read [p w n i count last]] [finish [count]]]]
+    [read [[p ptr] [w ptr] [n u64] [i u64] [count u64] [last u64]] [
+      [weight [[f u64]] [call wfq_read] [w i]]
+      [total [[amount u64]] [addw] [count f]]
+      [overflow [[too_big bool]] [lt] [amount count]]
+    ] [check_read if too_big [invalid []] [test [p w n i amount last f]]]]
+    [test [[p ptr] [w ptr] [n u64] [i u64] [count u64] [last u64] [f u64]] [
+      [keep [[live bool]] [lt] [[u64 '0'] f]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_test if live [take [p w n i j count last]] [scan [p w n j count last]]]]
+    [take [[p ptr] [w ptr] [n u64] [i u64] [j u64] [count u64] [last u64]] [
+      [value [[x u64]] [call wfq_read] [p i]]
+      [ordered [[ok bool]] [le] [last x]]
+    ] [check_take if ok [scan [p w n j count x]] [invalid []]]]
+    [invalid [] [] [return_invalid ret [[u16 '4'] [u64 '0']]]]
+    [finish [[count u64]] [
+      [any [[nonzero bool]] [lt] [[u64 '0'] count]]
+      [validation [[status u16]] [select] [nonzero [u16 '0'] [u16 '1']]]
+    ] [return_finish ret [status count]]]
+  ]]
+  [fn wfq_rank [ptr u64 u64] [u64 u64 u64] wfq_rank_contract [
+    [entry [[w ptr] [first u64] [rank u64]] [] [to_entry go [next [w first rank]]]]
+    [next [[w ptr] [i u64] [k u64]] [
+      [read [[weight u64]] [call wfq_read] [w i]]
+      [member [[found bool]] [lt] [k weight]]
+    ] [check_next if found [result [i k weight]] [skip [w i k weight]]]]
+    [skip [[w ptr] [i u64] [k u64] [weight u64]] [
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [lower [[rank u64]] [sub] [k weight]]
+    ] [to_skip go [next [w j rank]]]]
+    [result [[i u64] [k u64] [weight u64]] [] [return_result ret [i k weight]]]
+  ]]
+  [fn weighted_nth_u64 [ptr u64 ptr u64 u64 u64] [u16 u64 u64 u64] weighted_nth_u64_contract [
+    [entry [[p ptr] [c u64] [w ptr] [a u64] [n u64] [k u64]] [
+      [shape [[ok bool]] [call wfq_shape] [c a n]]
+    ] [check_entry if ok [check [p w n k]] [fail [[u16 '3']]]]]
+    [check [[p ptr] [w ptr] [n u64] [k u64]] [
+      [scan [[s u16] [total u64]] [call wfq_order] [p w n]]
+      [success [[done bool]] [eq] [s [u16 '0']]]
+    ] [check_check if done [bounds [p w total k]] [fail [s]]]]
+    [bounds [[p ptr] [w ptr] [total u64] [k u64]] [
+      [within [[valid bool]] [lt] [k total]]
+    ] [check_bounds if valid [locate [p w k]] [fail [[u16 '1']]]]]
+    [locate [[p ptr] [w ptr] [k u64]] [
+      [row [[i u64] [offset u64] [weight u64]] [call wfq_rank] [w [u64 '0'] k]]
+      [read [[x u64]] [call wfq_read] [p i]]
+    ] [return_locate ret [[u16 '0'] x i offset]]]
+    [fail [[s u16]] [] [return_fail ret [s [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn weighted_quantile_u64 [ptr u64 ptr u64 u64 u64 u64] [u16 u64 u64] weighted_quantile_u64_contract [
+    [entry [[p ptr] [c u64] [w ptr] [a u64] [n u64] [num u64] [den u64]] [
+      [shape [[ok bool]] [call wfq_shape] [c a n]]
+      [nonzero [[positive bool]] [lt] [[u64 '0'] den]]
+      [bounded [[within bool]] [le] [num den]]
+      [probability [[valid bool]] [and] [positive within]]
+      [check [[all bool]] [and] [ok valid]]
+    ] [check_entry if all [sample [p w n num den]] [fail [[u16 '3']]]]]
+    [sample [[p ptr] [w ptr] [n u64] [num u64] [den u64]] [
+      [scan [[s u16] [total u64]] [call wfq_order] [p w n]]
+      [success [[done bool]] [eq] [s [u16 '0']]]
+    ] [check_sample if done [locate [p w total num den]] [fail [s]]]]
+    [fail [[s u16]] [] [return_fail ret [s [u64 '0'] [u64 '0']]]]
+    [locate [[p ptr] [w ptr] [total u64] [num u64] [den u64]] [
+      [length [[m u64]] [sub] [total [u64 '1']]]
+      [rows [[width u128]] [cast u128] [m]]
+      [numerator [[fraction u128]] [cast u128] [num]]
+      [denominator [[divisor u128]] [cast u128] [den]]
+      [scale [[product u128]] [mul] [width fraction]]
+      [lower [[position u128]] [div] [product divisor]]
+      [multiple [[integral u128]] [mul] [position divisor]]
+      [part [[rest u128]] [sub] [product integral]]
+      [rank [[k u64]] [cast u64] [position]]
+      [row [[i u64] [offset u64] [weight u64]] [call wfq_rank] [w [u64 '0'] k]]
+      [read [[x u64]] [call wfq_read] [p i]]
+      [another [[partial bool]] [lt] [[u128 '0'] rest]]
+      [following [[after u64]] [add] [offset [u64 '1']]]
+      [crosses [[boundary bool]] [eq] [after weight]]
+      [neighbor [[next bool]] [and] [partial boundary]]
+    ] [check_locate if next [upper [p w i x rest divisor]] [exact [x]]]]
+    [exact [[x u64]] [] [return_exact ret [[u16 '0'] x [u64 '0']]]]
+    [upper [[p ptr] [w ptr] [i u64] [x u64] [rest u128] [divisor u128]] [
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [nextrow [[r u64] [skip u64] [freq u64]] [call wfq_rank] [w j [u64 '0']]]
+      [nextvalue [[y u64]] [call wfq_read] [p r]]
+      [gap [[diff u64]] [sub] [y x]]
+      [widen [[steps u128]] [cast u128] [diff]]
+      [distance [[span u128]] [mul] [steps rest]]
+      [floor [[shift u128]] [div] [span divisor]]
+      [subtract [[base u128]] [mul] [shift divisor]]
+      [residue [[tail u128]] [sub] [span base]]
+      [adjust [[delta u64]] [cast u64] [shift]]
+      [result [[whole u64]] [add] [x delta]]
+      [remain [[rem u64]] [cast u64] [tail]]
+    ] [return_upper ret [[u16 '0'] whole rem]]]
+  ]]
+])
