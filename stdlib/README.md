@@ -73,6 +73,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Reversible patches](algorithms/PATCH.md) | Capture changed words; apply or undo with explicit conflict checks | [patch](algorithms/patch.trame) |
 | [Edit scripts](algorithms/EDITS.md) | Deterministic minimum-cost action witnesses, two scratch bits per comparison plus one row | [script](algorithms/edits.trame) |
 | [Thresholded edit distance](algorithms/BAND.md) | Exact cost within k edits using a compact band and an exact cell budget | [band](algorithms/band.trame) |
+| [Scoped polling](tasks/SCOPE.md) | Explicit wake and cancellation, bounded dispatch, pending, fail-fast and retirement | [scope](tasks/scope.trame) |
 | [Work planning](algorithms/WORK.md) | Balanced and cyclic partitions, fixed reduction trees and compatible task masks | [work](algorithms/work.trame) |
 | [Diagnostics](diagnostics/README.md) | UTF-8/16 and scalar positions, threshold and redaction, bounded JSON event lines | [coordinates](diagnostics/source.trame), [events](diagnostics/event.trame) |
 | [Positional permutations](algorithms/PERMUTE.md) | Direct placement, ranking, lexicographic advance and bit packing | [masks](numbers/mask.trame), [permutations](algorithms/permute.trame) |
