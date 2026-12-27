@@ -166,16 +166,35 @@ for zero lets the same calculation use box endpoints. Strict comparisons
 subtract one before search. For 2–8 integer variables, a full box prefix
 and an explicit two-variable difference bound, search composes edges
 through each intermediate vertex. It keeps only strict improvements,
-tracking the contributing premise indices in a 64-bit set. Negative cycles
-or a repeated edge in a proposed improvement stop search. For a required
-`m·(x − y) + c ≥ 0`, a path of weight w supplies multipliers m (1 or 2)
-and slack `c − m·w`, which must be nonnegative. The stock kernel checks
+tracking the contributing premise indices in a 64-bit set. A negative cycle
+blocks ordinary order goals; a repeated edge cannot justify an improvement.
+For a required `m·(x − y) + c ≥ 0`, a path of weight w supplies multipliers
+m (1 or 2) and slack `c − m·w`, which must be nonnegative. The stock kernel checks
 the resulting `lin` steps. For a disjointness goal, adding the two
 opposing bounds must cancel every variable and leave a strictly negative
 constant. Search tries the last pair, then the first guard and the last
 if the first cross-variable guard moved ahead of single-variable guards.
+If neither pair suffices for a two-input case, a negative cycle can
+certify **false**: the coefficients cancel and the sum of the constants
+is strictly negative. For example, a negative unsigned sum conflicts
+with the two input lower bounds together, not either one alone.
+This only discharges explicit disjointness questions. It cannot replace
+the checker's nonempty input boxes or required original branch witnesses.
 Neither this graph nor a successful sample execution is a premise
 supplied to the checker.
+
+With two integer inputs the first guard can instead bound their **sum**
+on either side, using `le` or `lt` between `[add [v 0] [v 1]]` (or its
+reverse) and an integer literal. Search negates coordinate 1 in the
+graph only. It reverses that coefficient in every box, guard and goal,
+never the constant. Thus `x + y ≤ M` becomes `x − (−y) ≤ M`. Negating
+the same column on both sides preserves equality of coefficient vectors,
+so the selected multipliers and slack still apply to the **original**
+sequents checked by the kernel. A context needing both orientations is
+outside this search. [Controls](candidate/controls.trame) include strict
+and touching endpoints, bounds requiring two or three premises, a mixed
+orientation and the refusal of an ordinary goal on an empty region.
+This extends proof search, not the set of checked source contracts.
 
 For `trame.order/1` substitute `ORDERPIN`, the checked `systems_order`
 digest. [Median](cases/median.trame) branches on two signed 64-bit inputs
