@@ -28,6 +28,8 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Stored ZIP32](archive/ZIPSTORE.md) | Validate complete directories with CRC and quotas; build a one-member archive without extraction | [ZIP records](archive/zipstore.trame) |
 | [Archive records](archive/README.md) | Inspect regular files and directories under explicit quotas, write deterministic headers; no extraction | [ustar](archive/ustar.trame) |
 | [Bounded CBOR](records/CBOR.md) | Deterministic integers, strings, arrays, increasing unsigned-key maps and booleans/null | [headers and strings](binary/cbor.trame), [scanner](records/cbor_scan.trame) |
+| [JSON pointers](records/POINTER.md) | Encode one pointer token or select an exact borrowed value span after whole-document checks | [pointer](records/pointer.trame) |
+| [JSON key policy](records/JSONKEYS.md) | Reject repeated decoded names per object with both original offsets | [jsonkeys](records/jsonkeys.trame) |
 | [JSON](records/JSON.md) | Strict strings, exact token spans, nonrecursive document grammar with caller stack | [string](records/string.trame), [token](records/token.trame), [document](records/json.trame) |
 | [CSV fields](records/README.md) | Borrowed field scan, CRLF boundaries, doubled quotes, exact sizing, encode and decode | [CSV](records/csv.trame) |
 | [Scalar spans](text/RUNES.md) | UTF-8 fields, whitespace, slicing, trimming, padding and scalar reversal | [runes](text/runes.trame) |
