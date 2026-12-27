@@ -65,6 +65,14 @@ whole-program budget. Its `imports` list must allow the procedure names
 crossing module boundaries. Unlike a single-library plan, a bundle plan
 pins the exact policy bytes. A source budget is not a binary size limit.
 
+By default the source's declared entry is the only client root. To
+choose a different primary function add `--entry NAME`. To keep more
+operations, repeat `--also NAME` once per additional function. Use the
+same options and order on `--bundle` and `--compose`. Every root must be
+a distinct definition in that client, not an import. Only the primary
+becomes the module entry; shared dependencies appear once. Review the
+client's ordered roots in the plan even when the emitted bytes agree.
+
 For per-function rules, change the source policy format to
 `trame.library-limits/2` and add a required `procedures` list.
 Each row is `[Module function maxSourceBytes [callees ...] [operations ...]]`.

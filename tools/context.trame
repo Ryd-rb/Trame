@@ -322,7 +322,7 @@
       [t_push bindings [j_record 'consumer name contract provider' edge]]
     ]]
   ]]
-  [fn cv_bundle m [client:m paths:m plan:m limits:m suggest:b why:m chosen:m] [
+  [fn cv_bundle m [client:m paths:m plan:m limits:m suggest:b why:m chosen:m extras:m] [
     [let n [len paths]]
     [d_check [lt n 64] 'bundle exceeds 64 modules']
     [let count [add n 1]]
@@ -341,7 +341,15 @@
     [let app [getm modules n]]
     [let declared [cv_name [j_get app 'entry']]]
     [let entry [select [eq chosen nil] declared chosen]]
-    [cv_note [getm roots n] entry]
+    [let local [getm roots n]]
+    [t_insert local entry entry]
+    [if [ne extras nil] [
+      [for i 0 [t_size extras] [
+        [let name [t_get extras i]]
+        [t_insert local name name]
+      ]]
+      [t_free extras]
+    ]]
     [for step 0 count [
       [let i [sub n step]] [let root [getm modules i]]
       [let required [t_keys [getm roots i]]]

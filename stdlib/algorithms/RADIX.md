@@ -2,6 +2,8 @@
 
 Use [radix.trame](radix.trame) to order fixed-width rows by unsigned u64 columns. Only row numbers move. Refine in **reverse priority order**: least significant column first. Each step may use its own direction. No imports, callbacks or hidden storage. Use [indirect order](INDIRECT.md) instead for a short ordered prefix, read-only selection or sorting a contiguous column without temporary rows.
 
+For data already in physical order, [search the column](COLUMNS.md) directly without extracting keys or sorting indices.
+
 ## Example
 
 | Row | Division | Points |

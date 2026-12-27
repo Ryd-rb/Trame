@@ -4,6 +4,8 @@ Choose [subsequence and partition](subsequence.trame) for linear scans or [dista
 
 For A = [0,5,4,5,9] and B = [5,5,7], the earliest matched positions are **[1,3]**. B does not match in full. The longest common subsequence has length 2, the longest common contiguous run has length 1, and the edit distance is 3 (drop 0 and 4, change 9 to 7). The three numbers answer different questions.
 
+To locate an exact contiguous needle rather than a gapped witness or a longest common run, see [word patterns](OCCURRENCES.md).
+
 ## Storage and refusals
 
 `p,n` and `b,m` denote initialized readable arrays and their lengths in u64 words. Read-only inputs may overlap, including exact identity. `q,d` is separate storage with capacity d in words. All arrays need natural alignment. Other numbers are u64 except s:u16 and found:bool. Use the root name plus `_contract` for each import. Success is 0. Check in this order:

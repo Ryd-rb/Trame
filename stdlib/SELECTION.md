@@ -168,6 +168,22 @@ Source examples from the installed development tools at `02b19a0b`. The denomina
 
 The last row drops no function: whitespace and the envelope can change byte counts by themselves. In a separate projection for each of the 237 new public procedures at that revision, 231 dropped at least one function and six required all of them. The check compared each emitted body and order with the declarations reached by following calls, spawns and named providers. These are **source** results. Measure a real consumer's executable separately.
 
+### Keep several operations from one client
+
+To keep both the writer and reader in **one** reusable module, add `--also NAME` for each additional root. Keep the provider list explicit. One shared definition, one copy:
+
+```text
+focus stdlib/io/progress.trame --bundle stdlib/memory/bytes.trame stdlib/io/memory_port.trame --entry write_progress --also read_progress > duplex.trc
+focus stdlib/io/progress.trame --compose duplex.trc stdlib/memory/bytes.trame stdlib/io/memory_port.trame --entry write_progress --also read_progress > duplex.trame
+focus stdlib/io/progress.trame --compose duplex.trc stdlib/memory/bytes.trame stdlib/io/memory_port.trame --entry write_progress --also read_progress --check duplex.trame
+```
+
+The two seven-function closures share five definitions. The union has **nine**, not fourteen. The writer remains the entry. Only `pull_bytes` and `read_progress` are added; `fill_bytes` and `move_bytes` are still absent. To use the result as a provider, name the composed module instead of the original three, then the [unchanged consumer](../bootstrap/verify/cases/progress.trame) and its runner. This creates no new process entry point.
+
+* The primary root is the declared entry unless changed by `--entry`. Extra roots follow it in command order. All must be distinct definitions in the client. A provider procedure is not a client root. Repeating `--entry` is still an error.
+* Review **every** root in the client plan and repeat the same ordered list at composition. Even naming an already reachable helper explicitly changes the plan. It does not duplicate that definition in the output.
+* The combined closure must satisfy the same policy. Use `--suggest-limits` on the **combined** request for a draft. With `--why NAME`, a shortest path can start at any selected root: the reader explains `pull_bytes`, and the writer wins the equal-length tie for `io_decide`. No provider is discovered automatically.
+
 ## Account for the actual executable
 
 After the checked single-source Windows x64 export, use **a separate binary policy** to bound physical inclusion. Keep the product directory complete. Put the approved 64 lowercase hex digits printed by the successful exporter for its **manifest** in place of `PIN`, not the kit pin, not the program hash and not a value derived from an unverified directory. For the invoice example, save `binary.trc`:
