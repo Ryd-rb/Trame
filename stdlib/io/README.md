@@ -4,6 +4,8 @@ A cursor is three ordinary u64 byte counts: capacity `cap`, initialized prefix l
 
 Import `NAME procedure NAME_contract`. All results begin with a u16 status. Invalid metadata returns **3** before any access, including for zero-byte operations. All refusals preserve n and pos where returned and report zero progress. The caller supplies live storage and rights; faults during access are not ordinary refusals and need not roll back. Units are bytes. No read or write outside the specified ranges.
 
+[Porting from another stream API](PORTING.md) · For a record split over multiple reads see [borrowed fragments](FRAGMENTS.md). For retry budgets and explicit completion see [short transfers](PROGRESS.md) and [flush](FLUSH.md).
+
 ## [Position and scan](cursor.trame)
 
 No imports.

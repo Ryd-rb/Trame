@@ -6,6 +6,8 @@ Use [bytes](../memory/bytes.trame), [memory port](memory_port.trame), [progress 
 
 The conventions borrow [progress before errors from Go](https://pkg.go.dev/io#Reader), [retryable interruption from Rust](https://doc.rust-lang.org/std/io/trait.Read.html#method.read_exact) and [nonblocking distinctions from Python](https://docs.python.org/3.15/library/io.html#io.RawIOBase.read). All positions, extents, sizes, counts and budgets are u64. Status and event are u16. Events report the provider's observation; statuses tell the caller what to do next.
 
+Need a provider to drain buffered output? [Write and flush](FLUSH.md) keeps the last accepted byte distinct from completion. For incoming records see [streamed fragments](FRAGMENTS.md).
+
 ## Call and resume
 
 `read_progress(port,extent,pos,data,request,limit,budget)` and `write_progress` with the same arguments return `(status,done,calls,last_event)`. The port and data are pointers.

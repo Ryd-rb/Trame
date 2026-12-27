@@ -44,6 +44,8 @@ By contrast, `json_pointer` resolves a path against a document. It needs all fiv
 | [identifiers/uri](identifiers/uri.trame) | `uri_authority` `uri_reference` | `identifiers/ipv4` `identifiers/ipv6` |
 | [identifiers/uuid](identifiers/uuid.trame) | `uuid_layout` | — |
 | [identifiers/uuid](identifiers/uuid.trame) | `uuid_read` `uuid_write` | `binary/hex` |
+| [io/flush](io/flush.trame) | `flush_progress` | `io/memory_flush` |
+| [io/flush](io/flush.trame) | `write_flush` | `io/memory_flush` `memory/bytes` `io/memory_port` `io/progress` |
 | [io/memory_port](io/memory_port.trame) | `pull_bytes` `push_bytes` | `memory/bytes` |
 | [io/peer](io/peer.trame) | `deadline_ms` | — |
 | [io/peer](io/peer.trame) | `peer_pump` | `memory/bytes` |
