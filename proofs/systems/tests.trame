@@ -34,6 +34,11 @@
   [if [eq [os_kind [d_sub dir [t_three 'logs/' audit '-launch.start']]] 0] [[set audit 'kernel']]]
   [let names [t_split 'build audit named check replay repeat' 32]] [let cursor 0]
   [for i 0 [len names] [
+   [if [and [eq i 1] [t_eq audit 'check']] [
+    [set cursor [t_seek stages cursor ' kernel\n']]
+    [d_check [lt cursor [len stages]] 'missing kernel before reconstruction']
+    [mt_drained dir 'kernel']
+   ]]
    [let name [select [eq i 1] audit [t_three id '-' [getm names i]]]]
    [set cursor [t_seek stages cursor [t_three ' ' name '\n']]]
    [d_try [lt cursor [len stages]] 'unexpected stage order or missing launch' name]

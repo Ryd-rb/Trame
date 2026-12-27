@@ -166,16 +166,35 @@ for zero lets the same calculation use box endpoints. Strict comparisons
 subtract one before search. For 2–8 integer variables, a full box prefix
 and an explicit two-variable difference bound, search composes edges
 through each intermediate vertex. It keeps only strict improvements,
-tracking the contributing premise indices in a 64-bit set. Negative cycles
-or a repeated edge in a proposed improvement stop search. For a required
-`m·(x − y) + c ≥ 0`, a path of weight w supplies multipliers m (1 or 2)
-and slack `c − m·w`, which must be nonnegative. The stock kernel checks
+tracking the contributing premise indices in a 64-bit set. A negative cycle
+blocks ordinary order goals; a repeated edge cannot justify an improvement.
+For a required `m·(x − y) + c ≥ 0`, a path of weight w supplies multipliers
+m (1 or 2) and slack `c − m·w`, which must be nonnegative. The stock kernel checks
 the resulting `lin` steps. For a disjointness goal, adding the two
 opposing bounds must cancel every variable and leave a strictly negative
 constant. Search tries the last pair, then the first guard and the last
 if the first cross-variable guard moved ahead of single-variable guards.
+If neither pair suffices for a two-input case, a negative cycle can
+certify **false**: the coefficients cancel and the sum of the constants
+is strictly negative. For example, a negative unsigned sum conflicts
+with the two input lower bounds together, not either one alone.
+This only discharges explicit disjointness questions. It cannot replace
+the checker's nonempty input boxes or required original branch witnesses.
 Neither this graph nor a successful sample execution is a premise
 supplied to the checker.
+
+With two integer inputs the first guard can instead bound their **sum**
+on either side, using `le` or `lt` between `[add [v 0] [v 1]]` (or its
+reverse) and an integer literal. Search negates coordinate 1 in the
+graph only. It reverses that coefficient in every box, guard and goal,
+never the constant. Thus `x + y ≤ M` becomes `x − (−y) ≤ M`. Negating
+the same column on both sides preserves equality of coefficient vectors,
+so the selected multipliers and slack still apply to the **original**
+sequents checked by the kernel. A context needing both orientations is
+outside this search. [Controls](candidate/controls.trame) include strict
+and touching endpoints, bounds requiring two or three premises, a mixed
+orientation and the refusal of an ordinary goal on an empty region.
+This extends proof search, not the set of checked source contracts.
 
 For `trame.order/1` substitute `ORDERPIN`, the checked `systems_order`
 digest. [Median](cases/median.trame) branches on two signed 64-bit inputs
@@ -244,17 +263,22 @@ the scope, problem and goals again from the current inputs, compare their
 exact bytes and check the proof. Neither step counts an old result as evidence.
 Package construction, checking, replay and final comparisons are all required.
 
-After building a product, the driver pins its complete file set. Two jobs
-can now read that product at once: the first mathematical pass and the
-ordinary sequence of source-bound check, compiler check, replay and
-source-bound check of the replay. On a complete hit the first math pass
-is fresh checking after kernel replay, not discovery. If the cached proof
-fails in the kernel, the product still goes through ordinary replay.
-The same schedule applies separately to the replacement in an elision build.
-Each audit has its own output, temporary directory and launcher log.
-The driver joins both jobs even on replay failure. A successful math
-response alone never qualifies the product. The two jobs may use more
-memory together than sequentially; this is not a speed or memory claim.
+On a complete hit for a Windows or scheduled build, the driver pins the
+copied proof and starts the compiler and kernel without waiting for one
+to finish before starting the other. The compiler reads the new source
+and any job; the kernel reads the copied problem, goals and derivation.
+It cannot establish that they describe the new product. The driver joins
+both jobs even on failure. A compiler failure yields no build receipt.
+
+After compilation the driver pins the complete product. The first
+original-bound math pass (fresh checking on a complete hit, discovery
+otherwise) can read it alongside the ordinary sequence of source-bound
+check, compiler check, replay and source-bound check of the replay. If
+the kernel rejects a cached proof, the product still goes through ordinary
+replay. A replacement in an elision build has its own discovery and replay
+after the original proof succeeds. Each audit has its own output, temporary
+directory and launcher log. The driver joins both jobs even on replay
+failure. Concurrent jobs may use more memory; this is not a speed claim.
 
 An incomplete proof is a miss. With only a proof shard, the driver regenerates
 the obligations and reuses the candidate only if problem and goals match.
@@ -278,10 +302,19 @@ can skip the separate `propose` process:
 * For a previous derivation and fresh goals of at most 16 KiB each, keep
   the graph and replace only terminal `eval` steps with empty contexts.
   Their new conclusions must be true comparisons (`le`, `lt`) of
-  nonnegative integer literals up to 2⁶⁴−1 or conjunctions thereof.
+  canonical integer literals or conjunctions thereof. Compare signs,
+  digit counts and digits directly, reversing magnitude order for two
+  negatives. The search limit is 39 digits per magnitude, enough for
+  signed and unsigned 128-bit endpoints. No machine conversion or
+  wrapping is involved.
   Roots must keep their order and identifiers. Shared roots must agree,
   no changed step may serve as a premise and no two steps may merge.
-  An invoice quantity edit exercises this case.
+  This covers edits to invoice quantities, signed factors and the
+  [two offsets](cases/halves.trame) from the starts of the negative
+  `i128` and upper `u128` ranges. Changing both arguments under the
+  [interval contract](cases/halves.trc) changes two caller bounds.
+  The [exact contract](cases/halves-exact.trc) also changes nonliteral
+  substitutions on the same edit and therefore needs fresh search.
 
 Otherwise use normal search. A chosen candidate must pass the installed
 kernel and independent original-bound check; rejection does **not** retry
@@ -496,9 +529,11 @@ rejected here as redundant evidence, not reported as a false theorem.
 The concurrency tests compare unchanged/edited requests to clean products
 and require refusal of a second writer, an in-flight edit and a timed-out
 request. They also occupy the replay destination on cold and warm builds:
-even a fresh positive checker response must not yield a receipt. Reuse
-controls include a real proof from a different body with a forged cache
-key, and a damaged native proof that must fail in the kernel.
+even a fresh positive checker response must not yield a receipt. A compiler
+refusal must block a receipt both without a cache and with a kernel-valid
+proof under a forged key for the unbuildable source. Other controls use a
+real proof from a different body and a damaged native proof that must fail
+in the kernel.
 
 No compiler or stock kernel sources changed. A protected independent
 acceptance, more general fault and resource semantics, verification of
