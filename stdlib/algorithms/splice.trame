@@ -1,0 +1,168 @@
+!s1 (name Splice entry splice_within decls [
+  [fn sp_at [ptr u64] [ptr] sp_at_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[index i128]] [cast i128] [i]]
+      [scale [[offset i128]] [mul] [index [i128 '8']]]
+      [locate [[addr ptr]] [off] [p offset]]
+    ] [return_entry ret [addr]]]
+  ]]
+  [fn sp_copy [ptr ptr u64 i128] [] sp_copy_contract [
+    [entry [[src ptr] [dst ptr] [count u64] [stride i128]] [] [to_entry go [loop [src dst count stride]]]]
+    [loop [[src ptr] [dst ptr] [count u64] [stride i128]] [
+      [read [[word u64]] [load u64] [src]]
+      [write [] [store u64] [dst word]]
+      [decrease [[left u64]] [sub] [count [u64 '1']]]
+      [more [[next bool]] [lt] [[u64 '0'] left]]
+    ] [check_loop if next [step [src dst left stride]] [done []]]]
+    [step [[src ptr] [dst ptr] [left u64] [stride i128]] [
+      [advance [[from ptr]] [off] [src stride]]
+      [target [[to ptr]] [off] [dst stride]]
+    ] [to_step go [loop [from to left stride]]]]
+    [done [] [] [return_done ret []]]
+  ]]
+  [fn sp_move [ptr u64 u64 u64] [] sp_move_contract [
+    [entry [[p ptr] [from u64] [to u64] [count u64]] [
+      [empty [[none bool]] [eq] [count [u64 '0']]]
+      [same [[identity bool]] [eq] [from to]]
+      [noop [[idle bool]] [or] [identity none]]
+    ] [check_entry if idle [done []] [prepare [p from to count]]]]
+    [prepare [[p ptr] [from u64] [to u64] [count u64]] [
+      [direction [[backward bool]] [lt] [from to]]
+      [last [[end u64]] [sub] [count [u64 '1']]]
+      [start [[offset u64]] [select] [backward end [u64 '0']]]
+      [step [[stride i128]] [select] [backward [i128 '-8'] [i128 '8']]]
+      [left [[i u64]] [add] [from offset]]
+      [right [[j u64]] [add] [to offset]]
+      [read_base [[src ptr]] [call sp_at] [p i]]
+      [write_base [[dst ptr]] [call sp_at] [p j]]
+      [transfer [] [call sp_copy] [src dst count stride]]
+    ] [to_prepare go [done []]]]
+    [done [] [] [return_done ret []]]
+  ]]
+  [fn copy_within_u64 [ptr u64 u64 u64 u64] [u16] copy_within_u64_contract [
+    [entry [[p ptr] [n u64] [lo u64] [hi u64] [dest u64]] [
+      [size [[ok bool]] [le] [n [u64 '2305843009213693951']]]
+    ] [check_entry if ok [range [p n lo hi dest]] [bad []]]]
+    [range [[p ptr] [n u64] [lo u64] [hi u64] [dest u64]] [
+      [order [[ordered bool]] [le] [lo hi]]
+      [readable [[inside bool]] [le] [hi n]]
+      [start [[offset bool]] [le] [dest n]]
+      [space [[free u64]] [subw] [n dest]]
+      [span [[count u64]] [subw] [hi lo]]
+      [fits [[room bool]] [le] [count free]]
+      [source [[valid bool]] [and] [ordered inside]]
+      [target [[enough bool]] [and] [offset room]]
+      [allowed [[ready bool]] [and] [valid enough]]
+    ] [check_range if ready [run [p lo dest count]] [missing []]]]
+    [run [[p ptr] [lo u64] [dest u64] [count u64]] [
+      [move [] [call sp_move] [p lo dest count]]
+    ] [return_run ret [[u16 '0']]]]
+    [bad [] [] [return_bad ret [[u16 '3']]]]
+    [missing [] [] [return_missing ret [[u16 '1']]]]
+  ]]
+  [fn splice_size [u64 u64 u64 u64 u64] [u16 u64] splice_size_contract [
+    [entry [[n u64] [cap u64] [first u64] [last u64] [m u64]] [
+      [length [[valid bool]] [le] [n cap]]
+      [storage [[space bool]] [le] [cap [u64 '2305843009213693951']]]
+      [insert [[amount bool]] [le] [m [u64 '2305843009213693951']]]
+      [sizes [[fit bool]] [and] [valid space]]
+      [check [[ok bool]] [and] [fit amount]]
+    ] [check_entry if ok [range [n cap first last m]] [bad []]]]
+    [range [[n u64] [cap u64] [first u64] [last u64] [m u64]] [
+      [order [[ordered bool]] [le] [first last]]
+      [bounds [[inside bool]] [le] [last n]]
+      [interval [[valid bool]] [and] [ordered inside]]
+    ] [check_range if valid [result [n cap first last m]] [missing []]]]
+    [result [[n u64] [cap u64] [first u64] [last u64] [m u64]] [
+      [take [[removed u64]] [sub] [last first]]
+      [base [[kept u64]] [sub] [n removed]]
+      [total [[needed u64]] [add] [kept m]]
+      [capacity [[enough bool]] [le] [needed cap]]
+      [status [[s u16]] [select] [enough [u16 '0'] [u16 '2']]]
+    ] [return_result ret [s needed]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u64 '0']]]]
+    [missing [] [] [return_missing ret [[u16 '1'] [u64 '0']]]]
+  ]]
+  [fn splice_words [ptr u64 u64 u64 u64 ptr u64] [u16 u64] splice_words_contract [
+    [entry [[p ptr] [n u64] [cap u64] [first u64] [last u64] [q ptr] [m u64]] [
+      [plan [[s u16] [needed u64]] [call splice_size] [n cap first last m]]
+      [success [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [move [p n first last q m needed]] [refuse [s needed]]]]
+    [move [[p ptr] [n u64] [first u64] [last u64] [q ptr] [m u64] [needed u64]] [
+      [position [[stop u64]] [add] [first m]]
+      [rest [[count u64]] [sub] [n last]]
+      [shift [] [call sp_move] [p last stop count]]
+      [replace [[some bool]] [lt] [[u64 '0'] m]]
+    ] [check_move if some [put [p first q m needed]] [done [needed]]]]
+    [put [[p ptr] [first u64] [q ptr] [m u64] [needed u64]] [
+      [target [[dst ptr]] [call sp_at] [p first]]
+      [insert [] [call sp_copy] [q dst m [i128 '8']]]
+    ] [to_put go [done [needed]]]]
+    [done [[needed u64]] [] [return_done ret [[u16 '0'] needed]]]
+    [refuse [[s u16] [needed u64]] [] [return_refuse ret [s needed]]]
+  ]]
+  [fn splice_within [ptr u64 u64 u64 u64 u64 u64] [u16 u64] splice_within_contract [
+    [entry [[p ptr] [n u64] [cap u64] [first u64] [last u64] [lo u64] [hi u64]] [
+      [size [[fit bool]] [le] [cap [u64 '2305843009213693951']]]
+      [prefix [[valid bool]] [le] [n cap]]
+      [shape [[ok bool]] [and] [fit valid]]
+    ] [check_entry if ok [source [p n cap first last lo hi]] [refuse [[u16 '3'] [u64 '0']]]]]
+    [source [[p ptr] [n u64] [cap u64] [first u64] [last u64] [lo u64] [hi u64]] [
+      [order [[sorted bool]] [le] [lo hi]]
+      [bounds [[inside bool]] [le] [hi n]]
+      [range [[legal bool]] [and] [sorted inside]]
+    ] [check_source if legal [plan [p n cap first last lo hi]] [refuse [[u16 '1'] [u64 '0']]]]]
+    [plan [[p ptr] [n u64] [cap u64] [first u64] [last u64] [lo u64] [hi u64]] [
+      [width [[m u64]] [sub] [hi lo]]
+      [result [[s u16] [needed u64]] [call splice_size] [n cap first last m]]
+      [can [[success bool]] [eq] [s [u16 '0']]]
+    ] [check_plan if success [order_moves [p n first last lo hi m needed]] [refuse [s needed]]]]
+    [order_moves [[p ptr] [n u64] [first u64] [last u64] [lo u64] [hi u64] [m u64] [needed u64]] [
+      [target [[stop u64]] [add] [first m]]
+      [tail [[count u64]] [sub] [n last]]
+      [test [[grow bool]] [lt] [last stop]]
+    ] [check_order_moves if grow [expand [p first last stop count lo hi m needed]] [compact [p first last stop count lo m needed]]]]
+    [compact [[p ptr] [first u64] [last u64] [stop u64] [count u64] [lo u64] [m u64] [needed u64]] [
+      [replace [] [call sp_move] [p lo first m]]
+      [close [] [call sp_move] [p last stop count]]
+    ] [to_compact go [done [needed]]]]
+    [expand [[p ptr] [first u64] [last u64] [stop u64] [count u64] [lo u64] [hi u64] [m u64] [needed u64]] [
+      [room [] [call sp_move] [p last stop count]]
+      [delta [[growth u64]] [sub] [stop last]]
+      [after [[suffix bool]] [lt] [last hi]]
+      [potential [[available u64]] [subw] [hi last]]
+      [bound [[rest u64]] [select] [suffix available [u64 '0']]]
+      [clip [[partial bool]] [lt] [rest m]]
+      [split [[right u64]] [select] [partial rest m]]
+      [head [[left u64]] [sub] [m right]]
+      [before [] [call sp_move] [p lo first left]]
+      [old [[start u64]] [sub] [hi right]]
+      [relocate [[from u64]] [add] [start growth]]
+      [join [[to u64]] [add] [first left]]
+      [later [] [call sp_move] [p from to right]]
+    ] [to_expand go [done [needed]]]]
+    [done [[needed u64]] [] [return_done ret [[u16 '0'] needed]]]
+    [refuse [[s u16] [needed u64]] [] [return_refuse ret [s needed]]]
+  ]]
+  [fn swap_erase_u64 [ptr u64 u64] [u16 u64 u64] swap_erase_u64_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [size [[fit bool]] [le] [n [u64 '2305843009213693951']]]
+    ] [check_entry if fit [range [p n i]] [refuse [[u16 '3'] n]]]]
+    [range [[p ptr] [n u64] [i u64]] [
+      [present [[valid bool]] [lt] [i n]]
+    ] [check_range if valid [read [p n i]] [refuse [[u16 '1'] n]]]]
+    [read [[p ptr] [n u64] [i u64]] [
+      [end [[last u64]] [sub] [n [u64 '1']]]
+      [address [[slot ptr]] [call sp_at] [p i]]
+      [fetch [[value u64]] [load u64] [slot]]
+      [tail [[same bool]] [eq] [i last]]
+    ] [check_read if same [done [last value]] [fill [p slot last value]]]]
+    [fill [[p ptr] [slot ptr] [last u64] [value u64]] [
+      [source [[q ptr]] [call sp_at] [p last]]
+      [peek [[replacement u64]] [load u64] [q]]
+      [store [] [store u64] [slot replacement]]
+    ] [to_fill go [done [last value]]]]
+    [done [[last u64] [value u64]] [] [return_done ret [[u16 '0'] last value]]]
+    [refuse [[s u16] [n u64]] [] [return_refuse ret [s n [u64 '0']]]]
+  ]]
+])

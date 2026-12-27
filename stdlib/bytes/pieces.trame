@@ -1,0 +1,130 @@
+!s1 (name BytePieces entry join_bytes decls [
+  [fn pc_size [u128] [u16 u64] pc_size_contract [
+    [entry [[total u128]] [
+      [fit [[ok bool]] [le] [total [u128 '18446744073709551615']]]
+    ] [check_entry if ok [cast [total]] [overflow []]]]
+    [cast [[total u128]] [
+      [convert [[length u64]] [cast u64] [total]]
+    ] [return_cast ret [[u16 '0'] length]]]
+    [overflow [] [] [return_overflow ret [[u16 '4'] [u64 '0']]]]
+  ]]
+  [fn repeat_bytes_size [u64 u64] [u16 u64] repeat_bytes_size_contract [
+    [entry [[n u64] [times u64]] [
+      [size [[a u128]] [cast u128] [n]]
+      [count [[b u128]] [cast u128] [times]]
+      [product [[total u128]] [mul] [a b]]
+      [checked [[s u16] [length u64]] [call pc_size] [total]]
+    ] [return_entry ret [s length]]]
+  ]]
+  [fn pc_byte [ptr u64 ptr u64] [] pc_byte_contract [
+    [entry [[p ptr] [i u64] [dst ptr] [j u64]] [
+      [source [[x i128]] [cast i128] [i]]
+      [read_from [[a ptr]] [off] [p x]]
+      [read [[b u8]] [load u8] [a]]
+      [destination [[y i128]] [cast i128] [j]]
+      [write_to [[out ptr]] [off] [dst y]]
+      [write [] [store u8] [out b]]
+    ] [return_entry ret []]]
+  ]]
+  [fn repeat_bytes [ptr u64 u64 ptr u64] [u16 u64] repeat_bytes_contract [
+    [entry [[p ptr] [n u64] [times u64] [dst ptr] [cap u64]] [
+      [measure [[s u16] [length u64]] [call repeat_bytes_size] [n times]]
+      [valid [[exact bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if exact [capacity [p n dst cap length]] [refused [s]]]]
+    [capacity [[p ptr] [n u64] [dst ptr] [cap u64] [length u64]] [
+      [output [[fits bool]] [le] [length cap]]
+    ] [check_capacity if fits [loop [p n dst length [u64 '0'] [u64 '0']]] [short [length]]]]
+    [loop [[p ptr] [n u64] [dst ptr] [length u64] [i u64] [j u64]] [
+      [remain [[more bool]] [lt] [j length]]
+    ] [check_loop if more [step [p n dst length i j]] [done [length]]]]
+    [step [[p ptr] [n u64] [dst ptr] [length u64] [i u64] [j u64]] [
+      [copy [] [call pc_byte] [p i dst j]]
+      [advance [[k u64]] [add] [i [u64 '1']]]
+      [written [[after u64]] [add] [j [u64 '1']]]
+      [end [[last bool]] [eq] [k n]]
+      [cycle [[next u64]] [select] [last [u64 '0'] k]]
+    ] [to_step go [loop [p n dst length next after]]]]
+    [done [[length u64]] [] [return_done ret [[u16 '0'] length]]]
+    [refused [[s u16]] [] [return_refused ret [s [u64 '0']]]]
+    [short [[length u64]] [] [return_short ret [[u16 '1'] length]]]
+  ]]
+  [fn pc_span [ptr u64] [u64 u64] pc_span_contract [
+    [entry [[parts ptr] [i u64]] [
+      [stride [[delta u64]] [shl] [i [u8 '4']]]
+      [extent [[offset i128]] [cast i128] [delta]]
+      [base [[p ptr]] [off] [parts offset]]
+      [second [[q ptr]] [off] [p [i128 '8']]]
+      [begin [[start u64]] [load u64] [p]]
+      [width [[size u64]] [load u64] [q]]
+    ] [return_entry ret [start size]]]
+  ]]
+  [fn join_bytes_size [u64 ptr u64 u64 u64] [u16 u64 u64] join_bytes_size_contract [
+    [entry [[n u64] [parts ptr] [c u64] [count u64] [k u64]] [
+      [words [[valid bool]] [le] [c [u64 '2305843009213693951']]]
+      [pairs [[available u64]] [lsr] [c [u8 '1']]]
+      [extent [[covered bool]] [le] [count available]]
+      [metadata [[ok bool]] [and] [valid covered]]
+      [span [[limit u128]] [cast u128] [n]]
+    ] [check_entry if ok [loop [limit parts count k [u64 '0'] [u128 '0']]] [invalid []]]]
+    [loop [[limit u128] [parts ptr] [count u64] [k u64] [i u64] [sum u128]] [
+      [remain [[more bool]] [lt] [i count]]
+    ] [check_loop if more [step [limit parts count k i sum]] [finish [sum]]]]
+    [step [[limit u128] [parts ptr] [count u64] [k u64] [i u64] [sum u128]] [
+      [read [[start u64] [size u64]] [call pc_span] [parts i]]
+      [base [[at u128]] [cast u128] [start]]
+      [width [[length u128]] [cast u128] [size]]
+      [after [[end u128]] [add] [at length]]
+      [bounds [[fits bool]] [le] [end limit]]
+    ] [check_step if fits [charge [limit parts count k i sum length]] [bad [i]]]]
+    [charge [[limit u128] [parts ptr] [count u64] [k u64] [i u64] [sum u128] [length u128]] [
+      [first [[initial bool]] [eq] [i [u64 '0']]]
+      [between [[sep u64]] [select] [initial [u64 '0'] k]]
+      [spacing [[extra u128]] [cast u128] [sep]]
+      [used [[added u128]] [add] [extra length]]
+      [total [[next u128]] [add] [sum added]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_charge go [loop [limit parts count k j next]]]]
+    [finish [[sum u128]] [
+      [check [[s u16] [length u64]] [call pc_size] [sum]]
+    ] [return_finish ret [s length [u64 '0']]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+    [bad [[i u64]] [] [return_bad ret [[u16 '5'] [u64 '0'] i]]]
+  ]]
+  [fn pc_copy [ptr u64 u64 ptr u64] [u64] pc_copy_contract [
+    [entry [[p ptr] [start u64] [size u64] [dst ptr] [offset u64]] [
+      [tail [[end u64]] [add] [start size]]
+    ] [to_entry go [loop [p start end dst offset]]]]
+    [loop [[p ptr] [i u64] [end u64] [dst ptr] [offset u64]] [
+      [remaining [[more bool]] [lt] [i end]]
+    ] [check_loop if more [step [p i end dst offset]] [done [offset]]]]
+    [step [[p ptr] [i u64] [end u64] [dst ptr] [offset u64]] [
+      [copy [] [call pc_byte] [p i dst offset]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [written [[after u64]] [add] [offset [u64 '1']]]
+    ] [to_step go [loop [p j end dst after]]]]
+    [done [[offset u64]] [] [return_done ret [offset]]]
+  ]]
+  [fn join_bytes [ptr u64 ptr u64 u64 ptr u64 ptr u64] [u16 u64 u64] join_bytes_contract [
+    [entry [[p ptr] [n u64] [parts ptr] [c u64] [count u64] [sep ptr] [k u64] [dst ptr] [cap u64]] [
+      [measure [[s u16] [length u64] [detail u64]] [call join_bytes_size] [n parts c count k]]
+      [valid [[exact bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if exact [capacity [p parts count sep k dst cap length]] [refused [s detail]]]]
+    [capacity [[p ptr] [parts ptr] [count u64] [sep ptr] [k u64] [dst ptr] [cap u64] [length u64]] [
+      [output [[fits bool]] [le] [length cap]]
+    ] [check_capacity if fits [loop [p parts count sep k dst [u64 '0'] [u64 '0']]] [short [length]]]]
+    [loop [[p ptr] [parts ptr] [count u64] [sep ptr] [k u64] [dst ptr] [i u64] [offset u64]] [
+      [pending [[more bool]] [lt] [i count]]
+    ] [check_loop if more [step [p parts count sep k dst i offset]] [done [offset]]]]
+    [step [[p ptr] [parts ptr] [count u64] [sep ptr] [k u64] [dst ptr] [i u64] [offset u64]] [
+      [first [[initial bool]] [eq] [i [u64 '0']]]
+      [separator [[size u64]] [select] [initial [u64 '0'] k]]
+      [prefix [[after u64]] [call pc_copy] [sep [u64 '0'] size dst offset]]
+      [pair [[start u64] [length u64]] [call pc_span] [parts i]]
+      [element [[written u64]] [call pc_copy] [p start length dst after]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_step go [loop [p parts count sep k dst j written]]]]
+    [done [[offset u64]] [] [return_done ret [[u16 '0'] offset [u64 '0']]]]
+    [refused [[s u16] [detail u64]] [] [return_refused ret [s [u64 '0'] detail]]]
+    [short [[length u64]] [] [return_short ret [[u16 '1'] length [u64 '0']]]]
+  ]]
+])

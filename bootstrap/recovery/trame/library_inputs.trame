@@ -1,10 +1,12 @@
 !s2 (name RecoveryLibraryInputs decls [
  [fn r_library_inventory m [] [[return '!1 [\'bytes/scan.trame\' \'bytes/lex.trame\' \'bytes/decode.trame\' \'numbers/scalar.trame\' \'numbers/bits.trame\' \'collections/vector.trame\' \'collections/deque.trame\' \'collections/heap.trame\' \'collections/ordered_map.trame\' \'collections/bitset.trame\' \'hash/hash_map.trame\' \'hash/chain_map.trame\' \'trees/fenwick.trame\' \'trees/segment_tree.trame\' \'trees/treap.trame\' \'avl/avl.trame\' \'graphs/csr.trame\' \'graphs/dense_graph.trame\' \'graphs/union_find.trame\' \'indexes/radix_prefix.trame\' \'indexes/sparse_min.trame\' \'paths/weighted_csr.trame\' \'robin_map/robin_map.trame\' \'bplus/bplus.trame\' \'red_black/red_black.trame\' \'indexed_heap/indexed_heap.trame\' \'patricia/patricia.trame\' \'rollback_dsu/rollback_dsu.trame\' \'adjacency/adjacency.trame\' \'rank_select/rank_select.trame\' \'interval_tree/interval_tree.trame\' \'monotone_queue/monotone_queue.trame\' \'devices/calibration.trame\']']]]
- [fn r_library_inputs m [c:m directory:m] [
+ [fn r_library_inputs_selected m [c:m directory:m inventory:m] [
   [r_need c [eq [os_kind directory] 2] r_io 0 0 'library source must be a plain directory']
-  [let owner [r_refs c 6]] [putm owner 0 c] [putm owner 1 [r_refvec c 33 33]] [putm owner 2 [r_refs c 33]] [putm owner 3 [r_alloc c 32]]
-  [let parser [r_parse_data c [r_library_inventory] 0]] [let binding [r_buffer c 4096 67108864]]
-  [for index 0 33 [
+  [let parser [r_parse_data c inventory 0]] [let count [r_node_get parser [r_root parser] 48]]
+  [r_need c [both [gt count 0] [le count 4096]] r_unsupported 0 count 'library inventory count outside development bound']
+  [let owner [r_refs c 6]] [putm owner 0 c] [putm owner 1 [r_refvec c count count]] [putm owner 2 [r_refs c count]] [putm owner 3 [r_alloc c 32]]
+  [let binding [r_buffer c 4096 67108864]]
+  [for index 0 count [
    [let path [r_text parser [r_child parser [r_root parser] index]]] [let full [r_path_join c directory path]] [let raw [r_file_read c full 4194304]] [drop full]
    [r_need c [ne [len raw] 0] r_unsupported index 0 'empty original library source']
    [r_buffer_text c binding path] [r_buffer_byte c binding 0] [r_buffer_u64 c binding [len raw]] [r_buffer_text c binding raw]
@@ -22,8 +24,9 @@
    [r_refvec_push c [getm owner 1] module]
   ]]
   [putm owner 4 [r_sha256_hex c [slice [getm binding 1] 0 [r_buffer_len binding]]]] [r_buffer_drop binding] [r_parser_drop parser]
-  [for index 0 33 [[let decoded [r_library_program owner index]]]] [return owner]
+  [for index 0 count [[let decoded [r_library_program owner index]]]] [return owner]
  ]]
+ [fn r_library_inputs m [c:m directory:m] [[return [r_library_inputs_selected c directory [r_library_inventory]]]]]
  [fn r_library_visit v [owner:m index state:m order:m] [
   [let c [getm owner 0]] [let mark [get8 state index]] [if [eq mark 2] [[ret]]]
   [r_need c [ne mark 1] r_invalid index 0 'original library import graph is cyclic'] [put8 state index 1]
@@ -31,7 +34,7 @@
   [while [ne row 0] [
    [if [r_bytes_equal [r_text parser [r_child parser row 0]] 'import'] [
     [let name [r_name parser [r_child parser row 1]]] [let contract [r_name parser [r_child parser row 3]]] [let found r_none]
-    [for candidate 0 33 [
+    [for candidate 0 [r_refvec_len [getm owner 1]] [
      [let other [getm [r_refvec_get c [getm owner 1] candidate] 2]] [let declarations [r_field other [r_root other] 'decls']] [let declaration [r_node_get other declarations 32]]
      [while [ne declaration 0] [
       [if [r_bytes_equal [r_text other [r_child other declaration 0]] 'fn'] [
@@ -50,8 +53,8 @@
  ]]
  [fn r_library_program m [owner:m index] [
   [let c [getm owner 0]] [let cache [getm owner 2]] [if [ne [getm cache index] nil] [[return [getm [getm cache index] 0]]]]
-  [let state [r_alloc c 33]] [let order [r_words c 33 33]] [r_library_visit owner index state order] [drop state]
-  [let raw [r_buffer c 4096 67108864]] [let lengths [r_buffer c 264 264]]
+  [let count [r_refvec_len [getm owner 1]]] [let state [r_alloc c count]] [let order [r_words c count count]] [r_library_visit owner index state order] [drop state]
+  [let raw [r_buffer c 4096 67108864]] [let lengths [r_buffer c [mul count 8] [mul count 8]]]
   [for ordinal 0 [r_words_len order] [[let module [r_refvec_get c [getm owner 1] [r_words_get c order ordinal]]] [r_buffer_u64 c lengths [len [getm module 1]]] [r_buffer_text c raw [getm module 1]]]]
   [let bytes [r_buffer_finish c raw]] [let sizes [r_buffer_finish c lengths]] [let subject [r_library_subject c bytes sizes]] [let linked [r_monitored_link subject 256 -]]
   [r_scheduled_subject_drop subject] [drop bytes] [drop sizes] [r_buffer_drop order]
@@ -67,7 +70,7 @@
   [return program]
  ]]
  [fn r_library_inputs_drop v [owner:m] [
-  [let c [getm owner 0]] [for index 0 33 [
+  [let c [getm owner 0]] [for index 0 [r_refvec_len [getm owner 1]] [
    [let item [getm [getm owner 2] index]] [r_program_drop [getm item 0]] [drop [getm item 1]] [drop [getm item 2]] [drop [getm item 3]] [drop item]
    [let module [r_refvec_get c [getm owner 1] index]] [r_parser_drop [getm module 2]] [drop [getm module 1]] [drop [getm module 0]] [drop module]
   ]]

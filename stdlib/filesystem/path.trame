@@ -1,0 +1,346 @@
+!s1 (name LexicalPath entry path_part decls [
+  [fn path_read [ptr u64] [u8] path_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [extend [[offset i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p offset]]
+      [read [[value u8]] [load u8] [q]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn path_write [ptr u64 u8] [] path_write_contract [
+    [entry [[p ptr] [i u64] [x u8]] [
+      [extend [[offset i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p offset]]
+      [put [] [store u8] [q x]]
+    ] [return_entry ret []]]
+  ]]
+  [fn path_sep [u8 bool] [bool] path_sep_contract [
+    [entry [[x u8] [windows bool]] [
+      [slash [[a bool]] [eq] [x [u8 '47']]]
+      [backslash [[b bool]] [eq] [x [u8 '92']]]
+      [extra [[second bool]] [and] [b windows]]
+      [accept [[yes bool]] [or] [a second]]
+    ] [return_entry ret [yes]]]
+  ]]
+  [fn path_run [ptr u64 u64 bool bool] [u64] path_run_contract [
+    [scan [[p ptr] [n u64] [i u64] [w bool] [separators bool]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [check_scan if more [byte [p n i w separators]] [done [i]]]]
+    [byte [[p ptr] [n u64] [i u64] [w bool] [separators bool]] [
+      [read [[x u8]] [call path_read] [p i]]
+      [classify [[is_sep bool]] [call path_sep] [x w]]
+      [match [[keep bool]] [eq] [is_sep separators]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_byte if keep [scan [p n j w separators]] [done [i]]]]
+    [done [[i u64]] [] [return_done ret [i]]]
+  ]]
+  [fn path_label [ptr u64 u64] [u8] path_label_contract [
+    [entry [[p ptr] [start u64] [end u64]] [
+      [length [[n u64]] [sub] [end start]]
+      [short [[tiny bool]] [le] [n [u64 '2']]]
+    ] [check_entry if tiny [inspect [p start n]] [other []]]]
+    [inspect [[p ptr] [start u64] [n u64]] [
+      [first [[x u8]] [call path_read] [p start]]
+      [dot [[yes bool]] [eq] [x [u8 '46']]]
+      [one [[single bool]] [eq] [n [u64 '1']]]
+    ] [check_inspect if single [letter [x yes]] [pair [p start yes]]]]
+    [letter [[x u8] [yes bool]] [
+      [question [[mark bool]] [eq] [x [u8 '63']]]
+      [special [[kind u8]] [select] [mark [u8 '3'] [u8 '0']]]
+      [point [[tag u8]] [select] [yes [u8 '1'] kind]]
+    ] [return_letter ret [tag]]]
+    [pair [[p ptr] [start u64] [yes bool]] [
+      [next [[j u64]] [add] [start [u64 '1']]]
+      [second [[y u8]] [call path_read] [p j]]
+      [period [[also bool]] [eq] [y [u8 '46']]]
+      [both [[up bool]] [and] [yes also]]
+      [choose [[value u8]] [select] [up [u8 '2'] [u8 '0']]]
+    ] [return_pair ret [value]]]
+    [other [] [] [return_other ret [[u8 '0']]]]
+  ]]
+  [fn path_unc_part [ptr u64 u64] [u16 u64] path_unc_part_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [scan [[end u64]] [call path_run] [p n i [bool +] [bool -]]]
+      [size [[nonempty bool]] [lt] [i end]]
+    ] [check_entry if nonempty [label [p i end]] [invalid []]]]
+    [label [[p ptr] [i u64] [end u64]] [
+      [classify [[tag u8]] [call path_label] [p i end]]
+      [ordinary [[ok bool]] [eq] [tag [u8 '0']]]
+    ] [check_label if ok [done [end]] [invalid []]]]
+    [done [[end u64]] [] [return_done ret [[u16 '0'] end]]]
+    [invalid [] [] [return_invalid ret [[u16 '4'] [u64 '0']]]]
+  ]]
+  [fn path_prefix [ptr u64 bool] [u16 u8 u64] path_prefix_contract [
+    [entry [[p ptr] [n u64] [w bool]] [
+      [nonempty [[any bool]] [lt] [[u64 '0'] n]]
+    ] [check_entry if any [first [p n w]] [relative []]]]
+    [first [[p ptr] [n u64] [w bool]] [
+      [initial [[x u8]] [call path_read] [p [u64 '0']]]
+      [slash [[sep bool]] [call path_sep] [x w]]
+      [pair [[two bool]] [lt] [[u64 '1'] n]]
+      [possible [[windows_pair bool]] [and] [w two]]
+    ] [check_first if sep [root [p n w windows_pair]] [letter [p n x windows_pair]]]]
+    [letter [[p ptr] [n u64] [x u8] [windows_pair bool]] [
+      [lower [[folded u8]] [or] [x [u8 '32']]]
+      [offset [[index u8]] [subw] [folded [u8 '97']]]
+      [ascii [[alpha bool]] [lt] [index [u8 '26']]]
+      [candidate [[possible bool]] [and] [windows_pair alpha]]
+    ] [check_letter if possible [drive [p n]] [relative []]]]
+    [drive [[p ptr] [n u64]] [
+      [second [[y u8]] [call path_read] [p [u64 '1']]]
+      [colon [[match bool]] [eq] [y [u8 '58']]]
+    ] [check_drive if match [rooted [p n]] [relative []]]]
+    [rooted [[p ptr] [n u64]] [
+      [after_drive [[end u64]] [call path_run] [p n [u64 '2'] [bool +] [bool +]]]
+      [absolute [[full bool]] [lt] [[u64 '2'] end]]
+      [select [[kind u8]] [select] [full [u8 '3'] [u8 '2']]]
+    ] [return_rooted ret [[u16 '0'] kind end]]]
+    [relative [] [] [return_relative ret [[u16 '0'] [u8 '0'] [u64 '0']]]]
+    [root [[p ptr] [n u64] [w bool] [windows_pair bool]] [
+      [initial_run [[end u64]] [call path_run] [p n [u64 '1'] w [bool +]]]
+      [many [[repeated bool]] [lt] [[u64 '1'] end]]
+      [network [[unc bool]] [and] [windows_pair repeated]]
+    ] [check_root if unc [host [p n]] [slash_root [end]]]]
+    [slash_root [[end u64]] [] [return_slash_root ret [[u16 '0'] [u8 '1'] end]]]
+    [host [[p ptr] [n u64]] [
+      [server [[s u16] [host_end u64]] [call path_unc_part] [p n [u64 '2']]]
+      [name [[valid bool]] [eq] [s [u16 '0']]]
+      [separator [[more bool]] [lt] [host_end n]]
+      [required [[next bool]] [and] [valid more]]
+    ] [check_host if next [share [p n host_end]] [invalid []]]]
+    [share [[p ptr] [n u64] [host_end u64]] [
+      [skip [[start u64]] [add] [host_end [u64 '1']]]
+      [volume [[t u16] [share_end u64]] [call path_unc_part] [p n start]]
+      [accepted [[ok bool]] [eq] [t [u16 '0']]]
+    ] [check_share if ok [network_root [p n share_end]] [invalid []]]]
+    [network_root [[p ptr] [n u64] [end u64]] [
+      [trailing [[prefix u64]] [call path_run] [p n end [bool +] [bool +]]]
+    ] [return_network_root ret [[u16 '0'] [u8 '4'] prefix]]]
+    [invalid [] [] [return_invalid ret [[u16 '4'] [u8 '0'] [u64 '0']]]]
+  ]]
+  [fn path_part [ptr u64 u64 bool] [u16 u64 u64 u64] path_part_contract [
+    [entry [[p ptr] [n u64] [at u64] [w bool]] [
+      [range [[valid bool]] [le] [at n]]
+    ] [check_entry if valid [skip [p n at w]] [bad []]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [skip [[p ptr] [n u64] [at u64] [w bool]] [
+      [leading [[start u64]] [call path_run] [p n at w [bool +]]]
+      [nonempty [[found bool]] [lt] [start n]]
+    ] [check_skip if found [take [p n start w]] [empty [n]]]]
+    [take [[p ptr] [n u64] [start u64] [w bool]] [
+      [component [[end u64]] [call path_run] [p n start w [bool -]]]
+      [trailing [[next u64]] [call path_run] [p n end w [bool +]]]
+    ] [return_take ret [[u16 '0'] start end next]]]
+    [empty [[n u64]] [] [return_empty ret [[u16 '1'] n n n]]]
+  ]]
+  [fn path_back [ptr u64 u64 bool bool] [u64] path_back_contract [
+    [scan [[p ptr] [base u64] [end u64] [w bool] [separators bool]] [
+      [remaining [[more bool]] [lt] [base end]]
+    ] [check_scan if more [byte [p base end w separators]] [done [end]]]]
+    [byte [[p ptr] [base u64] [end u64] [w bool] [separators bool]] [
+      [prior [[i u64]] [sub] [end [u64 '1']]]
+      [read [[x u8]] [call path_read] [p i]]
+      [classify [[is_sep bool]] [call path_sep] [x w]]
+      [match [[keep bool]] [eq] [is_sep separators]]
+    ] [check_byte if keep [scan [p base i w separators]] [done [end]]]]
+    [done [[end u64]] [] [return_done ret [end]]]
+  ]]
+  [fn path_dot [ptr u64 u64] [u64] path_dot_contract [
+    [entry [[p ptr] [start u64] [end u64]] [] [to_entry go [scan [p start end [bool -] end]]]]
+    [scan [[p ptr] [i u64] [end u64] [seen bool] [dot u64]] [
+      [inside [[more bool]] [lt] [i end]]
+    ] [check_scan if more [read [p i end seen dot]] [done [dot]]]]
+    [read [[p ptr] [i u64] [end u64] [seen bool] [dot u64]] [
+      [letter [[x u8]] [call path_read] [p i]]
+      [period [[point bool]] [eq] [x [u8 '46']]]
+      [extension [[use bool]] [and] [seen point]]
+      [update [[last u64]] [select] [use i dot]]
+      [plain [[other bool]] [inv] [point]]
+      [remember [[found bool]] [or] [seen other]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_read go [scan [p j end found last]]]]
+    [done [[dot u64]] [] [return_done ret [dot]]]
+  ]]
+  [fn path_split [ptr u64 bool] [u16 u64 u64 u64 u64] path_split_contract [
+    [entry [[p ptr] [n u64] [w bool]] [
+      [anchor [[s u16] [kind u8] [prefix u64]] [call path_prefix] [p n w]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [trim [p prefix n w]] [fail []]]]
+    [fail [] [] [return_fail ret [[u16 '4'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [trim [[p ptr] [prefix u64] [n u64] [w bool]] [
+      [strip [[end u64]] [call path_back] [p prefix n w [bool +]]]
+      [nonempty [[found bool]] [lt] [prefix end]]
+    ] [check_trim if found [split [p prefix end w]] [empty [prefix]]]]
+    [empty [[prefix u64]] [] [return_empty ret [[u16 '1'] prefix prefix prefix prefix]]]
+    [split [[p ptr] [prefix u64] [end u64] [w bool]] [
+      [component [[leaf u64]] [call path_back] [p prefix end w [bool -]]]
+      [parent [[dir u64]] [call path_back] [p prefix leaf w [bool +]]]
+      [extension [[dot u64]] [call path_dot] [p leaf end]]
+    ] [return_split ret [[u16 '0'] dir leaf dot end]]]
+  ]]
+  [fn path_forbidden [ptr u64 u64 bool] [bool] path_forbidden_contract [
+    [loop [[p ptr] [n u64] [i u64] [w bool]] [
+      [more [[active bool]] [lt] [i n]]
+    ] [check_loop if active [check [p n i w]] [finish []]]]
+    [check [[p ptr] [n u64] [i u64] [w bool]] [
+      [read [[x u8]] [call path_read] [p i]]
+      [colon [[named bool]] [eq] [x [u8 '58']]]
+      [win [[extra bool]] [and] [named w]]
+      [null [[zero bool]] [eq] [x [u8 '0']]]
+      [deny [[bad bool]] [or] [zero extra]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_check if bad [found []] [loop [p n j w]]]]
+    [found [] [] [return_found ret [[bool +]]]]
+    [finish [] [] [return_finish ret [[bool -]]]]
+  ]]
+  [fn path_relative [ptr u64 bool] [u16 bool] path_relative_contract [
+    [entry [[p ptr] [n u64] [w bool]] [
+      [anchor [[s u16] [kind u8] [prefix u64]] [call path_prefix] [p n w]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [test [p n w kind]] [invalid []]]]
+    [invalid [] [] [return_invalid ret [[u16 '4'] [bool -]]]]
+    [test [[p ptr] [n u64] [w bool] [kind u8]] [
+      [unanchored [[plain bool]] [eq] [kind [u8 '0']]]
+      [nonempty [[any bool]] [lt] [[u64 '0'] n]]
+      [possible [[candidate bool]] [and] [plain any]]
+    ] [check_test if candidate [check [p n w]] [no []]]]
+    [check [[p ptr] [n u64] [w bool]] [
+      [forbid [[bad bool]] [call path_forbidden] [p n [u64 '0'] w]]
+    ] [check_check if bad [no []] [scan [p n w [u64 '0']]]]]
+    [scan [[p ptr] [n u64] [w bool] [i u64]] [
+      [part [[status u16] [start u64] [end u64] [next u64]] [call path_part] [p n i w]]
+      [label [[tag u8]] [call path_label] [p start end]]
+      [parent [[up bool]] [eq] [tag [u8 '2']]]
+    ] [check_scan if up [no []] [step [p n w next]]]]
+    [step [[p ptr] [n u64] [w bool] [next u64]] [
+      [remaining [[more bool]] [lt] [next n]]
+    ] [check_step if more [scan [p n w next]] [yes []]]]
+    [yes [] [] [return_yes ret [[u16 '0'] [bool +]]]]
+    [no [] [] [return_no ret [[u16 '0'] [bool -]]]]
+  ]]
+  [fn path_copy [ptr u64 u64 ptr u64] [u64] path_copy_contract [
+    [loop [[p ptr] [i u64] [end u64] [dst ptr] [out u64]] [
+      [inside [[more bool]] [lt] [i end]]
+    ] [check_loop if more [move [p i end dst out]] [done [out]]]]
+    [move [[p ptr] [i u64] [end u64] [dst ptr] [out u64]] [
+      [source [[x u8]] [call path_read] [p i]]
+      [target [] [call path_write] [dst out x]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [append [[next u64]] [add] [out [u64 '1']]]
+    ] [to_move go [loop [p j end dst next]]]]
+    [done [[out u64]] [] [return_done ret [out]]]
+  ]]
+  [fn path_separator [bool] [u8] path_separator_contract [
+    [entry [[w bool]] [
+      [choose [[x u8]] [select] [w [u8 '92'] [u8 '47']]]
+    ] [return_entry ret [x]]]
+  ]]
+  [fn path_join [ptr u64 ptr u64 bool ptr u64] [u16 u64] path_join_contract [
+    [entry [[p ptr] [n u64] [q ptr] [m u64] [w bool] [dst ptr] [c u64]] [
+      [room [[available u64]] [sub] [[u64 '18446744073709551615'] n]]
+      [extent [[fits bool]] [lt] [m available]]
+    ] [check_entry if fits [prefix [p n q m w dst c]] [size []]]]
+    [size [] [] [return_size ret [[u16 '3'] [u64 '0']]]]
+    [prefix [[p ptr] [n u64] [q ptr] [m u64] [w bool] [dst ptr] [c u64]] [
+      [left [[s u16] [kind u8] [end u64]] [call path_prefix] [p n w]]
+      [syntax [[valid bool]] [eq] [s [u16 '0']]]
+    ] [check_prefix if valid [inspect [p n q m w dst c kind]] [invalid []]]]
+    [inspect [[p ptr] [n u64] [q ptr] [m u64] [w bool] [dst ptr] [c u64] [kind u8]] [
+      [nul [[bad bool]] [call path_forbidden] [p n [u64 '0'] [bool -]]]
+    ] [check_inspect if bad [invalid []] [suffix [p n q m w dst c kind]]]]
+    [suffix [[p ptr] [n u64] [q ptr] [m u64] [w bool] [dst ptr] [c u64] [kind u8]] [
+      [empty [[none bool]] [eq] [m [u64 '0']]]
+      [relative [[t u16] [allowed bool]] [call path_relative] [q m w]]
+      [acceptable [[ok bool]] [or] [none allowed]]
+    ] [check_suffix if ok [gap [p n q m w dst c kind]] [invalid []]]]
+    [invalid [] [] [return_invalid ret [[u16 '4'] [u64 '0']]]]
+    [gap [[p ptr] [n u64] [q ptr] [m u64] [w bool] [dst ptr] [c u64] [kind u8]] [
+      [drive [[name bool]] [eq] [kind [u8 '2']]]
+      [short [[exact bool]] [eq] [n [u64 '2']]]
+      [bare [[preserve bool]] [and] [name exact]]
+      [ordinary [[may bool]] [inv] [preserve]]
+      [has_left [[a bool]] [lt] [[u64 '0'] n]]
+      [has_right [[b bool]] [lt] [[u64 '0'] m]]
+      [both [[pair bool]] [and] [a b]]
+      [insert [[test bool]] [and] [may pair]]
+    ] [check_gap if test [probe [p n q m w dst c]] [measure [p n q m w dst c [bool -]]]]]
+    [probe [[p ptr] [n u64] [q ptr] [m u64] [w bool] [dst ptr] [c u64]] [
+      [previous [[i u64]] [sub] [n [u64 '1']]]
+      [last [[x u8]] [call path_read] [p i]]
+      [separator [[has bool]] [call path_sep] [x w]]
+      [missing [[add bool]] [inv] [has]]
+    ] [to_probe go [measure [p n q m w dst c add]]]]
+    [measure [[p ptr] [n u64] [q ptr] [m u64] [w bool] [dst ptr] [c u64] [add bool]] [
+      [extra [[k u64]] [select] [add [u64 '1'] [u64 '0']]]
+      [position [[at u64]] [add] [n k]]
+      [length [[needed u64]] [add] [at m]]
+      [capacity [[space bool]] [le] [needed c]]
+    ] [check_measure if space [write [p n q m w dst add at]] [short [needed]]]]
+    [short [[needed u64]] [] [return_short ret [[u16 '2'] needed]]]
+    [write [[p ptr] [n u64] [q ptr] [m u64] [w bool] [dst ptr] [add bool] [at u64]] [
+      [copy_left [[first u64]] [call path_copy] [p [u64 '0'] n dst [u64 '0']]]
+    ] [check_write if add [separate [q m w dst first at]] [append [q m dst at]]]]
+    [separate [[q ptr] [m u64] [w bool] [dst ptr] [first u64] [at u64]] [
+      [choose [[slash u8]] [call path_separator] [w]]
+      [put [] [call path_write] [dst first slash]]
+    ] [to_separate go [append [q m dst at]]]]
+    [append [[q ptr] [m u64] [dst ptr] [at u64]] [
+      [copy_right [[length u64]] [call path_copy] [q [u64 '0'] m dst at]]
+    ] [return_append ret [[u16 '0'] length]]]
+  ]]
+  [fn path_reduce [ptr u64 u64 u64 u64 bool bool] [u64] path_reduce_contract [
+    [entry [[p ptr] [base u64] [out u64] [start u64] [end u64] [w bool] [rooted bool]] [
+      [classify [[tag u8]] [call path_label] [p start end]]
+      [dot [[skip bool]] [eq] [tag [u8 '1']]]
+    ] [check_entry if skip [done [out]] [consider [p base out start end w rooted tag]]]]
+    [consider [[p ptr] [base u64] [out u64] [start u64] [end u64] [w bool] [rooted bool] [tag u8]] [
+      [parent [[up bool]] [eq] [tag [u8 '2']]]
+    ] [check_consider if up [parent [p base out start end w rooted]] [push [p base out start end w]]]]
+    [parent [[p ptr] [base u64] [out u64] [start u64] [end u64] [w bool] [rooted bool]] [
+      [top [[any bool]] [lt] [base out]]
+    ] [check_parent if any [previous [p base out start end w]] [first [p base out start end w rooted]]]]
+    [first [[p ptr] [base u64] [out u64] [start u64] [end u64] [w bool] [rooted bool]] [] [check_first if rooted [done [out]] [push [p base out start end w]]]]
+    [previous [[p ptr] [base u64] [out u64] [start u64] [end u64] [w bool]] [
+      [boundary [[at u64]] [call path_back] [p base out w [bool -]]]
+      [last [[prior u8]] [call path_label] [p at out]]
+      [relative [[unresolved bool]] [eq] [prior [u8 '2']]]
+    ] [check_previous if unresolved [push [p base out start end w]] [pop [base at]]]]
+    [pop [[base u64] [at u64]] [
+      [above [[extra bool]] [lt] [base at]]
+      [remove [[one u64]] [select] [extra [u64 '1'] [u64 '0']]]
+      [shorten [[before u64]] [sub] [at one]]
+    ] [return_pop ret [before]]]
+    [push [[p ptr] [base u64] [out u64] [start u64] [end u64] [w bool]] [
+      [more [[gap bool]] [lt] [base out]]
+    ] [check_push if gap [separate [p out start end w]] [copy [p out start end]]]]
+    [separate [[p ptr] [out u64] [start u64] [end u64] [w bool]] [
+      [choose [[slash u8]] [call path_separator] [w]]
+      [put [] [call path_write] [p out slash]]
+      [advance [[j u64]] [add] [out [u64 '1']]]
+    ] [to_separate go [copy [p j start end]]]]
+    [copy [[p ptr] [out u64] [start u64] [end u64]] [
+      [append [[next u64]] [call path_copy] [p start end p out]]
+    ] [to_copy go [done [next]]]]
+    [done [[out u64]] [] [return_done ret [out]]]
+  ]]
+  [fn path_normalize [ptr u64 bool] [u16 u64] path_normalize_contract [
+    [entry [[p ptr] [n u64] [w bool]] [
+      [anchor [[s u16] [kind u8] [base u64]] [call path_prefix] [p n w]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [prepare [p n w kind base]] [invalid []]]]
+    [invalid [] [] [return_invalid ret [[u16 '4'] [u64 '0']]]]
+    [prepare [[p ptr] [n u64] [w bool] [kind u8] [base u64]] [
+      [no_root [[plain bool]] [eq] [kind [u8 '0']]]
+      [drive [[local bool]] [eq] [kind [u8 '2']]]
+      [relative [[partial bool]] [or] [plain local]]
+      [absolute [[rooted bool]] [inv] [partial]]
+    ] [to_prepare go [scan [p n w rooted base base base]]]]
+    [scan [[p ptr] [n u64] [w bool] [rooted bool] [base u64] [i u64] [out u64]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [check_scan if more [read [p n w rooted base i out]] [finish [out]]]]
+    [read [[p ptr] [n u64] [w bool] [rooted bool] [base u64] [i u64] [out u64]] [
+      [part [[status u16] [start u64] [end u64] [next u64]] [call path_part] [p n i w]]
+      [reduce [[length u64]] [call path_reduce] [p base out start end w rooted]]
+    ] [to_read go [scan [p n w rooted base next length]]]]
+    [finish [[out u64]] [] [return_finish ret [[u16 '0'] out]]]
+  ]]
+])

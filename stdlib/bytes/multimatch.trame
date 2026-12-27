@@ -1,0 +1,76 @@
+!s1 (name MultiMatch entry match_set_next decls [
+  [import mc_read procedure mc_read_contract]
+  [import mc_get procedure mc_get_contract]
+  [fn ms_valid [u64 u64] [bool] ms_valid_contract [
+    [entry [[ends u64] [state u64]] [
+      [limit [[below bool]] [lt] [state ends]]
+      [intersect [[overlap u64]] [and] [ends state]]
+      [exclude [[clear bool]] [eq] [overlap [u64 '0']]]
+      [valid [[ok bool]] [and] [below clear]]
+    ] [return_entry ret [ok]]]
+  ]]
+  [fn ms_starts [u64] [u64] ms_starts_contract [
+    [entry [[ends u64]] [
+      [extend_1 [[more1 u64]] [lsr] [ends [u8 '1']]]
+      [cover_1 [[low1 u64]] [or] [ends more1]]
+      [extend_2 [[more2 u64]] [lsr] [low1 [u8 '2']]]
+      [cover_2 [[low2 u64]] [or] [low1 more2]]
+      [extend_4 [[more4 u64]] [lsr] [low2 [u8 '4']]]
+      [cover_4 [[low4 u64]] [or] [low2 more4]]
+      [extend_8 [[more8 u64]] [lsr] [low4 [u8 '8']]]
+      [cover_8 [[low8 u64]] [or] [low4 more8]]
+      [extend_16 [[more16 u64]] [lsr] [low8 [u8 '16']]]
+      [cover_16 [[low16 u64]] [or] [low8 more16]]
+      [extend_32 [[more32 u64]] [lsr] [low16 [u8 '32']]]
+      [cover_32 [[low32 u64]] [or] [low16 more32]]
+      [after [[shifted u64]] [shl] [ends [u8 '1']]]
+      [first [[all u64]] [or] [shifted [u64 '1']]]
+      [limit [[starts u64]] [and] [low32 all]]
+    ] [return_entry ret [starts]]]
+  ]]
+  [fn ms_advance [u64 u64 u64 u64] [u64 u64] ms_advance_contract [
+    [entry [[mask u64] [ends u64] [starts u64] [state u64]] [
+      [extend [[longer u64]] [shl] [state [u8 '1']]]
+      [begin [[active u64]] [or] [longer starts]]
+      [match [[accepted u64]] [and] [active mask]]
+      [report [[hits u64]] [and] [accepted ends]]
+      [remove [[next u64]] [xor] [accepted hits]]
+    ] [return_entry ret [next hits]]]
+  ]]
+  [fn match_set_step [u64 u64 u64] [u16 u64 u64] match_set_step_contract [
+    [entry [[mask u64] [ends u64] [state u64]] [
+      [validate [[ok bool]] [call ms_valid] [ends state]]
+    ] [check_entry if ok [apply [mask ends state]] [bad []]]]
+    [apply [[mask u64] [ends u64] [state u64]] [
+      [begin [[starts u64]] [call ms_starts] [ends]]
+      [consume [[next u64] [hits u64]] [call ms_advance] [mask ends starts state]]
+    ] [return_apply ret [[u16 '0'] next hits]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn match_set_next [ptr u64 u64 u64 ptr u64] [u16 u64 u64 u64] match_set_next_contract [
+    [entry [[table ptr] [cap u64] [ends u64] [state u64] [p ptr] [n u64]] [
+      [length [[fits bool]] [le] [cap [u64 '2305843009213693951']]]
+      [ready [[valid bool]] [call ms_valid] [ends state]]
+      [check [[ok bool]] [and] [fits valid]]
+    ] [check_entry if ok [capacity [table cap ends state p n]] [bad [[u16 '3']]]]]
+    [capacity [[table ptr] [cap u64] [ends u64] [state u64] [p ptr] [n u64]] [
+      [minimum [[room bool]] [le] [[u64 '256'] cap]]
+    ] [check_capacity if room [prepare [table ends state p n]] [bad [[u16 '2']]]]]
+    [prepare [[table ptr] [ends u64] [state u64] [p ptr] [n u64]] [
+      [begin [[starts u64]] [call ms_starts] [ends]]
+    ] [to_prepare go [scan [table ends starts state p n [u64 '0']]]]]
+    [scan [[table ptr] [ends u64] [starts u64] [state u64] [p ptr] [n u64] [i u64]] [
+      [bounds [[more bool]] [lt] [i n]]
+    ] [check_scan if more [step [table ends starts state p n i]] [done [state i [u64 '0']]]]]
+    [step [[table ptr] [ends u64] [starts u64] [state u64] [p ptr] [n u64] [i u64]] [
+      [read [[x u8]] [call mc_read] [p i]]
+      [widen [[index u64]] [cast u64] [x]]
+      [lookup [[mask u64]] [call mc_get] [table index]]
+      [consume [[next u64] [hits u64]] [call ms_advance] [mask ends starts state]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [matching [[none bool]] [eq] [hits [u64 '0']]]
+    ] [check_step if none [scan [table ends starts next p n j]] [done [next j hits]]]]
+    [done [[next u64] [used u64] [hits u64]] [] [return_done ret [[u16 '0'] next used hits]]]
+    [bad [[s u16]] [] [return_bad ret [s [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+])

@@ -1,0 +1,110 @@
+!s2 (name RecoveryLibraryArgumentsControls decls [
+ [fn r_w_alpha b [byte] [[return [either [both [ge byte 65] [le byte 90]] [both [ge byte 97] [le byte 122]]]]]]
+ [fn r_w_alnum b [byte] [[return [either [r_w_alpha byte] [both [ge byte 48] [le byte 57]]]]]]
+ [fn r_w_next_model v [input:m n i model:m] [
+  [r_t_result model 3 0 0] [if [gt i n] [[ret]]] [if [eq i n] [[r_t_result model 1 n n] [ret]]]
+  [for at i n [[if [eq [get8 input at] 0] [[r_t_result model 0 at [add at 1]] [ret]]]]] [r_t_result model 4 n n] [ret]
+ ]]
+ [fn r_w_option_model v [input:m n options:b model:m] [
+  [for at 0 5 [[put64 model [mul at 8] 0]]] [put64 model 0 4] [for at 0 n [[if [eq [get8 input at] 0] [[ret]]]]]
+  [if [either [not options] [either [eq n 0] [either [ne [get8 input 0] 45] [eq n 1]]]] [[put64 model 0 0] [put64 model 24 n] [put64 model 32 n] [ret]]]
+  [if [ne [get8 input 1] 45] [
+   [for at 1 n [[if [not [r_w_alnum [get8 input at]]] [[ret]]]]]
+   [put64 model 0 0] [put64 model 8 2] [put64 model 16 1] [put64 model 24 n] [put64 model 32 n] [ret]
+  ]]
+  [if [eq n 2] [[put64 model 0 0] [put64 model 8 1] [for at 2 5 [[put64 model [mul at 8] 2]]] [ret]]]
+  [if [not [r_w_alnum [get8 input 2]]] [[ret]]] [let end n]
+  [for at 3 n [[let byte [get8 input at]] [if [eq byte 61] [[set end at] [break]]] [if [not [either [r_w_alnum byte] [either [eq byte 45] [eq byte 95]]]] [[ret]]]]]
+  [put64 model 0 0] [put64 model 8 [select [eq end n] 3 4]] [put64 model 16 2] [put64 model 24 end] [put64 model 32 [select [eq end n] n [add end 1]]] [ret]
+ ]]
+ [fn r_w_assignment_model v [input:m n model:m] [
+  [r_t_result model 4 0 0] [for at 0 n [[if [eq [get8 input at] 0] [[ret]]]]] [if [eq n 0] [[ret]]]
+  [if [not [either [r_w_alpha [get8 input 0]] [eq [get8 input 0] 95]]] [[ret]]]
+  [for at 1 n [
+   [let byte [get8 input at]] [if [eq byte 61] [[r_t_result model 0 at [add at 1]] [ret]]]
+   [if [not [either [r_w_alnum byte] [eq byte 95]]] [[ret]]]
+  ]] [ret]
+ ]]
+ [fn r_w_frame v [s:m p input:m n model:m] [
+  [r_library_armour_load s p input n 1 [ne n 0] -]
+  [for options 0 2 [
+   [r_w_option_model input n [ne options 0] model] [r_l_in s 'arg_option' 'pub' p n options 0 0 0 0 0] [put64 [getm s 4] 0 9]
+   [r_p_expect s 's8uuu' [get64 model 0] [get64 model 8] [get64 model 16] [get64 model 24] [get64 model 32]] [if [eq n 0] [[r_t_noaccess s]]]
+  ]]
+  [r_w_assignment_model input n model] [r_l_in s 'arg_assignment' 'pu' p n 0 0 0 0 0 0] [put64 [getm s 4] 0 9] [r_p_expect s 'suu' [get64 model 0] [get64 model 8] [get64 model 16] 0 0] [if [eq n 0] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_w_next_case v [s:m p input:m n i model:m] [
+  [r_w_next_model input n i model] [r_library_codec_load s p input n + -]
+  [r_library_range_grant s p [select [lt i n] i 0] [select [eq [get64 model 0] 0] [get64 model 16] [select [lt i n] n 0]] [lt i n] -]
+  [r_l_in s 'arg_next' 'puu' p n i 0 0 0 0 0] [r_p_expect s 'suu' [get64 model 0] [get64 model 8] [get64 model 16] 0 0] [if [ge i n] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_w_append_case v [s:m p q input:m n output:m first capacity model:m] [
+  [let status 0] [for at 0 n [[if [eq [get8 input at] 0] [[set status 4]]]]] [let needed [select [eq status 0] [add n 1] 0]]
+  [let want [select [ne status 0] 4 [select [lt [sub capacity first] needed] 2 0]]]
+  [copy output 0 input 0 n] [put8 output n 0] [r_library_codec_load s p input n [ne n 0] -] [r_library_codec_load s q nil [add first [select [eq want 0] needed 0]] - +]
+  [r_l_in s 'arg_append' 'pupuu' p n q capacity first 0 0 0] [r_t_expect s 'suu' want [select [eq want 0] [add first needed] first] needed 0 [select [eq want 0] output nil] q first [select [eq want 0] needed 0]] [ret]
+ ]]
+ [fn r_w_vectors v [s:m p q input:m output:m model:m] [
+  [let c [getm [getm s 0] 0]] [let vectors [r_parse_data c '!1 [\'\' \'-\' \'--\' \'-a\' \'-aZ09\' \'-a_b\' \'-a-b\' \'-a=1\' \'--a\' \'--0\' \'--a_-b9\' \'--a=\' \'--a=b=c\' \'--=x\' \'--_a\' \'---a\' \'operand\' \'a b\' \'"q"\' \'A=B\' \'_X09=\' \'A=B=C\' \'=x\' \'9A=x\' \'A-B=x\' \'A B=x\' \'A\' \'_=v\']' 0]]
+  [for vi 0 [r_node_get vectors [r_root vectors] 48] [
+   [let text [r_text vectors [r_child vectors [r_root vectors] vi]]] [copy input 0 text 0 [len text]] [r_w_frame s p input [len text] model]
+   [for firstcase 0 2 [[let first [mul firstcase 3]] [for mode 0 3 [[r_w_append_case s p q input [len text] output first [select [eq mode 0] first [select [eq mode 1] [add first [add [len text] 1]] r_none]] model]]]]]
+   [r_w_next_case s p input [len text] 0 model] [put8 input [len text] 0] [for at 0 [add [len text] 2] [[r_w_next_case s p input [add [len text] 1] at model]]]
+  ]] [r_parser_drop vectors]
+  [for byte 0 256 [
+   [put8 input 0 byte] [r_w_frame s p input 1 model] [r_w_append_case s p q input 1 output 3 5 model]
+   [copy input 0 '--a=x' 0 5] [put8 input 2 byte] [r_w_frame s p input 5 model] [copy input 0 'A=x' 0 3] [put8 input 0 byte] [r_w_frame s p input 3 model]
+  ]]
+  [let bytes [r_l_list c '!1 [0 1 32 34 61 92 127 128 255]']]
+  [for vi 0 9 [[let byte [r_l_at bytes vi]] [copy input 0 '--a=x' 0 5] [put8 input 4 byte] [r_w_frame s p input 5 model] [copy input 0 'A=x' 0 3] [put8 input 2 byte] [r_w_frame s p input 3 model] [copy input 0 '-a' 0 2] [put8 input 1 byte] [r_w_frame s p input 2 model]]]
+  [drop bytes]
+  [for position 0 5 [[copy input 0 '--a=x' 0 5] [put8 input position 0] [r_w_frame s p input 5 model] [r_w_append_case s p q input 5 output 0 0 model]]]
+  [put8 input 0 0] [put8 input 1 0] [put8 input 2 255] [for at 0 5 [[r_w_next_case s p input 3 at model]]] [ret]
+ ]]
+ [fn r_w_edges v [s:m p q] [
+  [r_l_access s p - -] [r_l_access s q - -]
+  [r_l_in s 'arg_next' 'puu' p r_none r_none 0 0 0 0 0] [r_p_expect s 'suu' 1 r_none r_none 0 0] [r_t_noaccess s]
+  [r_l_in s 'arg_next' 'puu' p [sub r_none 1] r_none 0 0 0 0 0] [r_p_expect s 'suu' 3 0 0 0 0] [r_t_noaccess s]
+  [for scenario 0 4 [
+   [let n [select [eq scenario 0] 0 [select [eq scenario 1] r_none [select [eq scenario 2] [sub r_none 1] 0]]]]
+   [let first [select [eq scenario 0] 1 [select [eq scenario 3] r_none [select [eq scenario 2] 1 0]]]] [let capacity [select [eq scenario 0] 0 r_none]]
+   [r_l_in s 'arg_append' 'pupuu' p n q capacity first 0 0 0] [r_t_expect s 'suu' 3 first 0 0 nil q 0 0] [r_t_noaccess s]
+  ]]
+  [r_l_in s 'arg_append' 'pupuu' p 0 q [sub r_none 1] [sub r_none 1] 0 0 0] [r_t_expect s 'suu' 2 [sub r_none 1] 1 0 nil q 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_w_trace v [s:m p q input:m output:m model:m] [
+  [let c [getm [getm s 0] 0]] [let args [r_parse_data c '!1 [\'alpha\' \'\' \'--x=1\' \'--\' \'-z\' \'A=B\']' 0]] [let total 0] [r_library_codec_load s q nil 64 - +]
+  [for index 0 6 [
+   [let text [r_text args [r_child args [r_root args] index]]] [let n [len text]] [copy input 0 text 0 n] [r_library_codec_load s p input n [ne n 0] -] [copy output 0 input 0 n] [put8 output n 0]
+   [r_l_in s 'arg_append' 'pupuu' p n q 64 total 0 0 0] [r_t_expect s 'suu' 0 [add total [add n 1]] [add n 1] 0 output q total [add n 1]] [set total [add total [add n 1]]]
+  ]]
+  [let at 0] [let options +]
+  [for index 0 6 [
+   [let text [r_text args [r_child args [r_root args] index]]] [let n [len text]] [r_library_range_grant s q at [add at [add n 1]] + -]
+   [r_l_in s 'arg_next' 'puu' q total at 0 0 0 0 0] [r_p_expect s 'suu' 0 [add at n] [add at [add n 1]] 0 0]
+   [copy input 0 text 0 n] [r_w_option_model input n options model] [r_library_range_grant s q at [add at n] [ne n 0] -] [r_l_in s 'arg_option' 'pub' q n [select options 1 0] 0 0 0 0 0] [put64 [getm s 4] 0 [add at 8]]
+   [r_p_expect s 's8uuu' [get64 model 0] [get64 model 8] [get64 model 16] [get64 model 24] [get64 model 32]] [if [eq [get64 model 8] 1] [[set options -]]] [set at [add at [add n 1]]]
+  ]]
+  [copy input 0 'abcdefgh' 0 8] [copy output 0 input 0 8] [put8 output 8 0] [r_library_armour_load s p input 8 1 + -] [r_library_codec_load s q nil 16 - +]
+  [r_l_in s 'arg_append' 'pupuu' p 8 q 16 3 0 0 0] [put64 [getm s 4] 0 9] [r_t_expect s 'suu' 0 12 9 0 output q 3 9]
+  [r_l_access s q - -] [r_l_in s 'arg_next' 'puu' q total total 0 0 0 0 0] [r_p_expect s 'suu' 1 total total 0 0] [r_t_noaccess s] [r_parser_drop args] [ret]
+ ]]
+ [fn r_w_rights v [s:m p q input:m] [
+  [copy input 0 'A=x' 0 3]
+  [for op 0 4 [[for scenario 0 3 [
+   [r_library_codec_load s p input 3 + -] [r_library_codec_load s q nil 8 - +]
+   [if [eq scenario 0] [[r_l_access s p - -]]] [if [eq scenario 1] [[for at 8 11 [[put8 [getm [r_l_region s p] 1] at 0]]]]] [if [eq scenario 2] [[r_library_range_grant s p 0 0 + -]]]
+   [if [eq op 0] [[r_l_in s 'arg_next' 'puu' p 3 0 0 0 0 0 0]]]
+   [if [eq op 1] [[r_l_in s 'arg_append' 'pupuu' p 3 q 8 0 0 0 0]]]
+   [if [eq op 2] [[r_l_in s 'arg_option' 'pub' p 3 0 0 0 0 0 0]]]
+   [if [eq op 3] [[r_l_in s 'arg_assignment' 'pu' p 3 0 0 0 0 0 0]]] [r_library_range_fault s]
+  ]]]]
+  [for scenario 0 2 [[r_library_codec_load s p input 3 + -] [r_library_codec_load s q nil 8 - +] [if [eq scenario 0] [[r_l_access s q - -]] [[r_library_range_grant s q 0 0 - +]]] [r_l_in s 'arg_append' 'pupuu' p 3 q 8 0 0 0 0] [r_library_range_fault s]]] [ret]
+ ]]
+ [fn r_library_arguments v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'io/arguments.trame\']']] [r_t_contracts owner] [r_a_standalone owner] [let s [r_t_session owner 'io/arguments.trame']] [let p [r_l_words s 64 + 0]] [let q [r_l_words s 64 + 0]]
+  [let input [r_alloc c 512]] [let output [r_alloc c 512]] [let model [r_alloc c 40]]
+  [r_w_vectors s p q input output model] [r_w_edges s p q] [r_w_trace s p q input output model] [r_w_rights s p q input] [r_t_report owner 'arguments-controls']
+  [drop input] [drop output] [drop model] [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

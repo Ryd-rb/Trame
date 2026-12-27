@@ -1,0 +1,171 @@
+!s1 (name Columns entry column_range_u64 decls [
+  [fn col_shape [u64 u64 u64 u64] [bool] col_shape_contract [
+    [entry [[c u64] [n u64] [stride u64] [key u64]] [
+      [capacity [[fits bool]] [le] [c [u64 '2305843009213693951']]]
+      [column [[valid bool]] [lt] [key stride]]
+      [limits [[basic bool]] [and] [fits valid]]
+      [empty [[zero bool]] [eq] [n [u64 '0']]]
+    ] [check_entry if zero [done [basic]] [check [c n stride key basic]]]]
+    [check [[c u64] [n u64] [stride u64] [key u64] [basic bool]] [
+      [last [[row u64]] [sub] [n [u64 '1']]]
+      [index [[i u128]] [cast u128] [row]]
+      [step [[span u128]] [cast u128] [stride]]
+      [first [[column u128]] [cast u128] [key]]
+      [extent [[words u128]] [cast u128] [c]]
+      [base [[position u128]] [mul] [i span]]
+      [final [[at u128]] [add] [position column]]
+      [compare [[inside bool]] [lt] [at words]]
+      [combine [[ok bool]] [and] [basic inside]]
+    ] [to_check go [done [ok]]]]
+    [done [[ok bool]] [] [return_done ret [ok]]]
+  ]]
+  [fn col_key [ptr u64 u64 u64] [u64] col_key_contract [
+    [entry [[p ptr] [stride u64] [key u64] [i u64]] [
+      [base [[row u64]] [mul] [i stride]]
+      [index [[at u64]] [add] [row key]]
+      [scale [[bytes u64]] [shl] [at [u8 '3']]]
+      [extend [[offset i128]] [cast i128] [bytes]]
+      [address [[q ptr]] [off] [p offset]]
+      [read [[value u64]] [load u64] [q]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn col_order [ptr u64 u64 u64 bool] [u64] col_order_contract [
+    [entry [[p ptr] [n u64] [stride u64] [key u64] [desc bool]] [
+      [pair [[enough bool]] [lt] [[u64 '1'] n]]
+    ] [check_entry if enough [start [p n stride key desc]] [done [n]]]]
+    [start [[p ptr] [n u64] [stride u64] [key u64] [desc bool]] [
+      [initial [[prior u64]] [call col_key] [p stride key [u64 '0']]]
+    ] [to_start go [pair [p n stride key desc [u64 '1'] prior]]]]
+    [pair [[p ptr] [n u64] [stride u64] [key u64] [desc bool] [i u64] [prior u64]] [
+      [read [[x u64]] [call col_key] [p stride key i]]
+      [ascending [[smaller bool]] [lt] [x prior]]
+      [descending [[larger bool]] [lt] [prior x]]
+      [inversion [[broke bool]] [select] [desc larger smaller]]
+    ] [check_pair if broke [done [i]] [advance [p n stride key desc i x]]]]
+    [advance [[p ptr] [n u64] [stride u64] [key u64] [desc bool] [i u64] [x u64]] [
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [pending [[more bool]] [lt] [j n]]
+    ] [check_advance if more [pair [p n stride key desc j x]] [done [n]]]]
+    [done [[result u64]] [] [return_done ret [result]]]
+  ]]
+  [fn column_sorted_until_u64 [ptr u64 u64 u64 u64 bool] [u16 u64] column_sorted_until_u64_contract [
+    [entry [[p ptr] [c u64] [n u64] [stride u64] [key u64] [desc bool]] [
+      [shape [[valid bool]] [call col_shape] [c n stride key]]
+    ] [check_entry if valid [run [p n stride key desc]] [bad []]]]
+    [run [[p ptr] [n u64] [stride u64] [key u64] [desc bool]] [
+      [cut [[i u64]] [call col_order] [p n stride key desc]]
+    ] [return_run ret [[u16 '0'] i]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u64 '0']]]]
+  ]]
+  [fn col_cut [ptr u64 u64 bool u64 bool u64 u64] [u64] col_cut_contract [
+    [loop [[p ptr] [stride u64] [key u64] [desc bool] [x u64] [upper bool] [lo u64] [hi u64]] [
+      [remaining [[more bool]] [lt] [lo hi]]
+    ] [check_loop if more [probe [p stride key desc x upper lo hi]] [done [lo]]]]
+    [probe [[p ptr] [stride u64] [key u64] [desc bool] [x u64] [upper bool] [lo u64] [hi u64]] [
+      [combine [[sum u64]] [add] [lo hi]]
+      [midpoint [[i u64]] [lsr] [sum [u8 '1']]]
+      [read [[y u64]] [call col_key] [p stride key i]]
+      [ascending [[less bool]] [lt] [y x]]
+      [descending [[greater bool]] [lt] [x y]]
+      [strict [[before bool]] [select] [desc greater less]]
+      [tie [[equal bool]] [eq] [x y]]
+      [through [[take bool]] [and] [equal upper]]
+      [move [[right bool]] [or] [before take]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [lower [[l u64]] [select] [right j lo]]
+      [higher [[h u64]] [select] [right hi i]]
+    ] [to_probe go [loop [p stride key desc x upper l h]]]]
+    [done [[cut u64]] [] [return_done ret [cut]]]
+  ]]
+  [fn column_bound_u64 [ptr u64 u64 u64 u64 bool u64 bool] [u16 u64] column_bound_u64_contract [
+    [entry [[p ptr] [c u64] [n u64] [stride u64] [key u64] [desc bool] [x u64] [upper bool]] [
+      [shape [[valid bool]] [call col_shape] [c n stride key]]
+    ] [check_entry if valid [run [p n stride key desc x upper]] [bad []]]]
+    [run [[p ptr] [n u64] [stride u64] [key u64] [desc bool] [x u64] [upper bool]] [
+      [cut [[i u64]] [call col_cut] [p stride key desc x upper [u64 '0'] n]]
+    ] [return_run ret [[u16 '0'] i]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u64 '0']]]]
+  ]]
+  [fn column_range_u64 [ptr u64 u64 u64 u64 bool u64] [u16 u64 u64] column_range_u64_contract [
+    [entry [[p ptr] [c u64] [n u64] [stride u64] [key u64] [desc bool] [x u64]] [
+      [shape [[valid bool]] [call col_shape] [c n stride key]]
+    ] [check_entry if valid [run [p n stride key desc x]] [bad []]]]
+    [run [[p ptr] [n u64] [stride u64] [key u64] [desc bool] [x u64]] [
+      [lower [[lo u64]] [call col_cut] [p stride key desc x [bool -] [u64 '0'] n]]
+      [upper [[hi u64]] [call col_cut] [p stride key desc x [bool +] lo n]]
+    ] [return_run ret [[u16 '0'] lo hi]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn col_forward [ptr u64 u64 u64 bool u64 u64] [u64 u64] col_forward_contract [
+    [scan [[p ptr] [n u64] [stride u64] [key u64] [desc bool] [x u64] [i u64]] [
+      [pending [[more bool]] [lt] [i n]]
+    ] [check_scan if more [read [p n stride key desc x i]] [absent [i]]]]
+    [read [[p ptr] [n u64] [stride u64] [key u64] [desc bool] [x u64] [i u64]] [
+      [lookup [[y u64]] [call col_key] [p stride key i]]
+      [ascending [[less bool]] [lt] [y x]]
+      [descending [[greater bool]] [lt] [x y]]
+      [strict [[before bool]] [select] [desc greater less]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [check_read if before [scan [p n stride key desc x j]] [candidate [p n stride key x i y j]]]]
+    [candidate [[p ptr] [n u64] [stride u64] [key u64] [x u64] [i u64] [y u64] [j u64]] [
+      [same [[match bool]] [eq] [y x]]
+    ] [check_candidate if match [equal [p n stride key x i j]] [absent [i]]]]
+    [equal [[p ptr] [n u64] [stride u64] [key u64] [x u64] [lo u64] [j u64]] [
+      [space [[room bool]] [lt] [j n]]
+    ] [check_equal if room [compare [p n stride key x lo j]] [found [lo j]]]]
+    [compare [[p ptr] [n u64] [stride u64] [key u64] [x u64] [lo u64] [j u64]] [
+      [probe [[z u64]] [call col_key] [p stride key j]]
+      [tie [[again bool]] [eq] [z x]]
+      [advance [[k u64]] [add] [j [u64 '1']]]
+    ] [check_compare if again [equal [p n stride key x lo k]] [found [lo j]]]]
+    [absent [[i u64]] [] [return_absent ret [i i]]]
+    [found [[lo u64] [hi u64]] [] [return_found ret [lo hi]]]
+  ]]
+  [fn col_ranges [ptr u64 u64 u64 bool ptr u64 ptr u64 u64 u64 u64] [] col_ranges_contract [
+    [loop [[p ptr] [n u64] [stride u64] [key u64] [desc bool] [q ptr] [m u64] [d ptr] [i u64] [prior u64] [last u64] [after u64]] [
+      [remaining [[more bool]] [lt] [i m]]
+    ] [check_loop if more [read [p n stride key desc q m d i prior last after]] [done []]]]
+    [read [[p ptr] [n u64] [stride u64] [key u64] [desc bool] [q ptr] [m u64] [d ptr] [i u64] [prior u64] [last u64] [after u64]] [
+      [query [[x u64]] [call col_key] [q [u64 '1'] [u64 '0'] i]]
+      [previous [[valid bool]] [lt] [[u64 '0'] i]]
+      [same [[equal bool]] [eq] [x prior]]
+      [cached [[again bool]] [and] [valid equal]]
+    ] [check_read if again [write [p n stride key desc q m d i x last after]] [seek [p n stride key desc q m d i x after]]]]
+    [seek [[p ptr] [n u64] [stride u64] [key u64] [desc bool] [q ptr] [m u64] [d ptr] [i u64] [x u64] [begin u64]] [
+      [search [[lo u64] [hi u64]] [call col_forward] [p n stride key desc x begin]]
+    ] [to_seek go [write [p n stride key desc q m d i x lo hi]]]]
+    [write [[p ptr] [n u64] [stride u64] [key u64] [desc bool] [q ptr] [m u64] [d ptr] [i u64] [x u64] [lo u64] [hi u64]] [
+      [position [[bytes u64]] [shl] [i [u8 '4']]]
+      [extend [[at i128]] [cast i128] [bytes]]
+      [lower [[l ptr]] [off] [d at]]
+      [higher [[h ptr]] [off] [l [i128 '8']]]
+      [save_first [] [store u64] [l lo]]
+      [save_end [] [store u64] [h hi]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [to_write go [loop [p n stride key desc q m d j x lo hi]]]]
+    [done [] [] [return_done ret []]]
+  ]]
+  [fn column_ranges_u64 [ptr u64 u64 u64 u64 bool ptr u64 ptr u64] [u16 u64] column_ranges_u64_contract [
+    [entry [[p ptr] [c u64] [n u64] [stride u64] [key u64] [desc bool] [q ptr] [m u64] [d ptr] [cap u64]] [
+      [shape [[rows bool]] [call col_shape] [c n stride key]]
+      [queries [[count bool]] [le] [m [u64 '2305843009213693951']]]
+      [output [[fits bool]] [le] [cap [u64 '2305843009213693951']]]
+      [lengths [[both bool]] [and] [count fits]]
+      [layout [[valid bool]] [and] [rows both]]
+    ] [check_entry if valid [space [p n stride key desc q m d cap]] [bad []]]]
+    [space [[p ptr] [n u64] [stride u64] [key u64] [desc bool] [q ptr] [m u64] [d ptr] [cap u64]] [
+      [scale [[words u64]] [shl] [m [u8 '1']]]
+      [supply [[room bool]] [le] [words cap]]
+    ] [check_space if room [check [p n stride key desc q m d words]] [short [words]]]]
+    [check [[p ptr] [n u64] [stride u64] [key u64] [desc bool] [q ptr] [m u64] [d ptr] [words u64]] [
+      [order [[prefix u64]] [call col_order] [q m [u64 '1'] [u64 '0'] desc]]
+      [complete [[sorted bool]] [eq] [prefix m]]
+    ] [check_check if sorted [run [p n stride key desc q m d words]] [unordered []]]]
+    [run [[p ptr] [n u64] [stride u64] [key u64] [desc bool] [q ptr] [m u64] [d ptr] [words u64]] [
+      [sweep [] [call col_ranges] [p n stride key desc q m d [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]
+    ] [return_run ret [[u16 '0'] words]]]
+    [short [[words u64]] [] [return_short ret [[u16 '2'] words]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u64 '0']]]]
+    [unordered [] [] [return_unordered ret [[u16 '4'] [u64 '0']]]]
+  ]]
+])

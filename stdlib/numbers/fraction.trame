@@ -1,0 +1,143 @@
+!s1 (name Fraction entry fraction_reduce decls [
+  [fn fr_denominators [u64 u64] [bool] fr_denominators_contract [
+    [entry [[b u64] [d u64]] [
+      [left [[valid bool]] [lt] [[u64 '0'] b]]
+      [right [[other bool]] [lt] [[u64 '0'] d]]
+      [defined [[yes bool]] [and] [valid other]]
+    ] [return_entry ret [yes]]]
+  ]]
+  [fn fr_absolute [i64] [u128 bool] fr_absolute_contract [
+    [entry [[a i64]] [
+      [extend [[value i128]] [cast i128] [a]]
+      [opposite [[inverse i128]] [sub] [[i128 '0'] value]]
+      [polarity [[negative bool]] [lt] [value [i128 '0']]]
+      [choose [[size i128]] [select] [negative inverse value]]
+      [unsigned [[bits u128]] [cast u128] [size]]
+    ] [return_entry ret [bits negative]]]
+  ]]
+  [fn fr_canonical [u128 u128 bool] [u16 i64 u64] fr_canonical_contract [
+    [entry [[n u128] [d u128] [negative bool]] [] [to_entry go [loop [n d negative n d]]]]
+    [loop [[n u128] [d u128] [negative bool] [a u128] [b u128]] [
+      [done [[exact bool]] [eq] [b [u128 '0']]]
+    ] [check_loop if exact [reduce [n d negative a]] [step [n d negative a b]]]]
+    [step [[n u128] [d u128] [negative bool] [a u128] [b u128]] [
+      [remainder [[r u128]] [rem] [a b]]
+    ] [to_step go [loop [n d negative b r]]]]
+    [reduce [[n u128] [d u128] [negative bool] [gcd u128]] [
+      [numerator [[x u128]] [div] [n gcd]]
+      [denominator [[y u128]] [div] [d gcd]]
+      [signed_limit [[bound u128]] [select] [negative [u128 '9223372036854775808'] [u128 '9223372036854775807']]]
+      [fits_num [[top bool]] [le] [x bound]]
+      [fits_den [[bottom bool]] [le] [y [u128 '18446744073709551615']]]
+      [range [[ok bool]] [and] [top bottom]]
+    ] [check_reduce if ok [accept [x y negative]] [overflow []]]]
+    [accept [[x u128] [y u128] [negative bool]] [
+      [signed [[magnitude i128]] [cast i128] [x]]
+      [minus [[negated i128]] [sub] [[i128 '0'] magnitude]]
+      [direction [[value i128]] [select] [negative negated magnitude]]
+      [convert_num [[a i64]] [cast i64] [value]]
+      [convert_den [[b u64]] [cast u64] [y]]
+    ] [return_accept ret [[u16 '0'] a b]]]
+    [overflow [] [] [return_overflow ret [[u16 '2'] [i64 '0'] [u64 '0']]]]
+  ]]
+  [fn fraction_reduce [i64 u64] [u16 i64 u64] fraction_reduce_contract [
+    [entry [[a i64] [b u64]] [
+      [positive [[valid bool]] [lt] [[u64 '0'] b]]
+    ] [check_entry if valid [simplify [a b]] [undefined []]]]
+    [simplify [[a i64] [b u64]] [
+      [magnitude [[x u128] [negative bool]] [call fr_absolute] [a]]
+      [denominator [[y u128]] [cast u128] [b]]
+      [normalize [[code u16] [n i64] [d u64]] [call fr_canonical] [x y negative]]
+    ] [return_simplify ret [code n d]]]
+    [undefined [] [] [return_undefined ret [[u16 '3'] [i64 '0'] [u64 '0']]]]
+  ]]
+  [fn fraction_order [i64 u64 i64 u64] [u16 i64] fraction_order_contract [
+    [entry [[a i64] [b u64] [c i64] [d u64]] [
+      [validate [[ok bool]] [call fr_denominators] [b d]]
+    ] [check_entry if ok [compare [a b c d]] [invalid []]]]
+    [compare [[a i64] [b u64] [c i64] [d u64]] [
+      [first [[aa i128]] [cast i128] [a]]
+      [second [[bb i128]] [cast i128] [b]]
+      [third [[cc i128]] [cast i128] [c]]
+      [fourth [[dd i128]] [cast i128] [d]]
+      [left [[ad i128]] [mul] [aa dd]]
+      [right [[cb i128]] [mul] [cc bb]]
+      [smaller [[less bool]] [lt] [ad cb]]
+      [larger [[greater bool]] [lt] [cb ad]]
+      [other [[high i64]] [select] [greater [i64 '1'] [i64 '0']]]
+      [order [[result i64]] [select] [less [i64 '-1'] high]]
+    ] [return_compare ret [[u16 '0'] result]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [i64 '0']]]]
+  ]]
+  [fn fr_sum [i64 u64 i64 u64 bool] [u16 i64 u64] fr_sum_contract [
+    [entry [[a i64] [b u64] [c i64] [d u64] [subtract bool]] [
+      [validate [[ok bool]] [call fr_denominators] [b d]]
+    ] [check_entry if ok [cross [a b c d subtract]] [invalid []]]]
+    [cross [[a i64] [b u64] [c i64] [d u64] [subtract bool]] [
+      [left [[aa u128] [first bool]] [call fr_absolute] [a]]
+      [right [[cc u128] [second bool]] [call fr_absolute] [c]]
+      [inverse [[last bool]] [xor] [second subtract]]
+      [opposite [[different bool]] [xor] [first last]]
+      [extend_left [[bb u128]] [cast u128] [b]]
+      [extend_right [[dd u128]] [cast u128] [d]]
+      [product_left [[x u128]] [mul] [aa dd]]
+      [product_right [[y u128]] [mul] [cc bb]]
+      [common [[denominator u128]] [mul] [bb dd]]
+    ] [check_cross if different [distance [x y denominator first last]] [add [x y denominator first]]]]
+    [distance [[x u128] [y u128] [d u128] [first bool] [last bool]] [
+      [compare [[less bool]] [lt] [x y]]
+      [larger [[high u128]] [select] [less y x]]
+      [smaller [[low u128]] [select] [less x y]]
+      [difference [[delta u128]] [sub] [high low]]
+      [sign [[negative bool]] [select] [less last first]]
+    ] [to_distance go [finish [delta d negative]]]]
+    [add [[x u128] [y u128] [d u128] [first bool]] [
+      [combine [[total u128]] [add] [x y]]
+    ] [to_add go [finish [total d first]]]]
+    [finish [[n u128] [d u128] [negative bool]] [
+      [normalize [[s u16] [num i64] [den u64]] [call fr_canonical] [n d negative]]
+    ] [return_finish ret [s num den]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [i64 '0'] [u64 '0']]]]
+  ]]
+  [fn fr_product [i64 u64 i64 u64 bool] [u16 i64 u64] fr_product_contract [
+    [entry [[a i64] [b u64] [c i64] [d u64] [divide bool]] [
+      [validate [[ok bool]] [call fr_denominators] [b d]]
+      [zero [[empty bool]] [eq] [c [i64 '0']]]
+      [undefined [[invalid bool]] [and] [divide empty]]
+      [usable [[defined bool]] [select] [invalid [bool -] ok]]
+    ] [check_entry if defined [cross [a b c d divide]] [bad []]]]
+    [cross [[a i64] [b u64] [c i64] [d u64] [divide bool]] [
+      [left [[aa u128] [first bool]] [call fr_absolute] [a]]
+      [right [[cc u128] [second bool]] [call fr_absolute] [c]]
+      [extend_left [[bb u128]] [cast u128] [b]]
+      [extend_right [[dd u128]] [cast u128] [d]]
+      [sign [[negative bool]] [xor] [first second]]
+      [top [[x u128]] [select] [divide dd cc]]
+      [bottom [[y u128]] [select] [divide cc dd]]
+      [numerator [[n u128]] [mul] [aa x]]
+      [denominator [[den u128]] [mul] [bb y]]
+      [normalize [[s u16] [num i64] [out u64]] [call fr_canonical] [n den negative]]
+    ] [return_cross ret [s num out]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [i64 '0'] [u64 '0']]]]
+  ]]
+  [fn fraction_add [i64 u64 i64 u64] [u16 i64 u64] fraction_add_contract [
+    [entry [[a i64] [b u64] [c i64] [d u64]] [
+      [calculate [[s u16] [n i64] [den u64]] [call fr_sum] [a b c d [bool -]]]
+    ] [return_entry ret [s n den]]]
+  ]]
+  [fn fraction_sub [i64 u64 i64 u64] [u16 i64 u64] fraction_sub_contract [
+    [entry [[a i64] [b u64] [c i64] [d u64]] [
+      [calculate [[s u16] [n i64] [den u64]] [call fr_sum] [a b c d [bool +]]]
+    ] [return_entry ret [s n den]]]
+  ]]
+  [fn fraction_mul [i64 u64 i64 u64] [u16 i64 u64] fraction_mul_contract [
+    [entry [[a i64] [b u64] [c i64] [d u64]] [
+      [calculate [[s u16] [n i64] [den u64]] [call fr_product] [a b c d [bool -]]]
+    ] [return_entry ret [s n den]]]
+  ]]
+  [fn fraction_div [i64 u64 i64 u64] [u16 i64 u64] fraction_div_contract [
+    [entry [[a i64] [b u64] [c i64] [d u64]] [
+      [calculate [[s u16] [n i64] [den u64]] [call fr_product] [a b c d [bool +]]]
+    ] [return_entry ret [s n den]]]
+  ]]
+])

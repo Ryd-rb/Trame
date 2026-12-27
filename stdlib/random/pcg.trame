@@ -1,0 +1,66 @@
+!s1 (name PcgStream entry pcg32_next decls [
+  [fn pcg_stream [u64] [u64 bool] pcg_stream_contract [
+    [entry [[stream u64]] [
+      [bound [[ok bool]] [lt] [stream [u64 '9223372036854775808']]]
+      [double [[v u64]] [shl] [stream [u8 '1']]]
+      [odd [[inc u64]] [or] [v [u64 '1']]]
+    ] [done ret [inc ok]]]
+  ]]
+  [fn pcg_step [u64 u64] [u64] pcg_step_contract [
+    [entry [[state u64] [inc u64]] [
+      [scale [[v u64]] [mulw] [state [u64 '6364136223846793005']]]
+      [advance [[next u64]] [addw] [v inc]]
+    ] [done ret [next]]]
+  ]]
+  [fn pcg32_seed [u64 u64] [u16 u64] pcg32_seed_contract [
+    [entry [[seed u64] [stream u64]] [
+      [increment [[inc u64] [ok bool]] [call pcg_stream] [stream]]
+      [mix [[x u64]] [addw] [seed inc]]
+      [advance [[y u64]] [call pcg_step] [x inc]]
+      [status [[s u16]] [select] [ok [u16 '0'] [u16 '3']]]
+      [choose [[v u64]] [select] [ok y [u64 '0']]]
+    ] [done ret [s v]]]
+  ]]
+  [fn pcg32_next [u64 u64] [u16 u64 u32] pcg32_next_contract [
+    [entry [[state u64] [stream u64]] [
+      [increment [[inc u64] [ok bool]] [call pcg_stream] [stream]]
+    ] [guard if ok [draw [state inc]] [bad [state]]]]
+    [bad [[state u64]] [] [invalid ret [[u16 '3'] state [u32 '0']]]]
+    [draw [[state u64] [inc u64]] [
+      [advance [[next u64]] [call pcg_step] [state inc]]
+      [upper [[h u64]] [lsr] [state [u8 '18']]]
+      [mix [[v u64]] [xor] [state h]]
+      [discard [[x u64]] [lsr] [v [u8 '27']]]
+      [keep [[y u64]] [and] [x [u64 '4294967295']]]
+      [word [[bits u32]] [cast u32] [y]]
+      [top [[z u64]] [lsr] [state [u8 '59']]]
+      [rotation [[k u8]] [cast u8] [z]]
+      [negative [[m u8]] [subw] [[u8 '0'] k]]
+      [complement [[l u8]] [and] [m [u8 '31']]]
+      [low [[a u32]] [lsr] [bits k]]
+      [high [[b u32]] [shl] [bits l]]
+      [rotate [[out u32]] [or] [a b]]
+    ] [done ret [[u16 '0'] next out]]]
+  ]]
+  [fn pcg32_advance [u64 u64 u64] [u16 u64] pcg32_advance_contract [
+    [entry [[state u64] [stream u64] [delta u64]] [
+      [increment [[inc u64] [ok bool]] [call pcg_stream] [stream]]
+    ] [guard if ok [loop [state delta [u64 '6364136223846793005'] inc]] [bad [state]]]]
+    [bad [[state u64]] [] [invalid ret [[u16 '3'] state]]]
+    [loop [[x u64] [n u64] [m u64] [b u64]] [
+      [remaining [[more bool]] [lt] [[u64 '0'] n]]
+    ] [test if more [power [x n m b]] [finish [x]]]]
+    [power [[x u64] [n u64] [m u64] [b u64]] [
+      [bit [[v u64]] [and] [n [u64 '1']]]
+      [selected [[odd bool]] [eq] [v [u64 '1']]]
+      [scale [[t u64]] [mulw] [x m]]
+      [apply [[y u64]] [addw] [t b]]
+      [choose [[z u64]] [select] [odd y x]]
+      [square [[a u64]] [mulw] [m m]]
+      [product [[u u64]] [mulw] [b m]]
+      [translate [[c u64]] [addw] [u b]]
+      [halve [[k u64]] [lsr] [n [u8 '1']]]
+    ] [again go [loop [z k a c]]]]
+    [finish [[x u64]] [] [done ret [[u16 '0'] x]]]
+  ]]
+])

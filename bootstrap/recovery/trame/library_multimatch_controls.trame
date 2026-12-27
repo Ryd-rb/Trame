@@ -1,0 +1,296 @@
+!s2 (name RecoveryLibraryMultimatchControls decls [
+ [fn r_mms_width u64 [ends] [
+  [let width 0] [for j 0 64 [[if [ne [and ends [shl 1 j]] 0] [[set width [add j 1]]]]]] [return width]
+ ]]
+ [fn r_mms_legal b [ends state] [
+  [if [eq ends 0] [[return -]]] [let width [r_mms_width ends]]
+  [for j 0 64 [
+   [if [ne [and state [shl 1 j]] 0] [[if [either [ge j width] [ne [and ends [shl 1 j]] 0]] [[return -]]]]]
+  ]] [return +]
+ ]]
+ [fn r_mms_step_model v [mask ends state model:m] [
+  [r_t_result model 3 0 0] [if [not [r_mms_legal ends state]] [[ret]]]
+  [let next 0] [let hits 0] [let start +]
+  [for j 0 [r_mms_width ends] [
+   [let prior start] [if [both [not start] [ne j 0]] [[set prior [ne [and state [shl 1 [sub j 1]]] 0]]]]
+   [let final [ne [and ends [shl 1 j]] 0]]
+   [if [both prior [ne [and mask [shl 1 j]] 0]] [
+    [if final [[set hits [add hits [shl 1 j]]]] [[set next [add next [shl 1 j]]]]]
+   ]]
+   [set start final]
+  ]] [r_t_result model 0 next hits] [ret]
+ ]]
+ [fn r_mms_next_model v [table:m cap ends state input:m n words:m model:m step:m] [
+  [for j 0 4 [[put64 model [mul j 8] 0]]] [for j 0 256 [[put8 words j 0]]]
+  [put64 model 0 3] [if [either [not [r_mms_legal ends state]] [gt cap 2305843009213693951]] [[ret]]]
+  [put64 model 0 2] [if [lt cap 256] [[ret]]] [put64 model 0 0]
+  [let current state]
+  [for at 0 n [
+   [let byte [get8 input at]] [put8 words byte 1]
+   [r_mms_step_model [get64 table [mul byte 8]] ends current step] [set current [get64 step 8]]
+   [if [ne [get64 step 16] 0] [
+    [put64 model 8 current] [put64 model 16 [add at 1]] [put64 model 24 [get64 step 16]] [ret]
+   ]]
+  ]] [put64 model 8 current] [put64 model 16 n] [ret]
+ ]]
+ [fn r_mms_step_case v [s:m mask ends state model:m] [
+  [r_mms_step_model mask ends state model]
+  [r_l_in s 'match_set_step' 'uuu' mask ends state 0 0 0 0 0]
+  [r_t_expect s 'suu' [get64 model 0] [get64 model 8] [get64 model 16] 0 nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_mms_prepare v [s:m p table_id table:m input:m words:m model:m alias:b alias_at] [
+  [let used [get64 model 16]] [let reads [ne used 0]]
+  [r_a_load s table_id table 256] [r_library_range_grant s table_id 0 [select reads 2048 0] reads -]
+  [for byte 0 256 [[for j 0 8 [
+   [put8 [getm [r_l_region s table_id] 1] [add [mul [add byte 1] 8] j] [get8 words byte]]
+  ]]]]
+  [if alias [
+   [r_library_codec_load s p nil 0 - -]
+   [for j 0 used [
+    [r_l_need s [eq [get8 input j] [get8 table [add alias_at j]]] j 'matcher alias fixture differs from table bytes']
+    [put8 [getm [r_l_region s table_id] 1] [add [add alias_at j] 8] 1]
+   ]]
+  ] [
+   [r_library_armour_load s p input used 1 reads -]
+   [r_library_range_grant s p [select reads 1 0] [select reads [add used 1] 0] reads -]
+  ]] [ret]
+ ]]
+ [fn r_mms_next_case v [s:m p table_id table:m cap ends state input:m n alias:b alias_at words:m model:m step:m] [
+  [r_mms_next_model table cap ends state input n words model step]
+  [r_mms_prepare s p table_id table input words model alias alias_at]
+  [r_l_in s 'match_set_next' 'puuupu' table_id cap ends state [select alias table_id p] n 0 0]
+  [put64 [getm s 4] 64 [select alias [add alias_at 8] 9]]
+  [r_t_expect s 'suuu' [get64 model 0] [get64 model 8] [get64 model 16] [get64 model 24] nil 0 0 0]
+  [if [eq [get64 model 16] 0] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_mms_table v [table:m width mode] [
+  [for byte 0 256 [
+   [let word 0]
+   [for j 0 64 [
+    [let accepts -]
+    [if [ge j width] [[set accepts +]] [
+     [if [eq mode 0] [[set accepts +]]]
+     [if [eq mode 1] [[set accepts [eq byte 65]]]]
+     [if [eq mode 2] [[set accepts [eq byte [add j 1]]]]]
+     [if [eq mode 3] [[set accepts [eq byte [rem j 4]]]]]
+     [if [eq mode 4] [[set accepts [eq [rem byte 2] [rem j 2]]]]]
+     [if [eq mode 5] [[set accepts [either [eq byte 0] [eq byte 255]]]]]
+     [if [eq mode 6] [[set accepts [lt [rem [add [mul byte 11] [mul j 7]] 13] 5]]]]
+    ]]
+    [if accepts [[set word [add word [shl 1 j]]]]]
+   ]] [put64 table [mul byte 8] word]
+  ]] [ret]
+ ]]
+ [fn r_mms_proper u64 [ends] [
+  [let state 0] [for j 0 [r_mms_width ends] [[if [eq [and ends [shl 1 j]] 0] [[set state [add state [shl 1 j]]]]]]] [return state]
+ ]]
+
+ [fn r_mms_steps v [s:m model:m] [
+  [for ends 0 16 [[for state 0 32 [[for mask 0 32 [[r_mms_step_case s mask ends state model]]]]]]]
+  [for bit 0 64 [
+   [let ends [shl 1 bit]] [let proper [r_mms_proper ends]]
+   [for state_case 0 5 [[for mask_case 0 5 [
+    [let state [select [eq state_case 0] 0 [select [eq state_case 1] proper [select [eq state_case 2] ends [select [eq state_case 3] [select [eq bit 0] 1 [shl 1 [sub bit 1]]] [select [eq bit 63] 0 [shl 1 [add bit 1]]]]]]]]
+    [let mask [select [eq mask_case 0] 0 [select [eq mask_case 1] r_none [select [eq mask_case 2] ends [select [eq mask_case 3] proper [xor r_none ends]]]]]]
+    [r_mms_step_case s mask ends state model]
+   ]]]]
+  ]]
+  [let c [getm [getm s 0] 0]] [let ends_values [r_l_list c '!1 [5 10 15 85 170 9223372036854775809 9223372036854775813 12297829382473034410 18446744073709551615 13835058055282163712]']]
+  [let values [r_l_list c '!1 [0 1 2 3 5 7 15 255 9223372036854775808 9223372036854775807 18446744073709551615]']]
+  [for ei 0 10 [[for si 0 11 [[for mi 0 11 [[r_mms_step_case s [r_l_at values mi] [r_l_at ends_values ei] [r_l_at values si] model]]]]]]]
+  [drop ends_values] [drop values] [ret]
+ ]]
+ [fn r_mms_feeds v [s:m p table_id table:m input:m words:m model:m step:m] [
+  [let c [getm [getm s 0] 0]]
+  [let ends_values [r_l_list c '!1 [1 2 3 4 5 8 10 15 9223372036854775808 9223372036854775809 9223372036854775810 12297829382473034410 18446744073709551615 13835058055282163712]']]
+  [let lengths [r_l_list c '!1 [0 1 2 3 7 31 64 65 130]']]
+  [for ei 0 14 [[for table_mode 0 7 [
+   [let ends [r_l_at ends_values ei]] [r_mms_table table [r_mms_width ends] table_mode]
+   [for pattern 0 2 [
+    [for j 0 130 [[put8 input j [select [eq pattern 0] 65 [select [eq table_mode 3] [rem j 4] [add j 1]]]]]]
+    [for li 0 9 [[for state_case 0 2 [
+     [r_mms_next_case s p table_id table 256 ends [select [eq state_case 0] 0 [r_mms_proper ends]] input [r_l_at lengths li] - 0 words model step]
+    ]]]]
+   ]]
+  ]]]]
+  [r_mms_table table 64 6]
+  [for byte 0 256 [
+   [put8 input 0 byte]
+   [r_mms_next_case s p table_id table 256 9223372036854775808 9223372036854775807 input 1 - 0 words model step]
+   [r_mms_next_case s p table_id table 256 r_none 0 input 1 - 0 words model step]
+  ]]
+  [drop ends_values] [drop lengths] [ret]
+ ]]
+ [fn r_mms_aliases v [s:m p table_id table:m input:m words:m model:m step:m] [
+  [r_mms_table table 64 6]
+  [for layout 0 3 [[for place 0 3 [
+   [let ends [select [eq layout 0] 9223372036854775808 [select [eq layout 1] 9223372036854775809 r_none]]]
+   [let at [select [eq place 0] 0 [select [eq place 1] 3 2032]]]
+   [for n 0 17 [
+    [copy input 0 table at n]
+    [r_mms_next_case s p table_id table 256 ends 0 input n + at words model step]
+   ]]
+  ]]]] [ret]
+ ]]
+ [fn r_mms_stream v [s:m p table_id table:m ends input:m n cut chunk:m expected:m actual:m words:m model:m step:m] [
+  [let state 0]
+  [for j 0 n [
+   [r_mms_step_model [get64 table [mul [get8 input j] 8]] ends state step] [set state [get64 step 8]]
+   [put64 expected [mul j 8] [get64 step 16]] [put64 actual [mul j 8] 0]
+  ]]
+  [let expected_state state] [set state 0] [let base 0]
+  [for half 0 2 [
+   [let limit [select [eq half 0] cut n]]
+   [if [eq base limit] [[r_mms_next_case s p table_id table 256 ends state chunk 0 - 0 words model step]]]
+   [while [lt base limit] [
+    [copy chunk 0 input base [sub limit base]]
+    [r_mms_next_case s p table_id table 256 ends state chunk [sub limit base] - 0 words model step]
+    [r_l_need s [both [eq [get64 model 0] 0] [both [gt [get64 model 16] 0] [le [get64 model 16] [sub limit base]]]] base 'checked matcher resume failed to consume a bounded nonempty prefix']
+    [set state [get64 model 8]] [set base [add base [get64 model 16]]]
+    [if [ne [get64 model 24] 0] [[put64 actual [mul [sub base 1] 8] [get64 model 24]]]]
+   ]]
+  ]]
+  [r_l_need s [both [eq base n] [eq state expected_state]] cut 'matcher split/resume final state differs from independent per-byte run']
+  [for j 0 n [[r_l_need s [eq [get64 actual [mul j 8]] [get64 expected [mul j 8]]] j 'matcher split/resume lost, delayed or changed a full same-end report']]]
+  [ret]
+ ]]
+ [fn r_mms_splits v [s:m p table_id table:m input:m chunk:m expected:m actual:m words:m model:m step:m] [
+  [let c [getm [getm s 0] 0]] [let ends_values [r_l_list c '!1 [1 5 8 10 170 18446744073709551615]']]
+  [for ei 0 6 [[for table_mode 0 2 [
+   [let ends [r_l_at ends_values ei]] [r_mms_table table [r_mms_width ends] [select [eq table_mode 0] 1 6]]
+   [for j 0 17 [[put8 input j [select [eq table_mode 0] 65 [rem j 5]]]]]
+   [for cut 0 18 [[r_mms_stream s p table_id table ends input 17 cut chunk expected actual words model step]]]
+  ]]]]
+  [r_mms_table table 64 1] [for j 0 130 [[put8 input j 65]]]
+  [let cuts [r_l_list c '!1 [0 1 31 32 63 64 65 129 130]']]
+  [for ci 0 9 [[r_mms_stream s p table_id table 9223372036854775808 input 130 [r_l_at cuts ci] chunk expected actual words model step]]]
+  [drop ends_values] [drop cuts] [ret]
+ ]]
+ [fn r_mms_metadata v [s:m p table_id table:m input:m words:m model:m step:m] [
+  [let c [getm [getm s 0] 0]]
+  [let caps [r_l_list c '!1 [0 255 256 257 2305843009213693951 2305843009213693952 18446744073709551615]']]
+  [r_mms_table table 1 0] [put8 input 0 255]
+  [for ci 0 7 [[for shape 0 5 [[for n_case 0 2 [
+   [let ends [select [eq shape 0] 0 [select [eq shape 1] 1 [select [eq shape 2] 8 [select [eq shape 3] 8 9223372036854775808]]]]]
+   [let state [select [eq shape 1] 1 [select [eq shape 2] 16 [select [eq shape 4] 9223372036854775808 0]]]]
+   [r_mms_next_case s p table_id table [r_l_at caps ci] ends state input n_case - 0 words model step]
+  ]]]]]]
+  [for ci 0 7 [
+   [r_mms_next_case s p table_id table [r_l_at caps ci] 1 0 input r_none - 0 words model step]
+   [r_mms_next_case s p table_id table [r_l_at caps ci] 0 0 input r_none - 0 words model step]
+  ]] [drop caps] [ret]
+ ]]
+ [fn r_mms_faults v [s:m p table_id table:m input:m words:m model:m step:m] [
+  [r_mms_table table 1 0] [put8 input 0 255]
+  [for target 0 2 [[for denial 0 4 [
+   [r_mms_next_model table 256 1 0 input 3 words model step] [r_mms_prepare s p table_id table input words model - 0]
+   [let id [select [eq target 0] table_id p]]
+   [if [eq denial 0] [[r_l_access s id - -]]]
+   [if [eq denial 1] [[put8 [getm [r_l_region s id] 1] [select [eq target 0] 2048 9] 0]]]
+   [if [eq denial 2] [[r_library_range_grant s id [select [eq target 0] 0 1] [select [eq target 0] 2040 1] + -]]]
+   [r_l_in s 'match_set_next' 'puuupu' table_id 256 1 0 p 3 0 0] [put64 [getm s 4] 64 9]
+   [if [eq denial 3] [[put64 [getm s 4] [select [eq target 0] 0 64] [select [eq target 0] 9 r_none]]]]
+   [r_library_range_fault s]
+  ]]]]
+  [r_a_load s table_id table 256] [r_library_range_grant s table_id 0 2048 + -] [r_library_codec_load s p nil 0 - -]
+  [r_l_in s 'match_set_next' 'puuupu' table_id 256 1 0 p r_none 0 0] [r_library_range_fault s] [ret]
+ ]]
+
+ [fn r_mms_anchor v [c:m table:m input:m words:m model:m step:m] [
+  [r_mms_step_model 15 10 0 step]
+  [r_need c [both [eq [get64 step 0] 0] [both [eq [get64 step 8] 5] [eq [get64 step 16] 0]]] r_internal 0 0 'independent two-pattern starts anchor differs']
+  [r_mms_step_model 15 10 5 step]
+  [r_need c [both [eq [get64 step 0] 0] [both [eq [get64 step 8] 5] [eq [get64 step 16] 10]]] r_internal 0 0 'independent tied overlapping pairs anchor differs']
+  [r_mms_step_model 7 5 2 step]
+  [r_need c [both [eq [get64 step 0] 0] [both [eq [get64 step 8] 2] [eq [get64 step 16] 5]]] r_internal 0 0 'independent one/two-class same-end report anchor differs']
+  [r_mms_step_model 9223372036854775808 9223372036854775808 4611686018427387904 step]
+  [r_need c [both [eq [get64 step 0] 0] [both [eq [get64 step 8] 0] [eq [get64 step 16] 9223372036854775808]]] r_internal 0 0 'independent bit63 terminal advance anchor differs']
+  [r_mms_step_model r_none r_none 0 step]
+  [r_need c [both [eq [get64 step 0] 0] [both [eq [get64 step 8] 0] [eq [get64 step 16] r_none]]] r_internal 0 0 'independent 64 length-one patterns anchor differs']
+  [r_mms_table table 4 1] [for j 0 4 [[put8 input j 65]]]
+  [r_mms_next_model table 256 10 0 input 4 words model step]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 8] 5] [both [eq [get64 model 16] 2] [eq [get64 model 24] 10]]]] r_internal 0 0 'independent earliest tied-pair cursor anchor differs']
+  [r_mms_next_model table 256 10 5 input 0 words model step]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 8] 5] [eq [get64 model 16] 0]]] r_internal 0 0 'independent empty continuation anchor differs']
+  [r_mms_next_model table 255 10 5 input 0 words model step]
+  [r_need c [both [eq [get64 model 0] 2] [eq [get64 model 8] 0]] r_internal 0 0 'independent short-table-before-empty anchor differs']
+  [ret]
+ ]]
+ [fn r_mms_shift_controls v [s:m] [
+  [let c [getm [getm s 0] 0]] [let p [r_l_words s 32 + 0]] [let q [r_l_words s 8 + 0]] [let table_id [r_l_words s 258 - 0]]
+  [let lo [r_alloc c 64]] [let hi [r_alloc c 64]] [let table [r_alloc c 2048]] [let input [r_alloc c 256]]
+  [let active [r_alloc c 64]] [let next [r_alloc c 64]] [let model [r_alloc c 40]]
+  [r_bsm_model_controls c table input active next model] [r_bsm_steps s active next model] [r_bsm_builds s p q table_id lo hi table model]
+  [r_bsm_feeds s p table_id table input active next model] [r_bsm_faults s p q table_id lo hi table input]
+  [drop lo] [drop hi] [drop table] [drop input] [drop active] [drop next] [drop model] [ret]
+ ]]
+ [fn r_mms_controls v [s:m] [
+  [let c [getm [getm s 0] 0]] [let p [r_l_words s 64 + 0]] [let table_id [r_l_words s 258 + 0]]
+  [let table [r_alloc c 2048]] [let input [r_alloc c 256]] [let chunk [r_alloc c 256]] [let expected [r_alloc c 1040]] [let actual [r_alloc c 1040]]
+  [let words [r_alloc c 256]] [let model [r_alloc c 32]] [let step [r_alloc c 24]]
+  [r_mms_anchor c table input words model step]
+  [r_mms_steps s step] [r_mms_feeds s p table_id table input words model step]
+  [r_mms_aliases s p table_id table input words model step] [r_mms_splits s p table_id table input chunk expected actual words model step]
+  [r_mms_metadata s p table_id table input words model step] [r_mms_faults s p table_id table input words model step]
+  [drop table] [drop input] [drop chunk] [drop expected] [drop actual] [drop words] [drop model] [drop step] [ret]
+ ]]
+ [fn r_mms_structure v [owner:m] [
+  [let c [getm owner 0]] [let roots 0]
+  [for index 0 [r_refvec_len [getm owner 1]] [
+   [let part [r_refvec_get c [getm owner 1] index]] [let root [r_bytes_equal [getm part 0] 'bytes/multimatch.trame']]
+   [if root [[set roots [add roots 1]]]]
+   [let parser [getm part 2]] [let imports 0] [let row [r_node_get parser [r_field parser [r_root parser] 'decls'] 32]]
+   [while [ne row 0] [
+    [let tag [r_text parser [r_child parser row 0]]]
+    [r_need c [either [r_bytes_equal tag 'fn'] [both root [r_bytes_equal tag 'import']]] r_divergence index [r_node_get parser row 8] 'multi-pattern subjects contain an unexpected declaration']
+    [if [r_bytes_equal tag 'import'] [
+     [let name [r_name parser [r_child parser row 1]]] [let contract [r_name parser [r_child parser row 3]]] [let bit 0]
+     [if [both [r_bytes_equal name 'mc_read'] [r_bytes_equal contract 'mc_read_contract']] [[set bit 1]]]
+     [if [both [r_bytes_equal name 'mc_get'] [r_bytes_equal contract 'mc_get_contract']] [[set bit 2]]]
+     [r_need c [both [ne bit 0] [eq [and imports bit] 0]] r_divergence index [r_node_get parser row 8] 'multi-pattern source duplicates or changes a provider contract']
+     [set imports [or imports bit]]
+    ]] [set row [r_node_get parser row 56]]
+   ]] [r_need c [eq imports [select root 3 0]] r_divergence index 0 'multi-pattern import set differs']
+  ]] [r_need c [eq roots 1] r_divergence roots 0 'multi-pattern root missing or duplicated'] [ret]
+ ]]
+ [fn r_mms_assembly v [owner:m] [
+  [let shift [r_t_session owner 'bytes/shift.trame']] [r_mms_shift_controls shift] [r_l_drop shift]
+  [let root [r_t_session owner 'bytes/multimatch.trame']] [r_mms_shift_controls root] [r_mms_controls root] [r_l_drop root] [ret]
+ ]]
+ [fn r_library_multimatch v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'bytes/shift.trame\' \'bytes/multimatch.trame\']']]
+  [r_t_contracts owner] [r_mms_structure owner] [r_mms_assembly owner]
+  [r_t_report owner 'multimatch-controls'] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+ [fn r_mms_work_sample v [owner:m s:m p table_id table:m input:m ends n scenario words:m model:m step:m] [
+  [let c [getm owner 0]] [let totals [getm owner 3]] [let before [get64 totals 0]] [let calls [get64 totals 8]]
+  [r_mms_next_case s p table_id table 256 ends 0 input n - 0 words model step]
+  [let ticks [sub [get64 totals 0] before]]
+  [r_need c [both [eq [sub [get64 totals 8] calls] 1] [ne ticks 0]] r_internal ends n 'multimatch-work sample is not one completed source call']
+  [let consumed [xor [get64 model 8] [xor [get64 model 16] [get64 model 24]]]]
+  [r_write_text c 1 'multimatch-work ends '] [r_write_nat c 1 ends] [r_write_text c 1 ' n '] [r_write_nat c 1 n]
+  [r_write_text c 1 ' scenario '] [r_write_nat c 1 scenario] [r_write_text c 1 ' next '] [r_write_nat c 1 [get64 model 8]]
+  [r_write_text c 1 ' used '] [r_write_nat c 1 [get64 model 16]] [r_write_text c 1 ' hits '] [r_write_nat c 1 [get64 model 24]]
+  [r_write_text c 1 ' completed-calls 1 source-ticks '] [r_write_nat c 1 ticks]
+  [r_write_text c 1 ' consumed-result-xor '] [r_write_nat c 1 consumed] [r_write_text c 1 '\n'] [ret]
+ ]]
+ [fn r_library_multimatch_work v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'bytes/shift.trame\' \'bytes/multimatch.trame\']']]
+  [r_t_contracts owner] [r_mms_structure owner] [r_mms_assembly owner] [r_t_report owner 'multimatch-work-coverage']
+  [let s [r_t_session owner 'bytes/multimatch.trame']] [let p [r_l_words s 64 + 0]] [let table_id [r_l_words s 258 + 0]]
+  [let table [r_alloc c 2048]] [let input [r_alloc c 256]] [let words [r_alloc c 256]] [let model [r_alloc c 32]] [let step [r_alloc c 24]]
+  [let ends_values [r_l_list c '!1 [1 5 8 10 9223372036854775808 9223372036854775809 18446744073709551615]']]
+  [let lengths [r_l_list c '!1 [0 1 7 31 63 64 65 129 130]']]
+  [r_write_text c 1 'multimatch-work-v1: one completed match_set_next call per row, state0, cap256, default fuel1000000. Layouts include one pattern, tied repeated pairs, mixed lengths, bit63 and 64 length-one patterns. Scenario0 all A,1 all zero,2 zeros then final A; classes accept A. Setup, independent per-position model, observations, consumption and printing are outside logical source ticks. Full standalone/linked controls run first. No timing, relative-speed, native or energy claim.\n']
+  [for ei 0 7 [[for scenario 0 3 [
+   [let ends [r_l_at ends_values ei]] [r_mms_table table [r_mms_width ends] 1]
+   [for li 0 9 [
+    [let n [r_l_at lengths li]]
+    [for j 0 n [[put8 input j [select [eq scenario 0] 65 [select [both [eq scenario 2] [eq j [sub n 1]]] 65 0]]]]]
+    [r_mms_work_sample owner s p table_id table input ends n scenario words model step]
+   ]]
+  ]]]] [r_t_report owner 'multimatch-work-total-controls']
+  [drop ends_values] [drop lengths] [drop table] [drop input] [drop words] [drop model] [drop step]
+  [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

@@ -1,0 +1,121 @@
+!s2 (name RecoveryLibraryDeflateControls decls [
+ [fn r_d_extra u64 [symbol] [[if [eq symbol 285] [[return 0]]] [return [select [lt symbol 265] 0 [add [div [sub symbol 265] 4] 1]]]]]
+ [fn r_d_base u64 [symbol] [[if [eq symbol 285] [[return 258]]] [if [lt symbol 265] [[return [sub symbol 254]]]] [let bits [r_d_extra symbol]] [return [add [add [shl 1 [add bits 2]] 3] [mul [rem [sub symbol 265] 4] [shl 1 bits]]]]]]
+ [fn r_d_distance_extra u64 [symbol] [[return [select [lt symbol 4] 0 [sub [div symbol 2] 1]]]]]
+ [fn r_d_distance_base u64 [symbol] [[if [lt symbol 4] [[return [add symbol 1]]]] [let bits [r_d_distance_extra symbol]] [return [add [add [shl 1 [add bits 1]] 1] [mul [rem symbol 2] [shl 1 bits]]]]]]
+ [fn r_d_bits v [output:m position:m value width] [
+  [for shift 0 width [[let at [get64 position 0]] [let byte [div at 8]] [let bit [rem at 8]] [if [eq bit 0] [[put8 output byte 0]]] [if [ne [and [lsr value shift] 1] 0] [[put8 output byte [or [get8 output byte] [shl 1 bit]]]]] [put64 position 0 [add at 1]]]] [ret]
+ ]]
+ [fn r_d_code v [output:m position:m value width] [[let bit width] [while [gt bit 0] [[set bit [sub bit 1]] [r_d_bits output position [and [lsr value bit] 1] 1]]] [ret]]]
+ [fn r_d_align v [output:m position:m] [[while [ne [rem [get64 position 0] 8] 0] [[r_d_bits output position 0 1]]] [ret]]]
+ [fn r_d_fixed_symbol v [output:m position:m symbol] [
+  [let width [select [le symbol 143] 8 [select [le symbol 255] 9 [select [le symbol 279] 7 8]]]]
+  [let code [select [le symbol 143] [add symbol 48] [select [le symbol 255] [add symbol 256] [select [le symbol 279] [sub symbol 256] [add [sub symbol 280] 192]]]]]
+  [r_d_code output position code width] [ret]
+ ]]
+ [fn r_d_pair v [output:m position:m length distance alternate:b] [
+  [let symbol [select [both [eq length 258] [not alternate]] 285 257]]
+  [if [ne symbol 285] [[while [both [lt symbol 284] [gt length [add [r_d_base symbol] [sub [shl 1 [r_d_extra symbol]] 1]]]] [[set symbol [add symbol 1]]]]]]
+  [r_d_fixed_symbol output position symbol] [r_d_bits output position [sub length [r_d_base symbol]] [r_d_extra symbol]]
+  [let dist 0] [while [gt distance [add [r_d_distance_base dist] [sub [shl 1 [r_d_distance_extra dist]] 1]]] [[set dist [add dist 1]]]]
+  [r_d_code output position dist 5] [r_d_bits output position [sub distance [r_d_distance_base dist]] [r_d_distance_extra dist]] [ret]
+ ]]
+ [fn r_d_fixed_model u64 [input:m n output:m position:m] [
+  [put64 position 0 0] [r_d_bits output position 3 3] [let at 0]
+  [while [lt at n] [
+   [let run 0]
+   [if [gt at 0] [
+    [while [both [lt run 258] [both [lt [add at run] n] [eq [get8 input [add at run]] [get8 input [sub at 1]]]]] [
+     [set run [add run 1]]
+    ]]
+   ]]
+   [if [ge run 3] [
+    [r_d_pair output position run 1 -] [set at [add at run]]
+   ] [
+    [r_d_fixed_symbol output position [get8 input at]] [set at [add at 1]]
+   ]]
+  ]]
+  [r_d_fixed_symbol output position 256] [r_d_align output position] [return [div [get64 position 0] 8]]
+ ]]
+ [fn r_d_stored_model u64 [input:m n output:m] [
+  [let at 0] [let dst 0]
+  [while + [
+   [let count [select [gt [sub n at] 65535] 65535 [sub n at]]] [let final [eq [add at count] n]]
+   [put8 output dst [select final 1 0]] [put8 output [add dst 1] [rem count 256]] [put8 output [add dst 2] [div count 256]]
+   [let inverse [sub 65535 count]] [put8 output [add dst 3] [rem inverse 256]] [put8 output [add dst 4] [div inverse 256]]
+   [copy output [add dst 5] input at count] [set dst [add dst [add count 5]]] [set at [add at count]] [if final [[break]]]
+  ]] [return dst]
+ ]]
+ [fn r_d_bound_model v [n policy model:m] [
+  [r_t_result model 3 0 0] [if [either [gt n 2049638230412172399] [gt policy 2]] [[ret]]]
+  [let blocks [add [div n 65535] [select [ne [rem n 65535] 0] 1 0]]] [if [eq blocks 0] [[set blocks 1]]]
+  [let stored [add n [mul blocks 5]]] [let fixed [div [add [mul n 9] 17] 8]]
+  [r_t_result model 0 [select [eq policy 1] stored [select [eq policy 2] fixed [select [lt stored fixed] stored fixed]]] 0] [ret]
+ ]]
+ [fn r_d_bound_case v [s:m n policy model:m] [[r_d_bound_model n policy model] [r_l_in s 'deflate_bound' 'u8' n policy 0 0 0 0 0 0] [r_p_expect s 'su' [get64 model 0] [get64 model 8] 0 0 0] [r_t_noaccess s] [ret]]]
+ [fn r_d_case v [s:m p q input:m n stored:m fixed:m position:m] [
+  [let fixed_size [r_d_fixed_model input n fixed position]] [let stored_size [r_d_stored_model input n stored]]
+  [for policy 0 3 [
+   [let kind [select [eq policy 1] 1 [select [eq policy 2] 2 [select [lt stored_size fixed_size] 1 2]]]]
+   [let size [select [eq kind 1] stored_size fixed_size]] [let output [select [eq kind 1] stored fixed]]
+   [for mode 0 4 [
+    [let capacity [select [eq mode 0] 0 [select [eq mode 1] [sub size 1] [select [eq mode 2] size r_none]]]]
+    [let status [select [lt capacity size] 2 0]] [r_library_codec_load s p input n [both [ne n 0] [not [both [eq policy 1] [ne status 0]]]] -]
+    [r_library_codec_load s q nil [select [eq status 0] size 0] - +]
+    [r_l_in s 'deflate_raw' 'pupu8' p n q capacity policy 0 0 0] [r_t_expect s 'su8' status size kind 0 [select [eq status 0] output nil] q 0 [select [eq status 0] size 0]]
+    [if [either [eq n 0] [both [eq policy 1] [ne status 0]]] [[r_l_need s [eq [get64 [getm s 3] 32] 0] 0 'empty/stored-short deflate read caller input']]]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_d_small v [s:m p q input:m stored:m fixed:m position:m] [
+  [r_d_case s p q input 0 stored fixed position]
+  [for value 0 4 [[put8 input 0 [select [eq value 0] 0 [select [eq value 1] 143 [select [eq value 2] 144 255]]]] [r_d_case s p q input 1 stored fixed position]]]
+  [for symbol 257 286 [[for edge 0 2 [
+   [let length [add [r_d_base symbol] [select [eq edge 0] 0 [sub [shl 1 [r_d_extra symbol]] 1]]]]
+   [if [both [eq symbol 284] [gt length 257]] [[set length 257]]]
+   [for at 0 [add length 1] [[put8 input at [select [eq [rem symbol 2] 0] 144 65]]]] [r_d_case s p q input [add length 1] stored fixed position]
+  ]]]]
+  [for n 2 5 [[for at 0 n [[put8 input at 65]]] [r_d_case s p q input n stored fixed position]]]
+  [for ncase 0 5 [
+   [let n [select [eq ncase 0] 30 [select [eq ncase 1] 31 [select [eq ncase 2] 517 [select [eq ncase 3] 600 1024]]]]]
+   [for at 0 n [[put8 input at [select [eq ncase 2] 65 [select [eq ncase 3] [rem [div at 7] 3] [add 144 [rem at 112]]]]]]]
+   [r_d_case s p q input n stored fixed position]
+  ]] [ret]
+ ]]
+ [fn r_d_edges v [s:m p q input:m model:m] [
+  [let c [getm [getm s 0] 0]] [let sizes [r_l_list c '!1 [0 1 30 31 65534 65535 65536 131070 131071 2049638230412172399 2049638230412172400 18446744073709551615]']]
+  [for at 0 12 [[for policy 0 4 [[r_d_bound_case s [r_l_at sizes at] [select [eq policy 3] 255 policy] model]]]]]
+  [for policy 0 3 [[for bad 0 2 [
+   [r_l_access s p - -] [r_l_access s q - -] [r_l_in s 'deflate_raw' 'pupu8' p [select [eq bad 0] 2049638230412172400 r_none] q r_none policy 0 0 0] [r_t_expect s 'su8' 3 0 0 0 nil q 0 0] [r_t_noaccess s]
+  ]]]]
+  [r_l_in s 'deflate_raw' 'pupu8' p 0 q r_none 255 0 0 0] [r_t_expect s 'su8' 3 0 0 0 nil q 0 0] [r_t_noaccess s]
+  [for ncase 0 2 [[let n [select [eq ncase 0] 65535 65536]] [r_d_bound_model n 1 model] [r_l_in s 'deflate_raw' 'pupu8' p n q 0 1 0 0 0] [r_t_expect s 'su8' 2 [get64 model 8] 1 0 nil q 0 0] [r_t_noaccess s]]]
+  [put8 input 0 65] [for scenario 0 5 [
+   [r_library_codec_load s p input 1 + -] [r_library_codec_load s q nil 16 - +]
+   [if [eq scenario 0] [[r_l_access s p - -]]] [if [eq scenario 1] [[put8 [getm [r_l_region s p] 1] 8 0]]] [if [eq scenario 2] [[r_library_range_grant s p 0 0 + -]]]
+   [if [eq scenario 3] [[r_l_access s q - -]]] [if [eq scenario 4] [[r_library_range_grant s q 0 0 - +]]]
+   [r_l_in s 'deflate_raw' 'pupu8' p 1 q 16 2 0 0 0] [r_library_range_fault s]
+  ]] [drop sizes] [ret]
+ ]]
+ [fn r_d_big v [s:m] [
+  [let c [getm [getm s 0] 0]] [let input [r_alloc c 65536]] [let output [r_alloc c 65546]] [for at 0 65536 [[put8 input at [rem [add [mul at 73] 19] 256]]]]
+  [let size [r_d_stored_model input 65536 output]] [let p [r_l_words s 8192 + 0]] [let q [r_l_words s 8194 + 0]]
+  [r_library_codec_load s p input 65536 + -] [r_library_codec_load s q nil size - +]
+  [r_l_in s 'deflate_raw' 'pupu8' p 65536 q size 1 0 0 0] [r_t_expect s 'su8' 0 65546 1 0 output q 0 size] [drop input] [drop output] [ret]
+ ]]
+ [fn r_d_model_controls v [c:m input:m output:m position:m] [
+  [let size [r_d_fixed_model input 0 output position]] [r_need c [both [eq size 2] [both [eq [get8 output 0] 3] [eq [get8 output 1] 0]]] r_internal 0 0 'independent fixed empty vector differs']
+  [put8 input 0 65] [set size [r_d_fixed_model input 1 output position]] [r_need c [both [eq size 3] [both [eq [get8 output 0] 115] [both [eq [get8 output 1] 4] [eq [get8 output 2] 0]]]] r_internal 0 0 'independent fixed A vector differs']
+  [for at 0 4 [[put8 input at 65]]] [set size [r_d_fixed_model input 4 output position]] [r_need c [both [eq size 4] [both [eq [get8 output 0] 115] [both [eq [get8 output 1] 4] [both [eq [get8 output 2] 2] [eq [get8 output 3] 0]]]]] r_internal 0 0 'independent fixed four-A match vector differs'] [ret]
+ ]]
+ [fn r_library_deflate_cases v [s:m] [
+  [let c [getm [getm s 0] 0]] [let p [r_l_words s 128 + 0]] [let q [r_l_words s 160 + 0]]
+  [let input [r_alloc c 1024]] [let stored [r_alloc c 1200]] [let fixed [r_alloc c 1200]] [let position [r_alloc c 8]] [let model [r_alloc c 24]]
+  [r_d_model_controls c input fixed position] [r_d_small s p q input stored fixed position] [r_d_edges s p q input model] [r_d_big s]
+  [drop input] [drop stored] [drop fixed] [drop position] [drop model] [ret]
+ ]]
+ [fn r_library_deflate v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'compression/deflate.trame\']']] [r_t_contracts owner] [r_a_standalone owner] [let s [r_t_session owner 'compression/deflate.trame']]
+  [r_library_deflate_cases s] [r_t_report owner 'deflate-controls'] [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

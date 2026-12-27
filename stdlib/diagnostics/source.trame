@@ -1,0 +1,70 @@
+!s1 (name Coordinates entry source_position decls [
+  [import utf8_next procedure utf8_next_contract]
+  [fn dj_advance [u32 u64 u64 u64 u64 u64] [u64 u64 u64 u64] dj_advance_contract [
+    [entry [[x u32] [width u64] [row u64] [bytes u64] [units u64] [scalars u64]] [
+      [lf [[newline bool]] [eq] [x [u32 '10']]]
+      [gap [[line u64]] [select] [newline [u64 '1'] [u64 '0']]]
+      [nextrow [[y u64]] [add] [row line]]
+      [byteswide [[b u64]] [add] [bytes width]]
+      [supplementary [[extra bool]] [lt] [[u32 '65535'] x]]
+      [words [[delta u64]] [select] [extra [u64 '2'] [u64 '1']]]
+      [utf16 [[w u64]] [add] [units delta]]
+      [chars [[c u64]] [add] [scalars [u64 '1']]]
+      [column [[bc u64]] [select] [newline [u64 '0'] b]]
+      [codeunit [[uc u64]] [select] [newline [u64 '0'] w]]
+      [scalar [[sc u64]] [select] [newline [u64 '0'] c]]
+    ] [return_entry ret [y bc uc sc]]]
+  ]]
+  [fn source_position [ptr u64 u64] [u16 u64 u64 u64 u64] source_position_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [request [[ok bool]] [le] [i n]]
+    ] [check_entry if ok [scan [p i [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]] [refuse [[u16 '3']]]]]
+    [scan [[p ptr] [end u64] [i u64] [row u64] [bytes u64] [units u64] [scalars u64]] [
+      [pending [[more bool]] [lt] [i end]]
+    ] [check_scan if more [step [p end i row bytes units scalars]] [done [row bytes units scalars]]]]
+    [step [[p ptr] [end u64] [i u64] [row u64] [bytes u64] [units u64] [scalars u64]] [
+      [read [[s u16] [x u32] [next u64]] [call utf8_next] [p end i]]
+      [valid [[good bool]] [eq] [s [u16 '0']]]
+    ] [check_step if good [advance [p end i row bytes units scalars x next]] [refuse [[u16 '4']]]]]
+    [advance [[p ptr] [end u64] [i u64] [row u64] [bytes u64] [units u64] [scalars u64] [x u32] [next u64]] [
+      [span [[width u64]] [sub] [next i]]
+      [position [[y u64] [b u64] [u u64] [c u64]] [call dj_advance] [x width row bytes units scalars]]
+    ] [to_advance go [scan [p end next y b u c]]]]
+    [done [[row u64] [bytes u64] [units u64] [scalars u64]] [] [return_done ret [[u16 '0'] row bytes units scalars]]]
+    [refuse [[s u16]] [] [return_refuse ret [s [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn source_offset [ptr u64 u64 u64 u8] [u16 u64] source_offset_contract [
+    [entry [[p ptr] [n u64] [target u64] [at u64] [unit u8]] [
+      [one [[byte bool]] [eq] [unit [u8 '1']]]
+      [two [[wide bool]] [eq] [unit [u8 '2']]]
+      [four [[scalar bool]] [eq] [unit [u8 '4']]]
+      [short [[enc bool]] [or] [byte wide]]
+      [valid [[ok bool]] [or] [enc scalar]]
+    ] [check_entry if ok [scan [p n target at byte wide [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]] [refuse [[u16 '3']]]]]
+    [scan [[p ptr] [n u64] [target u64] [at u64] [byte bool] [wide bool] [i u64] [row u64] [bytes u64] [units u64] [scalars u64]] [
+      [which [[text u64]] [select] [wide units scalars]]
+      [measure [[pos u64]] [select] [byte bytes text]]
+      [line [[same bool]] [eq] [row target]]
+      [column [[equal bool]] [eq] [pos at]]
+      [match [[found bool]] [and] [same equal]]
+    ] [check_scan if found [done [i]] [pending [p n target at byte wide i row bytes units scalars pos same]]]]
+    [pending [[p ptr] [n u64] [target u64] [at u64] [byte bool] [wide bool] [i u64] [row u64] [bytes u64] [units u64] [scalars u64] [pos u64] [same bool]] [
+      [available [[live bool]] [lt] [i n]]
+      [before [[earlier bool]] [lt] [row target]]
+      [within [[left bool]] [lt] [pos at]]
+      [current [[ahead bool]] [and] [same left]]
+      [seek [[more bool]] [or] [earlier ahead]]
+      [keep [[go_on bool]] [and] [live more]]
+    ] [check_pending if go_on [step [p n target at byte wide i row bytes units scalars]] [refuse [[u16 '1']]]]]
+    [step [[p ptr] [n u64] [target u64] [at u64] [byte bool] [wide bool] [i u64] [row u64] [bytes u64] [units u64] [scalars u64]] [
+      [read [[s u16] [x u32] [next u64]] [call utf8_next] [p n i]]
+      [scalar [[good bool]] [eq] [s [u16 '0']]]
+    ] [check_step if good [advance [p n target at byte wide i row bytes units scalars x next]] [refuse [[u16 '4']]]]]
+    [advance [[p ptr] [n u64] [target u64] [at u64] [byte bool] [wide bool] [i u64] [row u64] [bytes u64] [units u64] [scalars u64] [x u32] [next u64]] [
+      [span [[width u64]] [sub] [next i]]
+      [position [[y u64] [b u64] [u u64] [c u64]] [call dj_advance] [x width row bytes units scalars]]
+    ] [to_advance go [scan [p n target at byte wide next y b u c]]]]
+    [done [[i u64]] [] [return_done ret [[u16 '0'] i]]]
+    [refuse [[s u16]] [] [return_refuse ret [s [u64 '0']]]]
+  ]]
+])

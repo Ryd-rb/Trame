@@ -1,0 +1,151 @@
+!s1 (name Percent entry percent_encode decls [
+  [import hex_read procedure hex_read_contract]
+  [import hex_write procedure hex_write_contract]
+  [import hex_value procedure hex_value_contract]
+  [import hex_char procedure hex_char_contract]
+  [fn pct_plain [u8 bool] [bool] pct_plain_contract [
+    [entry [[b u8] [plus bool]] [
+      [fold [[x u8]] [or] [b [u8 '32']]]
+      [alpha [[a u8]] [subw] [x [u8 '97']]]
+      [numeric [[d u8]] [subw] [b [u8 '48']]]
+      [letter [[l bool]] [lt] [a [u8 '26']]]
+      [digit [[n bool]] [lt] [d [u8 '10']]]
+      [alnum [[word bool]] [or] [l n]]
+      [hyphen [[dash bool]] [eq] [b [u8 '45']]]
+      [period [[dot bool]] [eq] [b [u8 '46']]]
+      [low_line [[under bool]] [eq] [b [u8 '95']]]
+      [wave [[tilde bool]] [eq] [b [u8 '126']]]
+      [left [[v bool]] [or] [dash dot]]
+      [right [[w bool]] [or] [under tilde]]
+      [special [[mark bool]] [or] [v w]]
+      [space [[blank bool]] [eq] [b [u8 '32']]]
+      [form [[change bool]] [and] [plus blank]]
+      [pass [[plain bool]] [or] [word mark]]
+      [single [[one bool]] [or] [plain change]]
+    ] [done ret [one]]]
+  ]]
+  [fn percent_size [ptr u64 bool] [u16 u64] percent_size_contract [
+    [entry [[p ptr] [n u64] [plus bool]] [
+      [bound [[ok bool]] [le] [n [u64 '6148914691236517205']]]
+    ] [guard if ok [loop [p n plus [u64 '0'] [u64 '0']]] [bad []]]]
+    [loop [[p ptr] [n u64] [plus bool] [i u64] [size u64]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [test if more [scan [p n plus i size]] [finish [size]]]]
+    [scan [[p ptr] [n u64] [plus bool] [i u64] [size u64]] [
+      [read [[b u8]] [call hex_read] [p i]]
+      [plain [[one bool]] [call pct_plain] [b plus]]
+      [width [[w u64]] [select] [one [u64 '1'] [u64 '3']]]
+      [count [[v u64]] [add] [size w]]
+      [after [[j u64]] [add] [i [u64 '1']]]
+    ] [again go [loop [p n plus j v]]]]
+    [finish [[size u64]] [] [done ret [[u16 '0'] size]]]
+    [bad [] [] [invalid ret [[u16 '3'] [u64 '0']]]]
+  ]]
+  [fn percent_encode [ptr u64 ptr u64 bool] [u16 u64] percent_encode_contract [
+    [entry [[p ptr] [n u64] [q ptr] [c u64] [plus bool]] [
+      [measure [[s u16] [size u64]] [call percent_size] [p n plus]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [guard if ok [space [p n q c plus size]] [bad [s]]]]
+    [space [[p ptr] [n u64] [q ptr] [c u64] [plus bool] [size u64]] [
+      [capacity [[fits bool]] [le] [size c]]
+    ] [check if fits [loop [p n q plus [u64 '0'] [u64 '0']]] [short [size]]]]
+    [loop [[p ptr] [n u64] [q ptr] [plus bool] [i u64] [j u64]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [test if more [read [p n q plus i j]] [finish [j]]]]
+    [read [[p ptr] [n u64] [q ptr] [plus bool] [i u64] [j u64]] [
+      [octet [[b u8]] [call hex_read] [p i]]
+      [plain [[one bool]] [call pct_plain] [b plus]]
+      [next [[a u64]] [add] [i [u64 '1']]]
+    ] [kind if one [single [p n q plus a j b]] [triple [p n q plus a j b]]]]
+    [single [[p ptr] [n u64] [q ptr] [plus bool] [i u64] [j u64] [b u8]] [
+      [blank [[space bool]] [eq] [b [u8 '32']]]
+      [form [[v u8]] [select] [space [u8 '43'] b]]
+      [write [] [call hex_write] [q j v]]
+      [after [[k u64]] [add] [j [u64 '1']]]
+    ] [advance go [loop [p n q plus i k]]]]
+    [triple [[p ptr] [n u64] [q ptr] [plus bool] [i u64] [j u64] [b u8]] [
+      [upper [[h u8]] [lsr] [b [u8 '4']]]
+      [lower [[l u8]] [and] [b [u8 '15']]]
+      [high [[x u8]] [call hex_char] [h [u8 '55']]]
+      [low [[y u8]] [call hex_char] [l [u8 '55']]]
+      [second [[a u64]] [add] [j [u64 '1']]]
+      [third [[z u64]] [add] [j [u64 '2']]]
+      [percent [] [call hex_write] [q j [u8 '37']]]
+      [lead [] [call hex_write] [q a x]]
+      [tail [] [call hex_write] [q z y]]
+      [end [[k u64]] [add] [j [u64 '3']]]
+    ] [again go [loop [p n q plus i k]]]]
+    [finish [[size u64]] [] [done ret [[u16 '0'] size]]]
+    [short [[size u64]] [] [full ret [[u16 '2'] size]]]
+    [bad [[s u16]] [] [refuse ret [s [u64 '0']]]]
+  ]]
+  [fn pct_pair [ptr u64] [u8 bool] pct_pair_contract [
+    [entry [[p ptr] [i u64]] [
+      [second [[j u64]] [add] [i [u64 '1']]]
+      [first_byte [[a u8]] [call hex_read] [p i]]
+      [last_byte [[b u8]] [call hex_read] [p j]]
+      [high [[h u8]] [call hex_value] [a]]
+      [low [[l u8]] [call hex_value] [b]]
+      [combine [[bits u8]] [or] [h l]]
+      [valid [[ok bool]] [lt] [bits [u8 '16']]]
+      [shift [[v u8]] [shl] [h [u8 '4']]]
+      [merge [[x u8]] [or] [v l]]
+    ] [done ret [x ok]]]
+  ]]
+  [fn pct_measure [ptr u64] [u16 u64] pct_measure_contract [
+    [entry [[p ptr] [n u64]] []
+      [start go [loop [p n [u64 '0'] [u64 '0']]]]]
+    [loop [[p ptr] [n u64] [i u64] [size u64]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [test if more [scan [p n i size]] [finish [size]]]]
+    [scan [[p ptr] [n u64] [i u64] [size u64]] [
+      [read [[b u8]] [call hex_read] [p i]]
+      [escape [[mark bool]] [eq] [b [u8 '37']]]
+      [after [[j u64]] [add] [i [u64 '1']]]
+      [count [[v u64]] [add] [size [u64 '1']]]
+    ] [kind if mark [check [p n j v]] [loop [p n j v]]]]
+    [check [[p ptr] [n u64] [j u64] [size u64]] [
+      [available [[left u64]] [sub] [n j]]
+      [pair [[two bool]] [le] [[u64 '2'] left]]
+    ] [look if two [digits [p n j size]] [bad []]]]
+    [digits [[p ptr] [n u64] [j u64] [size u64]] [
+      [value [[x u8] [ok bool]] [call pct_pair] [p j]]
+      [skip [[k u64]] [add] [j [u64 '2']]]
+    ] [valid if ok [loop [p n k size]] [bad []]]]
+    [finish [[size u64]] [] [done ret [[u16 '0'] size]]]
+    [bad [] [] [malformed ret [[u16 '1'] [u64 '0']]]]
+  ]]
+  [fn percent_decode [ptr u64 ptr u64 bool] [u16 u64] percent_decode_contract [
+    [entry [[p ptr] [n u64] [q ptr] [c u64] [plus bool]] [
+      [measure [[s u16] [size u64]] [call pct_measure] [p n]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [guard if ok [space [p q c plus size]] [bad [s]]]]
+    [space [[p ptr] [q ptr] [c u64] [plus bool] [size u64]] [
+      [capacity [[fits bool]] [le] [size c]]
+    ] [check if fits [loop [p q size plus [u64 '0'] [u64 '0']]] [short [size]]]]
+    [loop [[p ptr] [q ptr] [size u64] [plus bool] [i u64] [j u64]] [
+      [remaining [[more bool]] [lt] [j size]]
+    ] [test if more [read [p q size plus i j]] [finish [size]]]]
+    [read [[p ptr] [q ptr] [size u64] [plus bool] [i u64] [j u64]] [
+      [octet [[b u8]] [call hex_read] [p i]]
+      [escape [[mark bool]] [eq] [b [u8 '37']]]
+      [after [[a u64]] [add] [i [u64 '1']]]
+    ] [kind if mark [digits [p q size plus a j]] [plain [p q size plus a j b]]]]
+    [plain [[p ptr] [q ptr] [size u64] [plus bool] [i u64] [j u64] [b u8]] [
+      [blank [[symbol bool]] [eq] [b [u8 '43']]]
+      [form [[change bool]] [and] [symbol plus]]
+      [literal [[v u8]] [select] [change [u8 '32'] b]]
+    ] [single go [write [p q size plus i j v]]]]
+    [digits [[p ptr] [q ptr] [size u64] [plus bool] [i u64] [j u64]] [
+      [value [[v u8] [ok bool]] [call pct_pair] [p i]]
+      [skip [[k u64]] [add] [i [u64 '2']]]
+    ] [triple go [write [p q size plus k j v]]]]
+    [write [[p ptr] [q ptr] [size u64] [plus bool] [i u64] [j u64] [v u8]] [
+      [output [] [call hex_write] [q j v]]
+      [next [[a u64]] [add] [j [u64 '1']]]
+    ] [again go [loop [p q size plus i a]]]]
+    [finish [[size u64]] [] [done ret [[u16 '0'] size]]]
+    [short [[size u64]] [] [full ret [[u16 '2'] size]]]
+    [bad [[s u16]] [] [refuse ret [s [u64 '0']]]]
+  ]]
+])

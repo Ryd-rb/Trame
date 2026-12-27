@@ -1,0 +1,138 @@
+!s1 (name Widths entry f16_to_f64 decls [
+  [fn fw_extend [u64 u8 u64 u64 u8 u8] [u64] fw_extend_contract [
+    [entry [[bits u64] [width u8] [max_exp u64] [bias u64] [distance u8] [sign_shift u8]] [
+      [exp [[above u64]] [lsr] [bits width]]
+      [sign [[high u64]] [shl] [bits sign_shift]]
+      [top [[signbit u64]] [and] [high [u64 '9223372036854775808']]]
+      [field [[e u64]] [and] [above max_exp]]
+      [hidden [[implicit u64]] [shl] [[u64 '1'] width]]
+      [mask [[fraction u64]] [sub] [implicit [u64 '1']]]
+      [mantissa [[f u64]] [and] [bits fraction]]
+      [base [[offset u64]] [sub] [[u64 '1023'] bias]]
+      [zero [[tiny bool]] [eq] [e [u64 '0']]]
+    ] [check_entry if tiny [small [signbit f offset implicit distance]] [large [signbit f e offset max_exp distance]]]]
+    [small [[sign u64] [f u64] [offset u64] [implicit u64] [distance u8]] [
+      [class [[empty bool]] [eq] [f [u64 '0']]]
+    ] [check_small if empty [zero [sign]] [normalize [sign f offset implicit distance]]]]
+    [zero [[sign u64]] [] [return_zero ret [sign]]]
+    [normalize [[sign u64] [f u64] [e u64] [implicit u64] [distance u8]] [
+      [shift [[m u64]] [shl] [f [u8 '1']]]
+      [full [[ready bool]] [le] [implicit m]]
+    ] [check_normalize if ready [fixed [sign m e implicit distance]] [again [sign m e implicit distance]]]]
+    [again [[sign u64] [f u64] [e u64] [implicit u64] [distance u8]] [
+      [less [[next u64]] [sub] [e [u64 '1']]]
+    ] [to_again go [normalize [sign f next implicit distance]]]]
+    [fixed [[sign u64] [m u64] [e u64] [implicit u64] [distance u8]] [
+      [drop [[f u64]] [sub] [m implicit]]
+    ] [to_fixed go [combine [sign f e distance]]]]
+    [large [[sign u64] [f u64] [e u64] [offset u64] [max_exp u64] [distance u8]] [
+      [special [[last bool]] [eq] [e max_exp]]
+      [bias [[normal u64]] [add] [e offset]]
+      [scaled [[exp u64]] [select] [last [u64 '2047'] normal]]
+    ] [to_large go [combine [sign f exp distance]]]]
+    [combine [[sign u64] [f u64] [e u64] [distance u8]] [
+      [prefix [[head u64]] [shl] [e [u8 '52']]]
+      [align [[part u64]] [shl] [f distance]]
+      [magnitude [[body u64]] [or] [head part]]
+      [signed [[result u64]] [or] [sign body]]
+    ] [return_combine ret [result]]]
+  ]]
+  [fn f16_to_f64 [u16] [u64] f16_to_f64_contract [
+    [entry [[x u16]] [
+      [widen [[bits u64]] [cast u64] [x]]
+      [convert [[result u64]] [call fw_extend] [bits [u8 '10'] [u64 '31'] [u64 '15'] [u8 '42'] [u8 '48']]]
+    ] [return_entry ret [result]]]
+  ]]
+  [fn f32_to_f64 [u32] [u64] f32_to_f64_contract [
+    [entry [[x u32]] [
+      [widen [[bits u64]] [cast u64] [x]]
+      [convert [[result u64]] [call fw_extend] [bits [u8 '23'] [u64 '255'] [u64 '127'] [u8 '29'] [u8 '32']]]
+    ] [return_entry ret [result]]]
+  ]]
+  [fn fw_even [u64 u8] [u64] fw_even_contract [
+    [entry [[m u64] [shift u8]] [
+      [divide [[value u64]] [lsr] [m shift]]
+      [restore [[head u64]] [shl] [value shift]]
+      [remainder [[r u64]] [sub] [m head]]
+      [scale [[d u64]] [shl] [[u64 '1'] shift]]
+      [middle [[half u64]] [lsr] [d [u8 '1']]]
+      [parity [[odd u64]] [and] [value [u64 '1']]]
+      [limit [[threshold u64]] [sub] [half odd]]
+      [increment [[more bool]] [lt] [threshold r]]
+      [carry [[step u64]] [select] [more [u64 '1'] [u64 '0']]]
+      [round [[result u64]] [add] [value step]]
+    ] [return_entry ret [result]]]
+  ]]
+  [fn fw_reduce [u64 u8 u64 u64 u64 u8 u64 u8] [u64] fw_reduce_contract [
+    [entry [[bits u64] [width u8] [low u64] [high u64] [normal u64] [distance u8] [infinity u64] [sign_shift u8]] [
+      [top [[bit u64]] [lsr] [bits [u8 '63']]]
+      [sign [[signbit u64]] [shl] [bit sign_shift]]
+      [index [[raw u64]] [lsr] [bits [u8 '52']]]
+      [biased [[e u64]] [and] [raw [u64 '2047']]]
+      [payload [[f u64]] [and] [bits [u64 '4503599627370495']]]
+      [maximum [[last bool]] [eq] [e [u64 '2047']]]
+    ] [check_entry if last [special [signbit f infinity distance]] [finite [signbit f e width low high normal distance infinity]]]]
+    [special [[sign u64] [f u64] [infinity u64] [distance u8]] [
+      [fraction [[upper u64]] [lsr] [f distance]]
+      [nonzero [[payload bool]] [lt] [[u64 '0'] f]]
+      [truncated [[zero bool]] [eq] [upper [u64 '0']]]
+      [adjust [[lost bool]] [and] [payload zero]]
+      [preserve [[part u64]] [select] [lost [u64 '1'] upper]]
+      [assemble [[info u64]] [or] [infinity part]]
+    ] [to_special go [finish [sign info]]]]
+    [finite [[sign u64] [f u64] [e u64] [width u8] [low u64] [high u64] [normal u64] [distance u8] [infinity u64]] [
+      [tiny [[under bool]] [lt] [e low]]
+    ] [check_finite if under [finish [sign [u64 '0']]] [range [sign f e width high normal distance infinity]]]]
+    [range [[sign u64] [f u64] [e u64] [width u8] [high u64] [normal u64] [distance u8] [infinity u64]] [
+      [large [[over bool]] [lt] [high e]]
+    ] [check_range if over [finish [sign infinity]] [narrow [sign f e width normal distance]]]]
+    [narrow [[sign u64] [f u64] [e u64] [width u8] [normal u64] [distance u8]] [
+      [implicit [[m u64]] [or] [f [u64 '4503599627370496']]]
+      [normal [[full bool]] [le] [normal e]]
+      [clamp [[scale u64]] [select] [full e normal]]
+      [base [[offset u64]] [sub] [scale normal]]
+      [exponent [[prefix u64]] [shl] [offset width]]
+      [extra [[shift u64]] [sub] [scale e]]
+      [narrow [[step u8]] [cast u8] [shift]]
+      [count [[k u8]] [add] [step distance]]
+      [mantissa [[value u64]] [call fw_even] [m k]]
+      [sum [[body u64]] [add] [prefix value]]
+    ] [to_narrow go [finish [sign body]]]]
+    [finish [[sign u64] [value u64]] [
+      [join [[result u64]] [or] [sign value]]
+    ] [return_finish ret [result]]]
+  ]]
+  [fn f64_to_f16 [u64] [u16] f64_to_f16_contract [
+    [entry [[bits u64]] [
+      [convert [[raw u64]] [call fw_reduce] [bits [u8 '10'] [u64 '998'] [u64 '1038'] [u64 '1009'] [u8 '42'] [u64 '31744'] [u8 '15']]]
+      [narrow [[value u16]] [cast u16] [raw]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn f64_to_f32 [u64] [u32] f64_to_f32_contract [
+    [entry [[bits u64]] [
+      [convert [[raw u64]] [call fw_reduce] [bits [u8 '23'] [u64 '873'] [u64 '1150'] [u64 '897'] [u8 '29'] [u64 '2139095040'] [u8 '31']]]
+      [narrow [[value u32]] [cast u32] [raw]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn bf16_to_f32 [u16] [u32] bf16_to_f32_contract [
+    [entry [[bits u16]] [
+      [widen [[raw u32]] [cast u32] [bits]]
+      [align [[result u32]] [shl] [raw [u8 '16']]]
+    ] [return_entry ret [result]]]
+  ]]
+  [fn f32_to_bf16 [u32] [u16] f32_to_bf16_contract [
+    [entry [[bits u32]] [
+      [widen [[raw u64]] [cast u64] [bits]]
+      [magnitude [[body u64]] [and] [raw [u64 '2147483647']]]
+      [class [[nan bool]] [lt] [[u64 '2139095040'] body]]
+      [upper [[top u64]] [lsr] [raw [u8 '16']]]
+      [payload [[tail u64]] [and] [top [u64 '127']]]
+      [truncated [[lost bool]] [eq] [tail [u64 '0']]]
+      [protect [[addend u64]] [select] [lost [u64 '1'] [u64 '0']]]
+      [preserve [[aligned u64]] [or] [top addend]]
+      [nearest [[rounded u64]] [call fw_even] [raw [u8 '16']]]
+      [policy [[result u64]] [select] [nan aligned rounded]]
+      [convert [[value u16]] [cast u16] [result]]
+    ] [return_entry ret [value]]]
+  ]]
+])

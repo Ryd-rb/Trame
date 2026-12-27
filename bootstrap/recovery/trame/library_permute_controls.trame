@@ -1,0 +1,216 @@
+!s2 (name RecoveryLibraryPermuteControls decls [
+ [fn r_pm_bit b [mask at] [[return [ne [and [lsr mask at] 1] 0]]]]
+ [fn r_pm_rank u64 [mask end] [[let count 0] [for at 0 [r_min end 64] [[if [r_pm_bit mask at] [[set count [add count 1]]]]]] [return count]]]
+ [fn r_pm_select u64 [mask k] [
+  [let count 0] [for at 0 64 [[if [r_pm_bit mask at] [[if [eq count k] [[return at]]] [set count [add count 1]]]]]] [return 64]
+ ]]
+ [fn r_pm_pack u64 [value mask expand:b] [
+  [let result 0] [let packed 0]
+  [for at 0 64 [
+   [if [r_pm_bit mask at] [
+    [if [r_pm_bit value [select expand packed at]] [[set result [or result [shl 1 [select expand at packed]]]]]]
+    [set packed [add packed 1]]
+   ]]
+  ]] [return result]
+ ]]
+ [fn r_pm_mask_case v [s:m value mask end k] [
+  [r_l_in s 'mask_rank' 'uu' mask end 0 0 0 0 0 0] [r_t_expect s 'u' [r_pm_rank mask end] 0 0 0 nil 0 0 0]
+  [r_l_in s 'mask_select' 'uu' mask k 0 0 0 0 0 0] [r_t_expect s 'u' [r_pm_select mask k] 0 0 0 nil 0 0 0]
+  [r_l_in s 'mask_compress' 'uu' value mask 0 0 0 0 0 0] [r_t_expect s 'u' [r_pm_pack value mask -] 0 0 0 nil 0 0 0]
+  [r_l_in s 'mask_expand' 'uu' value mask 0 0 0 0 0 0] [r_t_expect s 'u' [r_pm_pack value mask +] 0 0 0 nil 0 0 0]
+  [r_t_noaccess s] [ret]
+ ]]
+ [fn r_pm_masks v [s:m] [
+  [for mask 0 16 [[for value 0 16 [[r_pm_mask_case s value mask [rem value 6] [div value 2]]]]]]
+  [let c [getm [getm s 0] 0]] [let masks [r_l_list c '!1 [0 1 2 3 2147483648 4294967295 4294967296 6148914691236517205 12297829382473034410 9223372036854775808 9223372036854775809 18446744073709551615]']]
+  [let ends [r_l_list c '!1 [0 1 31 32 33 63 64 65 18446744073709551615]']]
+  [for mi 0 12 [[for ei 0 9 [
+   [let mask [r_l_at masks mi]] [let end [r_l_at ends ei]]
+   [r_pm_mask_case s r_none mask end end] [r_pm_mask_case s mask mask end [r_pm_rank mask 64]]
+  ]]]]
+  [for at 0 64 [
+   [let bit [shl 1 at]] [r_pm_mask_case s bit bit at 0] [r_pm_mask_case s r_none [xor r_none bit] [add at 1] 63]
+  ]] [drop masks] [drop ends] [ret]
+ ]]
+ [fn r_pm_meta u64 [capacity n k] [
+  [if [either [gt capacity 2305843009213693951] [gt n 64]] [[return 3]]]
+  [if [gt k n] [[return 1]]] [if [gt k capacity] [[return 2]]] [return 0]
+ ]]
+ [fn r_pm_count v [n k wide:m] [
+  [put64 wide 0 1] [put64 wide 8 0]
+  [for at 0 k [
+   [let factor [sub n at]]
+   [if [gt [get64 wide 0] [div r_none factor]] [[put64 wide 8 1] [ret]]]
+   [put64 wide 0 [mul [get64 wide 0] factor]]
+  ]] [ret]
+ ]]
+ [fn r_pm_clear v [used:m] [[for at 0 64 [[put8 used at 0]]] [ret]]]
+ [fn r_pm_valid b [values:m n k used:m] [
+  [r_pm_clear used]
+  [for at 0 k [
+   [let value [get64 values [mul at 8]]] [if [either [ge value n] [ne [get8 used value] 0]] [[return -]]]
+   [put8 used value 1]
+  ]] [return +]
+ ]]
+ [fn r_pm_unrank v [capacity n k ordinal used:m wide:m output:m model:m] [
+  [r_t_result model [r_pm_meta capacity n k] 0 0] [if [ne [get64 model 0] 0] [[ret]]]
+  [r_pm_count n k wide]
+  [if [both [eq [get64 wide 8] 0] [ge ordinal [get64 wide 0]]] [[put64 model 0 1] [ret]]]
+  [r_pm_clear used] [let remaining ordinal]
+  [for at 0 k [
+   [r_pm_count [sub [sub n at] 1] [sub [sub k at] 1] wide]
+   [let choice 0]
+   [if [eq [get64 wide 8] 0] [[set choice [div remaining [get64 wide 0]]] [set remaining [rem remaining [get64 wide 0]]]]]
+   [let selected 0]
+   [for value 0 n [
+    [if [eq [get8 used value] 0] [
+     [if [eq choice 0] [[set selected value] [break]]]
+     [set choice [sub choice 1]]
+    ]]
+   ]] [put64 output [mul at 8] selected] [put8 used selected 1]
+  ]] [ret]
+ ]]
+ [fn r_pm_rank_model v [values:m capacity n k used:m wide:m model:m] [
+  [r_t_result model [r_pm_meta capacity n k] 0 0] [if [ne [get64 model 0] 0] [[ret]]]
+  [put64 model 0 4] [if [not [r_pm_valid values n k used]] [[ret]]]
+  [r_pm_clear used] [let rank 0]
+  [for at 0 k [
+   [let value [get64 values [mul at 8]]] [let smaller 0]
+   [for candidate 0 value [[if [eq [get8 used candidate] 0] [[set smaller [add smaller 1]]]]]]
+   [if [ne smaller 0] [
+    [r_pm_count [sub [sub n at] 1] [sub [sub k at] 1] wide] [put64 model 0 5]
+    [if [either [ne [get64 wide 8] 0] [gt smaller [div [sub r_none rank] [get64 wide 0]]]] [[ret]]]
+    [set rank [add rank [mul smaller [get64 wide 0]]]]
+   ]] [put8 used value 1]
+  ]] [r_t_result model 0 rank 0] [ret]
+ ]]
+ [fn r_pm_next_model v [values:m capacity n k used:m output:m model:m] [
+  [r_t_result model [r_pm_meta capacity n k] 0 0] [if [ne [get64 model 0] 0] [[ret]]]
+  [put64 model 0 4] [if [not [r_pm_valid values n k used]] [[ret]]]
+  [put64 model 0 0]
+  [for reverse 0 k [
+   [let pivot [sub [sub k reverse] 1]] [r_pm_clear used]
+   [for at 0 pivot [[put8 used [get64 values [mul at 8]] 1]]]
+   [let chosen n]
+   [for value [add [get64 values [mul pivot 8]] 1] n [[if [eq [get8 used value] 0] [[set chosen value] [break]]]]]
+   [if [ne chosen n] [
+    [copy output 0 values 0 [mul pivot 8]] [put64 output [mul pivot 8] chosen] [put8 used chosen 1]
+    [for at [add pivot 1] k [
+     [for value 0 n [[if [eq [get8 used value] 0] [[put64 output [mul at 8] value] [put8 used value 1] [break]]]]]
+    ]] [put64 model 8 1] [ret]
+   ]]
+  ]] [for at 0 k [[put64 output [mul at 8] at]]] [ret]
+ ]]
+ [fn r_pm_at_case v [s:m p capacity n k ordinal used:m wide:m output:m model:m] [
+  [r_pm_unrank capacity n k ordinal used wide output model] [let written [select [eq [get64 model 0] 0] k 0]]
+  [r_a_load s p nil 0] [r_library_range_grant s p 0 [mul written 8] - [ne written 0]]
+  [for byte 8 [add [mul written 8] 8] [[put8 [getm [r_l_region s p] 1] byte 0]]]
+  [r_l_in s 'permutation_at_u64' 'puuuu' p capacity n k ordinal 0 0 0]
+  [r_library_range_expect s 's' [get64 model 0] 0 0 [select [ne written 0] output nil] p 0 [mul written 8]]
+  [r_t_noread s] [if [eq written 0] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_pm_rank_case v [s:m p values:m capacity n k used:m wide:m model:m] [
+  [r_pm_rank_model values capacity n k used wide model] [let count [select [eq [r_pm_meta capacity n k] 0] k 0]]
+  [r_a_load s p values count] [r_library_range_grant s p 0 [mul count 8] [ne count 0] -]
+  [r_l_in s 'permutation_rank_u64' 'puuu' p capacity n k 0 0 0 0]
+  [r_t_expect s 'su' [get64 model 0] [get64 model 8] 0 0 nil 0 0 0] [if [eq count 0] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_pm_next_case v [s:m p values:m capacity n k used:m output:m model:m] [
+  [r_pm_next_model values capacity n k used output model] [let count [select [eq [r_pm_meta capacity n k] 0] k 0]]
+  [r_a_load s p values count] [r_library_range_grant s p 0 [mul count 8] [ne count 0] [ne count 0]]
+  [r_l_in s 'permutation_next_u64' 'puuu' p capacity n k 0 0 0 0]
+  [r_library_range_expect s 'sb' [get64 model 0] [get64 model 8] 0 [select [both [eq [get64 model 0] 0] [ne k 0]] output nil] p 0 [select [eq [get64 model 0] 0] [mul k 8] 0]]
+  [if [eq count 0] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_pm_small v [s:m p values:m used:m wide:m output:m model:m] [
+  [let c [getm [getm s 0] 0]]
+  [for n 0 6 [[for k 0 [add n 1] [
+   [let candidates 1] [for at 0 k [[set candidates [mul candidates n]]]] [let ordinal 0]
+   [for code 0 candidates [
+    [let rest code] [for reverse 0 k [[put64 values [mul [sub [sub k reverse] 1] 8] [rem rest n]] [set rest [div rest n]]]]
+    [if [r_pm_valid values n k used] [
+     [r_pm_at_case s p k n k ordinal used wide output model]
+     [for at 0 k [[r_need c [eq [get64 values [mul at 8]] [get64 output [mul at 8]]] r_internal n k 'independent lexical enumeration differs from capped positional model']]]
+     [r_pm_rank_case s p values k n k used wide model]
+     [r_need c [both [eq [get64 model 0] 0] [eq [get64 model 8] ordinal]] r_internal n k 'independent permutation enumeration/rank inverse differs']
+     [r_pm_next_case s p values k n k used output model] [set ordinal [add ordinal 1]]
+    ]]
+   ]]
+   [r_pm_at_case s p k n k ordinal used wide output model] [r_pm_at_case s p k n k r_none used wide output model]
+  ]]]] [ret]
+ ]]
+ [fn r_pm_large v [s:m p values:m used:m wide:m output:m model:m] [
+  [let c [getm [getm s 0] 0]] [let sizes [r_l_list c '!1 [1 20 21 32 64]']]
+  [for si 0 5 [
+   [let n [r_l_at sizes si]]
+   [r_pm_at_case s p n n n 0 used wide output model] [copy values 0 output 0 [mul n 8]]
+   [r_pm_rank_case s p values n n n used wide model] [r_pm_next_case s p values n n n used output model]
+   [r_pm_at_case s p n n n r_none used wide output model]
+   [if [eq [get64 model 0] 0] [
+    [copy values 0 output 0 [mul n 8]] [r_pm_rank_case s p values n n n used wide model]
+    [r_need c [both [eq [get64 model 0] 0] [eq [get64 model 8] r_none]] r_internal n 0 'independent exact U64_MAX rank roundtrip differs']
+    [r_pm_next_case s p values n n n used output model] [copy values 0 output 0 [mul n 8]]
+    [r_pm_rank_case s p values n n n used wide model]
+   ]]
+   [for at 0 n [[put64 values [mul at 8] [sub [sub n at] 1]]]]
+   [r_pm_rank_case s p values n n n used wide model] [r_pm_next_case s p values n n n used output model]
+   [put64 values [mul [sub n 1] 8] n] [r_pm_rank_case s p values n n n used wide model] [r_pm_next_case s p values n n n used output model]
+  ]] [drop sizes]
+  [for at 0 64 [[put64 values [mul at 8] [sub 63 at]]]] [put64 values 504 63]
+  [r_pm_rank_case s p values 64 64 64 used wide model] [r_pm_next_case s p values 64 64 64 used output model] [ret]
+ ]]
+ [fn r_pm_metadata v [s:m p values:m used:m wide:m output:m model:m] [
+  [let c [getm [getm s 0] 0]] [let cases [r_parse_data c '!1 [[0 0 0] [0 64 0] [0 1 1] [0 0 1] [1 65 66] [1 64 65] [2305843009213693951 64 0] [2305843009213693952 0 0] [18446744073709551615 0 0]]' 0]]
+  [for ci 0 [r_node_get cases [r_root cases] 48] [
+   [let row [r_child cases [r_root cases] ci]] [let capacity [r_uint cases [r_child cases row 0]]] [let n [r_uint cases [r_child cases row 1]]] [let k [r_uint cases [r_child cases row 2]]]
+   [r_pm_at_case s p capacity n k 0 used wide output model] [r_pm_at_case s p capacity n k r_none used wide output model]
+   [r_pm_rank_case s p values capacity n k used wide model] [r_pm_next_case s p values capacity n k used output model]
+  ]] [r_parser_drop cases]
+  [put64 values 0 0] [put64 values 8 0] [r_pm_rank_case s p values 2 4 2 used wide model] [r_pm_next_case s p values 2 4 2 used output model] [ret]
+ ]]
+ [fn r_pm_faults v [s:m p values:m] [
+  [put64 values 0 0] [put64 values 8 1]
+  [for op 0 3 [[for denial 0 4 [
+   [r_a_load s p values [select [eq op 0] 0 2]] [r_library_range_grant s p 0 16 [ne op 0] +]
+   [if [eq denial 0] [[r_l_access s p - -]]]
+   [if [eq denial 1] [[if [eq op 0] [[r_l_access s p + -]] [[put8 [getm [r_l_region s p] 1] 16 0]]]]]
+   [if [eq denial 2] [[r_library_range_grant s p 0 0 [ne op 0] +]]]
+   [if [eq op 0] [[r_l_in s 'permutation_at_u64' 'puuuu' p 2 3 2 0 0 0 0]]]
+   [if [eq op 1] [[r_l_in s 'permutation_rank_u64' 'puuu' p 2 3 2 0 0 0 0]]]
+   [if [eq op 2] [[r_l_in s 'permutation_next_u64' 'puuu' p 2 3 2 0 0 0 0]]]
+   [if [eq denial 3] [[put64 [getm s 4] 0 9]]]
+   [r_library_range_fault s]
+  ]]]]
+  [r_a_load s p values 2] [r_library_range_grant s p 0 16 + -] [r_l_in s 'permutation_next_u64' 'puuu' p 2 3 2 0 0 0 0] [r_library_range_fault s] [ret]
+ ]]
+ [fn r_pm_structure v [owner:m] [
+  [let c [getm owner 0]]
+  [for index 0 2 [
+   [let parser [getm [r_refvec_get c [getm owner 1] index] 2]] [let imports 0]
+   [let row [r_node_get parser [r_field parser [r_root parser] 'decls'] 32]]
+   [while [ne row 0] [
+    [let tag [r_text parser [r_child parser row 0]]]
+    [r_need c [either [r_bytes_equal tag 'fn'] [both [eq index 1] [r_bytes_equal tag 'import']]] r_divergence index [r_node_get parser row 8] 'permutation provider is not closed scalar code']
+    [if [r_bytes_equal tag 'import'] [
+     [let name [r_name parser [r_child parser row 1]]] [let bit [select [r_bytes_equal name 'mask_rank'] 1 [select [r_bytes_equal name 'mask_select'] 2 0]]]
+     [r_need c [both [ne bit 0] [eq [and imports bit] 0]] r_divergence index [r_node_get parser row 8] 'permutation imports duplicate/outside exact mask API'] [set imports [or imports bit]]
+    ]]
+    [set row [r_node_get parser row 56]]
+   ]] [r_need c [eq imports [select [eq index 1] 3 0]] r_divergence index 0 'permutation provider exact imports differ']
+  ]] [ret]
+ ]]
+ [fn r_pm_model_controls v [c:m used:m wide:m output:m model:m] [
+  [r_pm_unrank 2 3 2 2 used wide output model]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 output 0] 1] [eq [get64 output 8] 0]]] r_internal 0 0 'independent lexical permutation anchor differs']
+  [r_pm_count 20 20 wide] [r_need c [both [eq [get64 wide 8] 0] [eq [get64 wide 0] 2432902008176640000]] r_internal 0 0 'independent exact 20 factorial anchor differs']
+  [r_pm_count 21 21 wide] [r_need c [eq [get64 wide 8] 1] r_internal 0 0 'independent 21 factorial bound anchor differs'] [ret]
+ ]]
+ [fn r_library_permute v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'numbers/mask.trame\' \'algorithms/permute.trame\']']] [r_t_contracts owner] [r_pm_structure owner]
+  [let masks [r_t_session owner 'numbers/mask.trame']] [r_pm_masks masks] [r_l_drop masks]
+  [let s [r_t_session owner 'algorithms/permute.trame']] [r_pm_masks s] [let p [r_l_words s 64 + 0]]
+  [let values [r_alloc c 512]] [let used [r_alloc c 64]] [let wide [r_alloc c 16]] [let output [r_alloc c 512]] [let model [r_alloc c 24]]
+  [r_pm_model_controls c used wide output model] [r_pm_small s p values used wide output model] [r_pm_large s p values used wide output model] [r_pm_metadata s p values used wide output model] [r_pm_faults s p values]
+  [r_t_report owner 'permute-controls'] [drop values] [drop used] [drop wide] [drop output] [drop model] [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

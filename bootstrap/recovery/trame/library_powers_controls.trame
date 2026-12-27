@@ -1,0 +1,115 @@
+!s2 (name RecoveryLibraryPowersControls decls [
+ [fn r_pwr_multiply u64 [a b] [
+  [let radix 4294967296] [let al [rem a radix]] [let ah [div a radix]] [let bl [rem b radix]] [let bh [div b radix]]
+  [let product [mul al bl]] [let low [rem product radix]]
+  [let high [rem [add [add [div product radix] [rem [mul al bh] radix]] [rem [mul ah bl] radix]] radix]]
+  [return [add [mul high radix] low]]
+ ]]
+ [fn r_pwr_model v [base exponent model:m] [
+  [put64 model 0 1] [put64 model 8 0] [if [eq exponent 0] [[ret]]]
+  [if [eq base 0] [[put64 model 0 0] [ret]]] [if [eq base 1] [[ret]]]
+  [let low 1]
+  [for cursor 0 64 [
+   [set low [r_pwr_multiply low low]]
+   [if [ne [rem [div exponent [shl 1 [sub 63 cursor]]] 2] 0] [[set low [r_pwr_multiply low base]]]]
+  ]]
+  [put64 model 0 low] [let exact 1] [let remaining exponent]
+  [while [ne remaining 0] [
+   [if [gt exact [div r_none base]] [[put64 model 8 1] [ret]]]
+   [set exact [mul exact base]] [set remaining [sub remaining 1]]
+  ]] [ret]
+ ]]
+ [fn r_pwr_repeat_model v [x width model:m] [
+  [put64 model 0 0] [put64 model 8 0] [if [eq width 0] [[ret]]]
+  [let value 0]
+  [for target 0 64 [
+   [let source [rem target width]]
+   [if [ne [rem [div x [shl 1 source]] 2] 0] [[set value [add value [shl 1 target]]]]]
+  ]] [put64 model 0 value] [put64 model 8 1] [ret]
+ ]]
+ [fn r_pwr_repeat_case v [s:m x width model:m] [
+  [r_pwr_repeat_model x width model] [r_l_in s 'bit_repeat' 'uu' x width 0 0 0 0 0 0]
+  [r_t_expect s 'ub' [get64 model 0] [get64 model 8] 0 0 nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_pwr_div_case v [s:m x divisor] [
+  [let multiple [eq x 0]] [let valid -] [let quotient 0]
+  [if [ne divisor 0] [
+   [set multiple [eq [rem x divisor] 0]] [set valid multiple]
+   [if valid [[set quotient [div x divisor]]]]
+  ]]
+  [r_l_in s 'is_multiple_of' 'uu' x divisor 0 0 0 0 0 0]
+  [r_t_expect s 'b' [r_l_b multiple] 0 0 0 nil 0 0 0] [r_t_noaccess s]
+  [r_l_in s 'checked_div_exact' 'uu' x divisor 0 0 0 0 0 0]
+  [r_t_expect s 'ub' quotient [r_l_b valid] 0 0 nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_pwr_case v [s:m base exponent model:m] [
+  [r_pwr_model base exponent model]
+  [r_l_in s 'overflowing_pow' 'uu' base exponent 0 0 0 0 0 0]
+  [r_t_expect s 'ub' [get64 model 0] [get64 model 8] 0 0 nil 0 0 0] [r_t_noaccess s]
+  [r_l_in s 'saturating_pow' 'uu' base exponent 0 0 0 0 0 0]
+  [r_t_expect s 'u' [select [ne [get64 model 8] 0] r_none [get64 model 0]] 0 0 0 nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_pwr_repeats v [s:m model:m] [
+  [let c [getm [getm s 0] 0]]
+  [let values [r_l_list c '!1 [0 1 2 3 5 7 255 4294967295 4294967296 9223372036854775808 18446744073709551615 6148914691236517205 12297829382473034410]']]
+  [for vi 0 13 [[for width 0 66 [[r_pwr_repeat_case s [r_l_at values vi] width model]]]]]
+  [for bit 0 64 [[for width 0 66 [[r_pwr_repeat_case s [shl 1 bit] width model]]]]]
+  [let widths [r_l_list c '!1 [66 127 128 255 256 4294967296 9223372036854775808 18446744073709551615]']]
+  [for vi 0 13 [[for wi 0 8 [[r_pwr_repeat_case s [r_l_at values vi] [r_l_at widths wi] model]]]]]
+  [drop values] [drop widths] [ret]
+ ]]
+ [fn r_pwr_divisors v [s:m] [
+  [for x 0 33 [[for divisor 0 33 [[r_pwr_div_case s x divisor]]]]]
+  [let c [getm [getm s 0] 0]]
+  [let edges [r_l_list c '!1 [0 1 2 3 7 63 64 255 256 2147483647 2147483648 4294967295 4294967296 9223372036854775807 9223372036854775808 9223372036854775809 18446744073709551614 18446744073709551615]']]
+  [for xi 0 18 [[for di 0 18 [[r_pwr_div_case s [r_l_at edges xi] [r_l_at edges di]]]]]]
+  [for di 1 18 [[for qi 0 18 [
+   [let divisor [r_l_at edges di]] [let quotient [r_l_at edges qi]]
+   [if [le quotient [div r_none divisor]] [
+    [let x [mul divisor quotient]] [r_pwr_div_case s x divisor]
+    [if [ne x 0] [[r_pwr_div_case s [sub x 1] divisor]]]
+    [if [ne x r_none] [[r_pwr_div_case s [add x 1] divisor]]]
+   ]]
+  ]]]] [drop edges] [ret]
+ ]]
+ [fn r_pwr_powers v [s:m model:m] [
+  [for base 0 17 [[for exponent 0 17 [[r_pwr_case s base exponent model]]]]]
+  [let c [getm [getm s 0] 0]]
+  [let bases [r_l_list c '!1 [0 1 2 3 4 5 7 10 15 16 17 255 256 257 65535 65536 65537 2147483647 2147483648 4294967295 4294967296 4294967297 9223372036854775807 9223372036854775808 9223372036854775809 18446744073709551614 18446744073709551615]']]
+  [let exponents [r_l_list c '!1 [0 1 2 3 4 5 7 8 9 10 15 16 17 19 20 31 32 40 41 63 64 65 127 128 255 4294967296 9223372036854775807 9223372036854775808 18446744073709551615]']]
+  [for bi 0 27 [[for ei 0 29 [[r_pwr_case s [r_l_at bases bi] [r_l_at exponents ei] model]]]]]
+  [for bit 0 64 [
+   [let base [shl 1 bit]]
+   [for ei 0 29 [[r_pwr_case s base [r_l_at exponents ei] model]]]
+   [if [ne bit 0] [
+    [let last [div 63 bit]] [r_pwr_case s base last model] [r_pwr_case s base [add last 1] model]
+   ]]
+  ]]
+  [for bi 2 27 [
+   [let base [r_l_at bases bi]] [let exact 1] [let last 0]
+   [while [le exact [div r_none base]] [[set exact [mul exact base]] [set last [add last 1]]]]
+   [r_pwr_case s base last model] [r_pwr_case s base [add last 1] model] [r_pwr_case s base [add last 2] model]
+  ]]
+  [drop bases] [drop exponents] [ret]
+ ]]
+ [fn r_pwr_model_controls v [c:m model:m] [
+  [r_need c [eq [r_pwr_multiply r_none r_none] 1] r_internal 0 0 'independent half-word modular product residue1 failed']
+  [r_need c [eq [r_pwr_multiply [sub r_none 1] [sub r_none 1]] 4] r_internal 0 0 'independent half-word modular product residue4 failed']
+  [r_pwr_model 0 0 model]
+  [r_need c [both [eq [get64 model 0] 1] [eq [get64 model 8] 0]] r_internal 0 0 'independent zero power zero must be one']
+  [r_pwr_model 3 40 model]
+  [r_need c [both [eq [get64 model 0] 12157665459056928801] [eq [get64 model 8] 0]] r_internal 0 0 'independent last exact power3 endpoint failed']
+  [r_pwr_model 3 41 model]
+  [r_need c [both [eq [get64 model 0] 18026252303461234787] [eq [get64 model 8] 1]] r_internal 0 0 'independent first overflowing power3 residue failed']
+  [r_pwr_model 4294967296 2 model]
+  [r_need c [both [eq [get64 model 0] 0] [eq [get64 model 8] 1]] r_internal 0 0 'independent power2 double overflow residue0 failed']
+  [r_pwr_repeat_model 5 3 model]
+  [r_need c [both [eq [get64 model 0] 15811494920322472813] [eq [get64 model 8] 1]] r_internal 0 0 'independent nondividing repeat width endpoint failed'] [ret]
+ ]]
+ [fn r_library_powers v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'numbers/powers.trame\']']] [r_t_contracts owner] [r_a_standalone owner]
+  [let s [r_t_session owner 'numbers/powers.trame']] [let model [r_alloc c 16]]
+  [r_pwr_model_controls c model] [r_pwr_repeats s model] [r_pwr_divisors s] [r_pwr_powers s model]
+  [r_t_report owner 'powers-controls'] [drop model] [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

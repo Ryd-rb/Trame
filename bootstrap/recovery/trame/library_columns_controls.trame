@@ -1,0 +1,289 @@
+!s2 (name RecoveryLibraryColumnsControls decls [
+ [fn r_cl_before b [a b desc:b] [[return [select desc [gt a b] [lt a b]]]]]
+ [fn r_cl_shape b [c n stride key] [
+  [if [either [gt c 0x1fffffffffffffff] [ge key stride]] [[return -]]]
+  [if [eq n 0] [[return +]]] [if [ge key c] [[return -]]]
+  [return [le [sub n 1] [div [sub [sub c 1] key] stride]]]
+ ]]
+ [fn r_cl_rank u64 [values:m n x desc:b upper:b] [
+  [let count 0]
+  [for row 0 n [
+   [let value [r_l_at values row]]
+   [if [either [r_cl_before value x desc] [both upper [eq value x]]] [[set count [add count 1]]]]
+  ]] [return count]
+ ]]
+ [fn r_cl_model v [values:m c n stride key desc:b op x upper:b queries:m m d expected:m model:m] [
+  [for at 0 6 [[put64 model [mul at 8] 0]]] [put64 model 0 3]
+  [if [not [r_cl_shape c n stride key]] [[ret]]]
+  [if [eq op 3] [
+   [if [either [gt m 0x1fffffffffffffff] [gt d 0x1fffffffffffffff]] [[ret]]]
+   [let required [mul m 2]]
+   [if [lt d required] [[put64 model 0 2] [put64 model 8 required] [ret]]]
+   [put64 model 0 0] [put64 model 8 required]
+   [if [eq m 0] [[ret]]]
+   [for j 1 m [
+    [if [r_cl_before [r_l_at queries j] [r_l_at queries [sub j 1]] desc] [
+     [put64 model 0 4] [put64 model 8 0] [put64 model 32 [add j 1]] [ret]
+    ]]
+   ]]
+   [put64 model 24 n] [put64 model 32 m] [put64 model 40 required]
+   [for j 0 m [
+    [let query [r_l_at queries j]]
+    [put64 expected [mul j 16] [r_cl_rank values n query desc -]]
+    [put64 expected [add [mul j 16] 8] [r_cl_rank values n query desc +]]
+   ]] [ret]
+  ]]
+  [put64 model 0 0]
+  [if [eq op 0] [
+   [put64 model 8 n] [if [lt n 2] [[ret]]]
+   [put64 model 24 n]
+   [for j 1 n [
+    [if [r_cl_before [r_l_at values j] [r_l_at values [sub j 1]] desc] [[put64 model 8 j] [put64 model 24 [add j 1]] [ret]]]
+   ]] [ret]
+  ]]
+  [put64 model 24 n] [put64 model 8 [r_cl_rank values n x desc [both [eq op 1] upper]]]
+  [if [eq op 2] [[put64 model 16 [r_cl_rank values n x desc +]]]] [ret]
+ ]]
+ [fn r_cl_align v [s:m p] [
+  [put64 [getm [r_l_region s p] 2] 32 8] [put64 [getm [getm [r_l_region s p] 3] 0] 0 8] [ret]
+ ]]
+ [fn r_cl_mark v [s:m p word] [
+  [for byte 0 8 [[put8 [getm [r_l_region s p] 1] [add [mul [add word 1] 8] byte] 1]]] [ret]
+ ]]
+ [fn r_cl_prepare v [s:m p q dst values:m stride key queries:m alias kr qr written layout:m] [
+  [let span 0]
+  [if [ne kr 0] [[set span [add [add [mul [sub kr 1] stride] key] 1]]]]
+  [if [both [ne alias r_none] [ne qr 0]] [[set span [r_max span [add alias qr]]]]]
+  [for word 0 span [[put64 layout [mul word 8] 0xa19e2d3c4b5a6978]]]
+  [for row 0 kr [[put64 layout [mul [add [mul row stride] key] 8] [r_l_at values row]]]]
+  [if [ne alias r_none] [[for j 0 qr [[put64 layout [mul [add alias j] 8] [r_l_at queries j]]]]]]
+  [r_a_load s p layout span] [r_cl_align s p]
+  [for at 8 [add [mul span 8] 8] [[put8 [getm [r_l_region s p] 1] at 0]]]
+  [for row 0 kr [[r_cl_mark s p [add [mul row stride] key]]]]
+  [if [ne alias r_none] [[for j 0 qr [[r_cl_mark s p [add alias j]]]]]]
+  [r_library_range_grant s p 0 [mul span 8] [ne span 0] -]
+  [r_a_load s q queries [select [eq alias r_none] qr 0]] [r_cl_align s q] [r_l_access s q [both [eq alias r_none] [ne qr 0]] -]
+  [r_a_load s dst nil 0] [r_cl_align s dst]
+  [for at 8 [sub [len [getm [r_l_region s dst] 1]] 8] [[put8 [getm [r_l_region s dst] 1] at 0]]]
+  [r_library_range_grant s dst 0 [mul written 8] - [ne written 0]] [ret]
+ ]]
+ [fn r_cl_args v [s:m p q dst c n stride key desc:b op x upper:b m d alias] [
+  [if [eq op 0] [[r_l_in s 'column_sorted_until_u64' 'puuuub' p c n stride key [r_l_b desc] 0 0]]]
+  [if [eq op 1] [[r_l_in s 'column_bound_u64' 'puuuubub' p c n stride key [r_l_b desc] x [r_l_b upper]]]]
+  [if [eq op 2] [[r_l_in s 'column_range_u64' 'puuuubu' p c n stride key [r_l_b desc] x 0]]]
+  [if [eq op 3] [
+   [r_l_in s 'column_ranges_u64' 'puuuubpu' p c n stride key [r_l_b desc] [select [eq alias r_none] q p] m]
+   [r_l_arg s 112 dst] [r_l_arg s 117 d]
+   [put64 [getm s 4] 96 [add 8 [mul [select [eq alias r_none] 0 alias] 8]]]
+  ]] [ret]
+ ]]
+ [fn r_cl_observe v [s:m dst op expected:m model:m] [
+  [let written [get64 model 40]] [let end [add [mul written 8] 8]]
+  [let before [r_l_snapshot s]] [r_l_run s] [r_l_tuple s [select [eq op 2] 'suu' 'su'] [get64 model 0] [get64 model 8] [get64 model 16] 0 0 0]
+  [if [eq written 0] [[r_l_need s [eq [get64 [getm s 3] 40] 0] 0 'column read/refusal/empty batch stored caller memory']]]
+  [for id 0 [r_refvec_len [getm s 2]] [
+   [let region [r_l_region s id]] [let bytes [getm region 0]] [let marks [getm region 1]]
+   [for at 0 [len bytes] [
+    [if [both [both [eq id dst] [ge at 8]] [lt at end]] [
+     [r_l_need s [both [eq [get8 bytes at] [get8 expected [sub at 8]]] [ne [get8 marks at] 0]] at 'column batch range or initialization differs']
+    ] [
+     [r_l_need s [both [eq [get8 bytes at] [get8 [getm before [mul id 2]] at]] [eq [get8 marks at] [get8 [getm before [add [mul id 2] 1]] at]]] at 'column operation changed input, padding, prefix, suffix or initialization']
+    ]]
+   ]]
+  ]] [r_l_snapshot_drop before] [ret]
+ ]]
+ [fn r_cl_case v [s:m p q dst values:m c n stride key desc:b op x upper:b queries:m m d alias expected:m model:m layout:m] [
+  [r_cl_model values c n stride key desc op x upper queries m d expected model]
+  [r_cl_prepare s p q dst values stride key queries alias [get64 model 24] [get64 model 32] [get64 model 40] layout]
+  [r_cl_args s p q dst c n stride key desc op x upper m d alias]
+  [let caught [r_refs [getm [getm s 0] 0] 1]] [attempt [r_cl_observe s dst op expected model] caught]
+  [if [ne [getm caught 0] nil] [[r_library_codec_diagnostic s] [let problem [getm caught 0]] [drop caught] [raise problem]]] [drop caught]
+  [if [both [eq [get64 model 24] 0] [both [eq [get64 model 32] 0] [eq [get64 model 40] 0]]] [[r_t_noaccess s]]] [ret]
+ ]]
+
+ [fn r_cl_controls v [s:m] [
+  [let c [getm [getm s 0] 0]] [let p [r_l_words s 128 + 0]] [let q [r_l_words s 32 + 0]] [let dst [r_l_words s 64 - 0]]
+  [let values [r_alloc c 1024]] [let queries [r_alloc c 256]] [let expected [r_alloc c 512]] [let model [r_alloc c 48]] [let layout [r_alloc c 1024]]
+  [let alphabet [r_l_list c '!1 [0 1 18446744073709551615]']] [let xs [r_l_list c '!1 [0 1 2 3 18446744073709551614 18446744073709551615]']] [let combinations 1]
+  [for n 0 5 [
+   [for code 0 combinations [
+    [let word code] [for row 0 n [[put64 values [mul row 8] [r_l_at alphabet [rem word 3]]] [set word [div word 3]]]]
+    [for direction 0 2 [
+     [let desc [ne direction 0]] [let ordered +]
+     [for row 1 n [[if [r_cl_before [r_l_at values row] [r_l_at values [sub row 1]] desc] [[set ordered -]]]]]
+     [for layout_case 0 3 [
+      [let stride [select [eq layout_case 0] 1 [select [eq layout_case 1] 2 4]]]
+      [for key 0 stride [
+       [let capacity [select [eq n 0] 0 [add [add [mul [sub n 1] stride] key] 1]]]
+       [r_cl_case s p q dst values capacity n stride key desc 0 0 - queries 0 0 r_none expected model layout]
+       [if ordered [
+        [for xi 0 6 [
+         [let x [r_l_at xs xi]]
+         [r_cl_case s p q dst values capacity n stride key desc 1 x - queries 0 0 r_none expected model layout]
+         [r_cl_case s p q dst values capacity n stride key desc 1 x + queries 0 0 r_none expected model layout]
+         [r_cl_case s p q dst values capacity n stride key desc 2 x - queries 0 0 r_none expected model layout]
+        ]]
+        [if [both [eq stride 2] [eq key 1]] [
+         [for m 0 5 [[for pattern 0 5 [
+          [for j 0 m [
+           [let at [select desc [sub [sub m 1] j] j]]
+           [let x [select [eq pattern 0] 0 [select [eq pattern 1] r_none [select [eq at 0] 0 [select [eq at 1] 1 r_none]]]]]
+           [if [eq pattern 3] [[set x [select [eq j 0] [select desc 0 r_none] [select desc r_none 0]]]]]
+           [if [eq pattern 4] [[set x [select [eq [add j 1] m] [select desc r_none 0] 1]]]]
+           [put64 queries [mul j 8] x]
+          ]]
+          [for dc 0 5 [
+           [let d [select [eq dc 0] 0 [select [eq dc 1] [select [eq m 0] 0 [sub [mul m 2] 1]] [select [eq dc 2] [mul m 2] [select [eq dc 3] 0x1fffffffffffffff 0x2000000000000000]]]]]
+           [r_cl_case s p q dst values capacity n stride key desc 3 0 - queries m d r_none expected model layout]
+          ]]
+         ]]]]
+        ]]
+       ]]
+      ]]
+     ]]
+    ]]
+   ]] [set combinations [mul combinations 3]]
+  ]]
+  [r_cl_aliases s p q dst values queries expected model layout]
+  [r_cl_metadata s p q dst values queries expected model layout]
+  [r_cl_faults s p q dst values queries expected model layout]
+  [drop alphabet] [drop xs] [drop values] [drop queries] [drop expected] [drop model] [drop layout] [ret]
+ ]]
+ [fn r_cl_aliases v [s:m p q dst values:m queries:m expected:m model:m layout:m] [
+  [for direction 0 2 [
+   [let desc [ne direction 0]]
+   [put64 values 0 [select desc r_none 0]] [put64 values 8 1] [put64 values 16 1] [put64 values 24 [select desc 0 r_none]]
+   [copy queries 0 values 0 32]
+   [r_cl_case s p q dst values 4 4 1 0 desc 3 0 - queries 4 8 0 expected model layout]
+   [copy queries 0 values 8 24]
+   [r_cl_case s p q dst values 4 4 1 0 desc 3 0 - queries 3 6 1 expected model layout]
+   [for j 0 6 [[put64 queries [mul j 8] [select desc [sub 6 j] j]]]]
+   [put64 values 0 [select desc 5 1]] [put64 values 8 3] [put64 values 16 [select desc 1 5]]
+   [r_cl_case s p q dst values 6 3 2 1 desc 3 0 - queries 6 12 0 expected model layout]
+   [r_cl_case s p q dst values 0 0 2 1 desc 3 0 - queries 6 12 0 expected model layout]
+   [put64 queries 0 [select desc 6 0]] [put64 queries 8 [select desc 5 1]] [put64 queries 16 [select desc 6 0]]
+   [r_cl_case s p q dst values 8 3 3 1 desc 3 0 - queries 3 6 0 expected model layout]
+   [put64 values 0 [select desc r_none 0]]
+   [for x_case 0 3 [
+    [let x [select [eq x_case 0] 0 [select [eq x_case 1] 1 r_none]]]
+    [r_cl_case s p q dst values 1 1 r_none 0 desc 0 0 - queries 0 0 r_none expected model layout]
+    [r_cl_case s p q dst values 1 1 r_none 0 desc 1 x - queries 0 0 r_none expected model layout]
+    [r_cl_case s p q dst values 1 1 r_none 0 desc 1 x + queries 0 0 r_none expected model layout]
+    [r_cl_case s p q dst values 1 1 r_none 0 desc 2 x - queries 0 0 r_none expected model layout]
+   ]]
+  ]] [ret]
+ ]]
+
+ [fn r_cl_metadata v [s:m p q dst values:m queries:m expected:m model:m layout:m] [
+  [let c [getm [getm s 0] 0]]
+  [let capacities [r_l_list c '!1 [0 1 2305843009213693950 2305843009213693951 2305843009213693952 18446744073709551615]']]
+  [let counts [r_l_list c '!1 [0 1 2 18446744073709551615]']] [let strides [r_l_list c '!1 [0 1 2 2305843009213693951 9223372036854775808 18446744073709551615]']]
+  [let keys [r_l_list c '!1 [0 1 2305843009213693950 18446744073709551614 18446744073709551615]']]
+  [for ci 0 6 [[for ni 0 4 [[for si 0 6 [[for ki 0 5 [[for direction 0 2 [
+   [let capacity [r_l_at capacities ci]] [let n [r_l_at counts ni]] [let stride [r_l_at strides si]] [let key [r_l_at keys ki]] [let desc [ne direction 0]]
+   [let shape [r_cl_shape capacity n stride key]]
+   [for op 0 3 [
+    [if [either [not shape] [select [eq op 0] [lt n 2] [eq n 0]]] [[r_cl_case s p q dst values capacity n stride key desc op 1 - queries 0 0 r_none expected model layout]]]
+   ]]
+   [r_cl_case s p q dst values capacity n stride key desc 3 0 - queries 0 0 r_none expected model layout]
+   [r_cl_case s p q dst values capacity n stride key desc 3 0 - queries 2 0 r_none expected model layout]
+   [r_cl_case s p q dst values capacity n stride key desc 3 0 - queries 0x1fffffffffffffff 0x1fffffffffffffff r_none expected model layout]
+   [r_cl_case s p q dst values capacity n stride key desc 3 0 - queries 0x2000000000000000 0 r_none expected model layout]
+   [r_cl_case s p q dst values capacity n stride key desc 3 0 - queries 0 0x2000000000000000 r_none expected model layout]
+  ]]]]]]]]]] [drop capacities] [drop counts] [drop strides] [drop keys] [ret]
+ ]]
+ [fn r_cl_fault_prepare v [s:m p q dst values:m queries:m expected:m model:m layout:m op n m] [
+  [put64 values 0 1] [put64 values 8 3] [put64 queries 0 1] [put64 queries 8 3]
+  [let capacity [select [eq n 0] 0 4]]
+  [r_cl_model values capacity n 2 1 - op 2 - queries m 4 expected model]
+  [r_cl_prepare s p q dst values 2 1 queries r_none [get64 model 24] [get64 model 32] [get64 model 40] layout]
+  [r_cl_args s p q dst capacity n 2 1 - op 2 - m 4 r_none] [ret]
+ ]]
+ [fn r_cl_faults v [s:m p q dst values:m queries:m expected:m model:m layout:m] [
+  [for op 0 4 [[for denial 0 3 [
+   [r_cl_fault_prepare s p q dst values queries expected model layout op 2 [select [eq op 3] 2 0]]
+   [if [eq denial 0] [[r_l_access s p - -]]]
+   [if [eq denial 1] [[for row 0 2 [[put8 [getm [r_l_region s p] 1] [mul [add [add [mul row 2] 1] 1] 8] 0]]]]]
+   [if [eq denial 2] [[r_library_range_grant s p 0 0 + -]]]
+   [r_library_range_fault s]
+  ]]]]
+  [for denial 0 3 [
+   [r_cl_fault_prepare s p q dst values queries expected model layout 3 0 2]
+   [if [eq denial 0] [[r_l_access s q - -]]] [if [eq denial 1] [[put8 [getm [r_l_region s q] 1] 8 0] [put8 [getm [r_l_region s q] 1] 16 0]]] [if [eq denial 2] [[r_library_range_grant s q 0 0 + -]]]
+   [r_library_range_fault s]
+  ]]
+  [for denial 0 2 [
+   [r_cl_fault_prepare s p q dst values queries expected model layout 3 0 2]
+   [if [eq denial 0] [[r_l_access s dst - -]]] [if [eq denial 1] [[r_library_range_grant s dst 0 0 - +]]]
+   [r_library_range_fault s]
+  ]]
+  [for op 1 3 [
+   [r_a_load s p nil 0] [r_l_access s p - -] [r_cl_align s p]
+   [r_cl_args s p q dst 0x1fffffffffffffff 1 r_none 0x1ffffffffffffffe - op 1 - 0 0 r_none] [r_library_range_fault s]
+  ]] [ret]
+ ]]
+ [fn r_cl_structure v [owner:m] [
+  [let c [getm owner 0]] [r_need c [eq [r_refvec_len [getm owner 1]] 1] r_divergence 0 0 'column search must not import providers']
+  [let parser [getm [r_refvec_get c [getm owner 1] 0] 2]] [let row [r_node_get parser [r_field parser [r_root parser] 'decls'] 32]]
+  [while [ne row 0] [
+   [r_need c [r_bytes_equal [r_text parser [r_child parser row 0]] 'fn'] r_divergence 0 [r_node_get parser row 8] 'column search must contain only procedure declarations']
+   [set row [r_node_get parser row 56]]
+  ]] [ret]
+ ]]
+ [fn r_library_columns v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'algorithms/columns.trame\']']] [r_t_contracts owner] [r_cl_structure owner]
+  [let s [r_t_session owner 'algorithms/columns.trame']] [r_cl_controls s] [r_t_report owner 'columns-controls']
+  [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+
+ [fn r_cl_work_sample v [owner:m s:m p q dst values:m queries:m expected:m actual:m model:m layout:m n pattern desc:b] [
+  [let c [getm owner 0]] [let totals [getm owner 3]] [let m [select [eq pattern 0] 2 [select [eq pattern 1] n [r_min n 128]]]]
+  [for row 0 n [[put64 values [mul row 8] [div [select desc [sub [sub n 1] row] row] 3]]]]
+  [for j 0 m [
+   [let at [select desc [sub [sub m 1] j] j]]
+   [put64 queries [mul j 8] [select [eq pattern 0] [select [eq at 0] 0 n] [select [eq pattern 1] [div at 2] [div n 6]]]]
+  ]]
+  [let capacity [add [mul [sub n 1] 3] 2]] [let repeated_ticks 0] [let minimum r_none] [let maximum 0]
+  [let start_calls [get64 totals 8]]
+  [for j 0 m [
+   [let before [get64 totals 0]] [let calls [get64 totals 8]]
+   [r_cl_case s p q dst values capacity n 3 1 desc 2 [r_l_at queries j] - queries 0 0 r_none expected model layout]
+   [let ticks [sub [get64 totals 0] before]]
+   [r_need c [both [eq [sub [get64 totals 8] calls] 1] [ne ticks 0]] r_internal n j 'columns-work single range is not exactly one completed source call']
+   [set repeated_ticks [add repeated_ticks ticks]] [set minimum [r_min minimum ticks]] [set maximum [r_max maximum ticks]]
+   [put64 actual [mul j 16] [r_l_value s 1]] [put64 actual [add [mul j 16] 8] [r_l_value s 2]]
+  ]]
+  [r_need c [eq [sub [get64 totals 8] start_calls] m] r_internal n m 'columns-work repeated source-call count differs from query count']
+  [let before [get64 totals 0]] [let calls [get64 totals 8]]
+  [r_cl_case s p q dst values capacity n 3 1 desc 3 0 - queries m [mul m 2] r_none expected model layout]
+  [let batch_ticks [sub [get64 totals 0] before]]
+  [r_need c [both [eq [sub [get64 totals 8] calls] 1] [ne batch_ticks 0]] r_internal n m 'columns-work sweep is not exactly one completed source call']
+  [let checksum 0]
+  [for word 0 [mul m 2] [
+   [let answer [r_l_at expected word]]
+   [r_need c [both [eq [r_l_at actual word] answer] [eq [r_l_get s dst word] answer]] r_divergence n word 'columns-work consumed answers differ from independent rank-by-comparison model']
+   [set checksum [addw checksum [mulw [add word 1] [add answer 1]]]]
+  ]]
+  [r_write_text c 1 'columns-work n '] [r_write_nat c 1 n] [r_write_text c 1 ' m '] [r_write_nat c 1 m]
+  [r_write_text c 1 ' order '] [r_write_text c 1 [select desc 'descending' 'ascending']]
+  [r_write_text c 1 ' queries '] [r_write_text c 1 [select [eq pattern 0] 'sparse-extremes' [select [eq pattern 1] 'dense-duplicates' 'one-key-repeated']]]
+  [r_write_text c 1 ' range-calls '] [r_write_nat c 1 m] [r_write_text c 1 ' range-total-source-ticks '] [r_write_nat c 1 repeated_ticks]
+  [r_write_text c 1 ' range-min-source-ticks '] [r_write_nat c 1 minimum] [r_write_text c 1 ' range-max-source-ticks '] [r_write_nat c 1 maximum]
+  [r_write_text c 1 ' batch-calls 1 batch-source-ticks '] [r_write_nat c 1 batch_ticks]
+  [r_write_text c 1 ' consumed-pairs-each '] [r_write_nat c 1 m] [r_write_text c 1 ' checked-sum '] [r_write_nat c 1 checksum] [r_write_text c 1 '\n'] [ret]
+ ]]
+ [fn r_library_columns_work v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'algorithms/columns.trame\']']] [r_t_contracts owner] [r_cl_structure owner]
+  [let controls [r_t_session owner 'algorithms/columns.trame']] [r_cl_controls controls] [r_l_drop controls]
+  [let s [r_t_session owner 'algorithms/columns.trame']] [r_l_call_limit s 1000000]
+  [let p [r_l_words s 4096 + 0]] [let q [r_l_words s 1024 + 0]] [let dst [r_l_words s 2048 - 0]]
+  [let values [r_alloc c 8192]] [let queries [r_alloc c 8192]] [let expected [r_alloc c 16384]] [let actual [r_alloc c 16384]] [let model [r_alloc c 48]] [let layout [r_alloc c 32768]]
+  [r_write_text c 1 'columns-work-v1: one stable stride3/key1 column; key[row]=floor((descending?n-1-row:row)/3); n=32 or1024. Queries: sparse-extremes=[0,n], dense-duplicates=floor(j/2), one-key-repeated=floor(n/6), each reversed for descending order.\n']
+  [r_write_text c 1 'Each single range and batch is a separately completed source call with fuel1000000. Only VM logical source ticks are counted; setup, independent exact references, observation, answer materialization, consumption and printing are outside ticks. Batch includes query-order validation and destination stores; repeated scalar caller stores are not counted. No relative threshold, timing, joules or native-speed claim; sparse cases may be worse. Full controls and outcomes retained.\n']
+  [for size_case 0 2 [[for pattern 0 3 [[for direction 0 2 [
+   [r_cl_work_sample owner s p q dst values queries expected actual model layout [select [eq size_case 0] 32 1024] pattern [ne direction 0]]
+  ]]]]]]
+  [r_t_report owner 'columns-work-controls']
+  [drop values] [drop queries] [drop expected] [drop actual] [drop model] [drop layout] [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

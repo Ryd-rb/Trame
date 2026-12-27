@@ -1,0 +1,212 @@
+!s1 (name Limbs entry limb_add decls [
+  [import carrying_add procedure carrying_add_contract]
+  [import borrowing_sub procedure borrowing_sub_contract]
+  [import carrying_mul_add procedure carrying_mul_add_contract]
+  [fn limb_last [ptr u64] [ptr] limb_last_contract [
+    [entry [[p ptr] [n u64]] [
+      [decrement [[i u64]] [sub] [n [u64 '1']]]
+      [widen [[index i128]] [cast i128] [i]]
+      [scale [[offset i128]] [mul] [index [i128 '8']]]
+      [locate [[addr ptr]] [off] [p offset]]
+    ] [return_entry ret [addr]]]
+  ]]
+  [fn limb_top [ptr u64] [u64] limb_top_contract [
+    [entry [[p ptr] [n u64]] [
+      [any [[some bool]] [lt] [[u64 '0'] n]]
+    ] [check_entry if some [begin [p n]] [zero []]]]
+    [begin [[p ptr] [n u64]] [
+      [end [[last ptr]] [call limb_last] [p n]]
+    ] [to_begin go [read [last n]]]]
+    [read [[cur ptr] [n u64]] [
+      [value [[x u64]] [load u64] [cur]]
+      [nonzero [[yes bool]] [lt] [[u64 '0'] x]]
+    ] [check_read if yes [found [n]] [advance [cur n]]]]
+    [advance [[cur ptr] [n u64]] [
+      [decrease [[m u64]] [sub] [n [u64 '1']]]
+      [again [[more bool]] [lt] [[u64 '0'] m]]
+    ] [check_advance if more [move [cur m]] [zero []]]]
+    [move [[cur ptr] [n u64]] [
+      [back [[prev ptr]] [off] [cur [i128 '-8']]]
+    ] [to_move go [read [prev n]]]]
+    [found [[n u64]] [] [return_found ret [n]]]
+    [zero [] [] [return_zero ret [[u64 '0']]]]
+  ]]
+  [fn limb_used [ptr u64] [u16 u64] limb_used_contract [
+    [entry [[p ptr] [n u64]] [
+      [shape [[big bool]] [lt] [[u64 '2305843009213693951'] n]]
+    ] [check_entry if big [invalid []] [start [p n]]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [u64 '0']]]]
+    [start [[p ptr] [n u64]] [
+      [scan [[k u64]] [call limb_top] [p n]]
+    ] [return_start ret [[u16 '0'] k]]]
+  ]]
+  [fn limb_compare [ptr u64 ptr u64] [u16 i64] limb_compare_contract [
+    [entry [[p ptr] [n u64] [q ptr] [m u64]] [
+      [left [[a bool]] [lt] [[u64 '2305843009213693951'] n]]
+      [right [[b bool]] [lt] [[u64 '2305843009213693951'] m]]
+      [shape [[big bool]] [or] [a b]]
+    ] [check_entry if big [invalid []] [begin [p n q m]]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [i64 '0']]]]
+    [begin [[p ptr] [n u64] [q ptr] [m u64]] [
+      [xwidth [[x u64]] [call limb_top] [p n]]
+      [ywidth [[y u64]] [call limb_top] [q m]]
+      [equal_width [[same bool]] [eq] [x y]]
+    ] [check_begin if same [samewidth [p q x]] [order [x y]]]]
+    [samewidth [[p ptr] [q ptr] [n u64]] [
+      [nonempty [[any bool]] [lt] [[u64 '0'] n]]
+    ] [check_samewidth if any [prepare [p q n]] [equal []]]]
+    [prepare [[p ptr] [q ptr] [n u64]] [
+      [xlast [[u ptr]] [call limb_last] [p n]]
+      [ylast [[v ptr]] [call limb_last] [q n]]
+    ] [to_prepare go [scan [u v n]]]]
+    [scan [[p ptr] [q ptr] [n u64]] [
+      [xword [[x u64]] [load u64] [p]]
+      [yword [[y u64]] [load u64] [q]]
+      [equal_word [[same bool]] [eq] [x y]]
+    ] [check_scan if same [advance [p q n]] [order [x y]]]]
+    [advance [[p ptr] [q ptr] [n u64]] [
+      [decrease [[m u64]] [sub] [n [u64 '1']]]
+      [again [[more bool]] [lt] [[u64 '0'] m]]
+    ] [check_advance if more [move [p q m]] [equal []]]]
+    [move [[p ptr] [q ptr] [n u64]] [
+      [leftback [[u ptr]] [off] [p [i128 '-8']]]
+      [rightback [[v ptr]] [off] [q [i128 '-8']]]
+    ] [to_move go [scan [u v n]]]]
+    [order [[x u64] [y u64]] [
+      [smaller [[less bool]] [lt] [x y]]
+      [result [[z i64]] [select] [less [i64 '-1'] [i64 '1']]]
+    ] [return_order ret [[u16 '0'] z]]]
+    [equal [] [] [return_equal ret [[u16 '0'] [i64 '0']]]]
+  ]]
+  [fn limb_add [ptr ptr u64 bool] [u16 bool] limb_add_contract [
+    [entry [[p ptr] [q ptr] [n u64] [carry bool]] [
+      [shape [[big bool]] [lt] [[u64 '2305843009213693951'] n]]
+    ] [check_entry if big [invalid []] [start [p q n carry]]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [bool -]]]]
+    [start [[p ptr] [q ptr] [n u64] [carry bool]] [
+      [present [[any bool]] [lt] [[u64 '0'] n]]
+    ] [check_start if any [loop [p q n carry]] [done [carry]]]]
+    [loop [[p ptr] [q ptr] [n u64] [carry bool]] [
+      [left [[x u64]] [load u64] [p]]
+      [right [[y u64]] [load u64] [q]]
+      [compute [[z u64] [high bool]] [call carrying_add] [x y carry]]
+      [write [] [store u64] [p z]]
+      [decrease [[m u64]] [sub] [n [u64 '1']]]
+      [again [[next bool]] [lt] [[u64 '0'] m]]
+    ] [check_loop if next [step [p q m high]] [done [high]]]]
+    [step [[p ptr] [q ptr] [n u64] [carry bool]] [
+      [first [[u ptr]] [off] [p [i128 '8']]]
+      [second [[v ptr]] [off] [q [i128 '8']]]
+    ] [to_step go [loop [u v n carry]]]]
+    [done [[carry bool]] [] [return_done ret [[u16 '0'] carry]]]
+  ]]
+  [fn limb_sub [ptr ptr u64 bool] [u16 bool] limb_sub_contract [
+    [entry [[p ptr] [q ptr] [n u64] [carry bool]] [
+      [shape [[big bool]] [lt] [[u64 '2305843009213693951'] n]]
+    ] [check_entry if big [invalid []] [start [p q n carry]]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [bool -]]]]
+    [start [[p ptr] [q ptr] [n u64] [carry bool]] [
+      [present [[any bool]] [lt] [[u64 '0'] n]]
+    ] [check_start if any [loop [p q n carry]] [done [carry]]]]
+    [loop [[p ptr] [q ptr] [n u64] [carry bool]] [
+      [left [[x u64]] [load u64] [p]]
+      [right [[y u64]] [load u64] [q]]
+      [compute [[z u64] [high bool]] [call borrowing_sub] [x y carry]]
+      [write [] [store u64] [p z]]
+      [decrease [[m u64]] [sub] [n [u64 '1']]]
+      [again [[next bool]] [lt] [[u64 '0'] m]]
+    ] [check_loop if next [step [p q m high]] [done [high]]]]
+    [step [[p ptr] [q ptr] [n u64] [carry bool]] [
+      [first [[u ptr]] [off] [p [i128 '8']]]
+      [second [[v ptr]] [off] [q [i128 '8']]]
+    ] [to_step go [loop [u v n carry]]]]
+    [done [[carry bool]] [] [return_done ret [[u16 '0'] carry]]]
+  ]]
+  [fn limb_scale [ptr u64 u64 u64] [u16 u64] limb_scale_contract [
+    [entry [[p ptr] [n u64] [factor u64] [carry u64]] [
+      [shape [[big bool]] [lt] [[u64 '2305843009213693951'] n]]
+    ] [check_entry if big [invalid []] [start [p n factor carry]]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [u64 '0']]]]
+    [start [[p ptr] [n u64] [factor u64] [carry u64]] [
+      [present [[any bool]] [lt] [[u64 '0'] n]]
+    ] [check_start if any [loop [p n factor carry]] [done [carry]]]]
+    [loop [[p ptr] [n u64] [factor u64] [carry u64]] [
+      [left [[x u64]] [load u64] [p]]
+      [compute [[z u64] [high u64]] [call carrying_mul_add] [x factor carry [u64 '0']]]
+      [write [] [store u64] [p z]]
+      [decrease [[m u64]] [sub] [n [u64 '1']]]
+      [again [[next bool]] [lt] [[u64 '0'] m]]
+    ] [check_loop if next [step [p m factor high]] [done [high]]]]
+    [step [[p ptr] [n u64] [factor u64] [carry u64]] [
+      [first [[u ptr]] [off] [p [i128 '8']]]
+    ] [to_step go [loop [u n factor carry]]]]
+    [done [[carry u64]] [] [return_done ret [[u16 '0'] carry]]]
+  ]]
+  [fn limb_mac [ptr ptr u64 u64 u64] [u16 u64] limb_mac_contract [
+    [entry [[p ptr] [q ptr] [n u64] [factor u64] [carry u64]] [
+      [shape [[big bool]] [lt] [[u64 '2305843009213693951'] n]]
+    ] [check_entry if big [invalid []] [start [p q n factor carry]]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [u64 '0']]]]
+    [start [[p ptr] [q ptr] [n u64] [factor u64] [carry u64]] [
+      [present [[any bool]] [lt] [[u64 '0'] n]]
+    ] [check_start if any [loop [p q n factor carry]] [done [carry]]]]
+    [loop [[p ptr] [q ptr] [n u64] [factor u64] [carry u64]] [
+      [left [[x u64]] [load u64] [p]]
+      [right [[y u64]] [load u64] [q]]
+      [compute [[z u64] [high u64]] [call carrying_mul_add] [y factor carry x]]
+      [write [] [store u64] [p z]]
+      [decrease [[m u64]] [sub] [n [u64 '1']]]
+      [again [[next bool]] [lt] [[u64 '0'] m]]
+    ] [check_loop if next [step [p q m factor high]] [done [high]]]]
+    [step [[p ptr] [q ptr] [n u64] [factor u64] [carry u64]] [
+      [first [[u ptr]] [off] [p [i128 '8']]]
+      [second [[v ptr]] [off] [q [i128 '8']]]
+    ] [to_step go [loop [u v n factor carry]]]]
+    [done [[carry u64]] [] [return_done ret [[u16 '0'] carry]]]
+  ]]
+  [fn limb_div [ptr u64 u64 u64] [u16 u64] limb_div_contract [
+    [entry [[p ptr] [n u64] [d u64] [high u64]] [
+      [shape [[big bool]] [lt] [[u64 '2305843009213693951'] n]]
+    ] [check_entry if big [invalid []] [test [p n d high]]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [u64 '0']]]]
+    [test [[p ptr] [n u64] [d u64] [high u64]] [
+      [fits [[ok bool]] [lt] [high d]]
+    ] [check_test if ok [start [p n d high]] [refused []]]]
+    [refused [] [] [return_refused ret [[u16 '1'] [u64 '0']]]]
+    [start [[p ptr] [n u64] [d u64] [high u64]] [
+      [present [[any bool]] [lt] [[u64 '0'] n]]
+    ] [check_start if any [begin [p n d high]] [done [high]]]]
+    [begin [[p ptr] [n u64] [d u64] [high u64]] [
+      [locate [[last ptr]] [call limb_last] [p n]]
+    ] [to_begin go [read [last n d high]]]]
+    [read [[cur ptr] [n u64] [d u64] [high u64]] [
+      [nextword [[x u64]] [load u64] [cur]]
+      [short [[narrow bool]] [eq] [high [u64 '0']]]
+    ] [check_read if narrow [word [cur n d x]] [wide [cur n d high x]]]]
+    [word [[cur ptr] [n u64] [d u64] [x u64]] [
+      [quotient [[q u64]] [div] [x d]]
+      [remainder [[r u64]] [rem] [x d]]
+    ] [to_word go [save [cur n d q r]]]]
+    [wide [[cur ptr] [n u64] [d u64] [high u64] [x u64]] [
+      [extend [[h u128]] [cast u128] [high]]
+      [position [[left u128]] [shl] [h [u8 '64']]]
+      [lower [[l u128]] [cast u128] [x]]
+      [join [[z u128]] [or] [left l]]
+      [divisor [[den u128]] [cast u128] [d]]
+      [full [[part u128]] [div] [z den]]
+      [multiple [[product u128]] [mul] [part den]]
+      [residue [[rest u128]] [sub] [z product]]
+      [digit [[q u64]] [cast u64] [part]]
+      [remain [[r u64]] [cast u64] [rest]]
+    ] [to_wide go [save [cur n d q r]]]]
+    [save [[cur ptr] [n u64] [d u64] [q u64] [r u64]] [
+      [write [] [store u64] [cur q]]
+      [decrease [[m u64]] [sub] [n [u64 '1']]]
+      [again [[more bool]] [lt] [[u64 '0'] m]]
+    ] [check_save if more [move [cur m d r]] [done [r]]]]
+    [move [[cur ptr] [n u64] [d u64] [r u64]] [
+      [back [[prev ptr]] [off] [cur [i128 '-8']]]
+    ] [to_move go [read [prev n d r]]]]
+    [done [[r u64]] [] [return_done ret [[u16 '0'] r]]]
+  ]]
+])

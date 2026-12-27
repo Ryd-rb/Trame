@@ -1,0 +1,83 @@
+!s1 (name MaskBits entry mask_rank decls [
+  [fn mk_population [u64] [u64] mk_population_contract [
+    [entry [[x u64]] [
+      [half [[back u64]] [lsr] [x [u8 '1']]]
+      [pairs [[ones u64]] [and] [back [u64 '6148914691236517205']]]
+      [combine [[two u64]] [sub] [x ones]]
+      [left [[a u64]] [and] [two [u64 '3689348814741910323']]]
+      [right [[other u64]] [lsr] [two [u8 '2']]]
+      [reduce [[b u64]] [and] [other [u64 '3689348814741910323']]]
+      [nibbles [[four u64]] [add] [a b]]
+      [next [[high u64]] [lsr] [four [u8 '4']]]
+      [accumulate [[v u64]] [add] [four high]]
+      [bytes [[eight u64]] [and] [v [u64 '1085102592571150095']]]
+      [prefix [[totals u64]] [mulw] [eight [u64 '72340172838076673']]]
+      [sum [[count u64]] [lsr] [totals [u8 '56']]]
+    ] [return_entry ret [count]]]
+  ]]
+  [fn mask_rank [u64 u64] [u64] mask_rank_contract [
+    [entry [[mask u64] [end u64]] [
+      [short [[small bool]] [lt] [end [u64 '64']]]
+      [modulo [[bits u64]] [and] [end [u64 '63']]]
+      [narrow [[shift u8]] [cast u8] [bits]]
+      [above [[bit u64]] [shl] [[u64 '1'] shift]]
+      [below [[prefix u64]] [sub] [bit [u64 '1']]]
+      [select_mask [[keep u64]] [select] [small prefix [u64 '18446744073709551615']]]
+      [apply [[word u64]] [and] [mask keep]]
+      [rank [[n u64]] [call mk_population] [word]]
+    ] [return_entry ret [n]]]
+  ]]
+  [fn mask_select [u64 u64] [u64] mask_select_contract [
+    [entry [[mask u64] [k u64]] [] [to_entry go [pick [mask k]]]]
+    [pick [[mask u64] [k u64]] [
+      [empty [[zero bool]] [eq] [mask [u64 '0']]]
+      [first [[found bool]] [eq] [k [u64 '0']]]
+      [stop [[done bool]] [or] [zero found]]
+    ] [check_pick if done [finish [mask]] [step [mask k]]]]
+    [step [[mask u64] [k u64]] [
+      [below [[less u64]] [sub] [mask [u64 '1']]]
+      [clear [[rest u64]] [and] [mask less]]
+      [previous [[prev u64]] [sub] [k [u64 '1']]]
+    ] [to_step go [pick [rest prev]]]]
+    [finish [[mask u64]] [
+      [negative [[invmask u64]] [subw] [[u64 '0'] mask]]
+      [isolate [[bit u64]] [and] [mask invmask]]
+      [prefix [[lower u64]] [subw] [bit [u64 '1']]]
+      [index [[i u64]] [call mk_population] [lower]]
+    ] [return_finish ret [i]]]
+  ]]
+  [fn mask_compress [u64 u64] [u64] mask_compress_contract [
+    [entry [[value u64] [mask u64]] [] [to_entry go [scan [value mask [u64 '1'] [u64 '0']]]]]
+    [scan [[value u64] [mask u64] [slot u64] [result u64]] [
+      [empty [[done bool]] [eq] [mask [u64 '0']]]
+    ] [check_scan if done [finish [result]] [step [value mask slot result]]]]
+    [step [[value u64] [mask u64] [slot u64] [result u64]] [
+      [negative [[invmask u64]] [subw] [[u64 '0'] mask]]
+      [isolate [[bit u64]] [and] [mask invmask]]
+      [test [[v u64]] [and] [bit value]]
+      [positive [[set bool]] [lt] [[u64 '0'] v]]
+      [packed [[part u64]] [select] [set slot [u64 '0']]]
+      [append [[next u64]] [or] [result part]]
+      [clear [[rest u64]] [xor] [mask bit]]
+      [advance [[pos u64]] [shl] [slot [u8 '1']]]
+    ] [to_step go [scan [value rest pos next]]]]
+    [finish [[result u64]] [] [return_finish ret [result]]]
+  ]]
+  [fn mask_expand [u64 u64] [u64] mask_expand_contract [
+    [entry [[packed u64] [mask u64]] [] [to_entry go [scan [packed mask [u64 '0']]]]]
+    [scan [[packed u64] [mask u64] [result u64]] [
+      [empty [[done bool]] [eq] [mask [u64 '0']]]
+    ] [check_scan if done [finish [result]] [step [packed mask result]]]]
+    [step [[packed u64] [mask u64] [result u64]] [
+      [negative [[invmask u64]] [subw] [[u64 '0'] mask]]
+      [isolate [[bit u64]] [and] [mask invmask]]
+      [test [[v u64]] [and] [packed [u64 '1']]]
+      [positive [[set bool]] [lt] [[u64 '0'] v]]
+      [expand [[part u64]] [select] [set bit [u64 '0']]]
+      [append [[next u64]] [or] [result part]]
+      [clear [[rest u64]] [xor] [mask bit]]
+      [advance [[data u64]] [lsr] [packed [u8 '1']]]
+    ] [to_step go [scan [data rest next]]]]
+    [finish [[result u64]] [] [return_finish ret [result]]]
+  ]]
+])

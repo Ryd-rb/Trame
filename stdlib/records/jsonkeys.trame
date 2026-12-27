@@ -1,0 +1,221 @@
+!s1 (name UniqueKeys entry json_unique decls [
+  [import json_validate procedure json_validate_contract]
+  [import json_token procedure json_token_contract]
+  [import js_unit procedure js_unit_contract]
+  [fn jk_word [ptr u64] [ptr] jk_word_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[index i128]] [cast i128] [i]]
+      [scale [[offset i128]] [mul] [index [i128 '8']]]
+      [locate [[addr ptr]] [off] [p offset]]
+    ] [return_entry ret [addr]]]
+  ]]
+  [fn jk_get [ptr u64] [u64] jk_get_contract [
+    [entry [[p ptr] [i u64]] [
+      [address [[addr ptr]] [call jk_word] [p i]]
+      [read [[value u64]] [load u64] [addr]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn jk_put [ptr u64 u64] [] jk_put_contract [
+    [entry [[p ptr] [i u64] [value u64]] [
+      [address [[addr ptr]] [call jk_word] [p i]]
+      [write [] [store u64] [addr value]]
+    ] [return_entry ret []]]
+  ]]
+  [fn jk_read [ptr u64] [u8] jk_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [extend [[offset i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p offset]]
+      [read [[value u8]] [load u8] [q]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn json_key_space [ptr u64 ptr u64] [u16 u64 u64 u64] json_key_space_contract [
+    [entry [[p ptr] [n u64] [stack ptr] [cap u64]] [
+      [bound [[fit bool]] [le] [n [u64 '4294967295']]]
+    ] [check_entry if fit [syntax [p n stack cap]] [bad []]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [syntax [[p ptr] [n u64] [stack ptr] [cap u64]] [
+      [validate [[s u16] [at u64] [depth u64]] [call json_validate] [p n stack cap]]
+      [ok [[valid bool]] [eq] [s [u16 '0']]]
+    ] [check_syntax if valid [count [p n depth [u64 '0'] [u64 '0']]] [refuse [s at depth]]]]
+    [refuse [[s u16] [at u64] [depth u64]] [
+      [short [[stack bool]] [eq] [s [u16 '2']]]
+      [required [[need u64]] [select] [stack depth [u64 '0']]]
+    ] [return_refuse ret [s at [u64 '0'] need]]]
+    [count [[p ptr] [n u64] [depth u64] [i u64] [keys u64]] [
+      [token [[s u16] [kind u8] [at u64] [next u64]] [call json_token] [p n i]]
+      [more [[available bool]] [eq] [s [u16 '0']]]
+      [colon [[member bool]] [eq] [kind [u8 '5']]]
+      [increment [[amount u64]] [select] [member [u64 '1'] [u64 '0']]]
+      [grow [[total u64]] [add] [keys amount]]
+    ] [check_count if available [count [p n depth next total]] [done [n keys depth]]]]
+    [done [[n u64] [keys u64] [depth u64]] [
+      [scratch [[pairs u64]] [mul] [keys [u64 '2']]]
+      [size [[words u64]] [add] [depth pairs]]
+    ] [return_done ret [[u16 '0'] n keys words]]]
+  ]]
+  [fn jk_collect [ptr u64 ptr ptr] [] jk_collect_contract [
+    [entry [[p ptr] [n u64] [stack ptr] [list ptr]] [] [to_entry go [scan [p n stack list [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [scan [[p ptr] [n u64] [stack ptr] [list ptr] [i u64] [prev u64] [depth u64] [keys u64]] [
+      [token [[s u16] [kind u8] [at u64] [next u64]] [call json_token] [p n i]]
+      [more [[available bool]] [eq] [s [u16 '0']]]
+    ] [check_scan if available [event [p n stack list next prev depth keys kind at]] [done []]]]
+    [event [[p ptr] [n u64] [stack ptr] [list ptr] [next u64] [prev u64] [depth u64] [keys u64] [kind u8] [at u64]] [
+      [array [[a bool]] [eq] [kind [u8 '1']]]
+      [object [[o bool]] [eq] [kind [u8 '3']]]
+      [begin [[push bool]] [or] [a o]]
+    ] [check_event if push [open [p n stack list next depth keys at]] [other [p n stack list next prev depth keys kind at]]]]
+    [open [[p ptr] [n u64] [stack ptr] [list ptr] [next u64] [depth u64] [keys u64] [at u64]] [
+      [enter [] [call jk_put] [stack depth at]]
+      [nest [[inc u64]] [add] [depth [u64 '1']]]
+    ] [to_open go [scan [p n stack list next at inc keys]]]]
+    [other [[p ptr] [n u64] [stack ptr] [list ptr] [next u64] [prev u64] [depth u64] [keys u64] [kind u8] [at u64]] [
+      [colon [[member bool]] [eq] [kind [u8 '5']]]
+    ] [check_other if member [record [p n stack list next prev depth keys at]] [adjust [p n stack list next depth keys kind at]]]]
+    [record [[p ptr] [n u64] [stack ptr] [list ptr] [next u64] [prev u64] [depth u64] [keys u64] [at u64]] [
+      [top [[idx u64]] [sub] [depth [u64 '1']]]
+      [container [[owner u64]] [call jk_get] [stack idx]]
+      [tag [[base u64]] [shl] [owner [u8 '32']]]
+      [item [[pair u64]] [or] [base prev]]
+      [save [] [call jk_put] [list keys pair]]
+      [increment [[count u64]] [add] [keys [u64 '1']]]
+    ] [to_record go [scan [p n stack list next at depth count]]]]
+    [adjust [[p ptr] [n u64] [stack ptr] [list ptr] [next u64] [depth u64] [keys u64] [kind u8] [at u64]] [
+      [end_array [[a bool]] [eq] [kind [u8 '2']]]
+      [end_object [[o bool]] [eq] [kind [u8 '4']]]
+      [close [[pop bool]] [or] [a o]]
+      [reduce [[dec u64]] [select] [pop [u64 '1'] [u64 '0']]]
+      [height [[d u64]] [sub] [depth dec]]
+    ] [to_adjust go [scan [p n stack list next at d keys]]]]
+    [done [] [] [return_done ret []]]
+  ]]
+  [fn jk_compare [ptr u64 u64 u64] [bool bool] jk_compare_contract [
+    [entry [[p ptr] [n u64] [a u64] [b u64]] [
+      [parent_a [[x u64]] [lsr] [a [u8 '32']]]
+      [parent_b [[y u64]] [lsr] [b [u8 '32']]]
+      [group [[same bool]] [eq] [x y]]
+    ] [check_entry if same [names [p n a b]] [order [x y]]]]
+    [order [[x u64] [y u64]] [
+      [first [[before bool]] [lt] [x y]]
+    ] [return_order ret [before [bool -]]]]
+    [names [[p ptr] [n u64] [a u64] [b u64]] [
+      [left [[x u64]] [and] [a [u64 '4294967295']]]
+      [right [[y u64]] [and] [b [u64 '4294967295']]]
+      [skip_left [[i u64]] [add] [x [u64 '1']]]
+      [skip_right [[j u64]] [add] [y [u64 '1']]]
+    ] [to_names go [loop [p n i j]]]]
+    [loop [[p ptr] [n u64] [i u64] [j u64]] [
+      [peek_left [[x u8]] [call jk_read] [p i]]
+      [peek_right [[y u8]] [call jk_read] [p j]]
+      [left_end [[e bool]] [eq] [x [u8 '34']]]
+      [right_end [[f bool]] [eq] [y [u8 '34']]]
+      [stop [[end bool]] [or] [e f]]
+    ] [check_loop if end [prefix [e f]] [compare [p n i j]]]]
+    [prefix [[e bool] [f bool]] [
+      [equal [[same bool]] [and] [e f]]
+    ] [return_prefix ret [e same]]]
+    [compare [[p ptr] [n u64] [i u64] [j u64]] [
+      [scalar_left [[own bool] [a u32] [first u64]] [call js_unit] [p n i]]
+      [scalar_right [[other bool] [b u32] [second u64]] [call js_unit] [p n j]]
+      [match [[same bool]] [eq] [a b]]
+    ] [check_compare if same [loop [p n first second]] [decide [a b]]]]
+    [decide [[a u32] [b u32]] [
+      [less [[before bool]] [lt] [a b]]
+    ] [return_decide ret [before [bool -]]]]
+  ]]
+  [fn jk_merge [ptr u64 ptr ptr u64 u64 u64] [] jk_merge_contract [
+    [entry [[p ptr] [n u64] [src ptr] [dst ptr] [lo u64] [mid u64] [hi u64]] [] [to_entry go [loop [p n src dst mid hi lo mid lo]]]]
+    [loop [[p ptr] [n u64] [src ptr] [dst ptr] [mid u64] [hi u64] [i u64] [j u64] [out u64]] [
+      [pending [[more bool]] [lt] [out hi]]
+    ] [check_loop if more [select_run [p n src dst mid hi i j out]] [done []]]]
+    [select_run [[p ptr] [n u64] [src ptr] [dst ptr] [mid u64] [hi u64] [i u64] [j u64] [out u64]] [
+      [left_live [[left bool]] [lt] [i mid]]
+    ] [check_select_run if left [read_left [p n src dst mid hi i j out]] [single [p n src dst mid hi i j out]]]]
+    [single [[p ptr] [n u64] [src ptr] [dst ptr] [mid u64] [hi u64] [i u64] [j u64] [out u64]] [
+      [read_only [[b u64]] [call jk_get] [src j]]
+    ] [to_single go [write [p n src dst mid hi i j out b [bool -]]]]]
+    [read_left [[p ptr] [n u64] [src ptr] [dst ptr] [mid u64] [hi u64] [i u64] [j u64] [out u64]] [
+      [read_first [[a u64]] [call jk_get] [src i]]
+      [right_live [[right bool]] [lt] [j hi]]
+    ] [check_read_left if right [both [p n src dst mid hi i j out a]] [write [p n src dst mid hi i j out a [bool +]]]]]
+    [both [[p ptr] [n u64] [src ptr] [dst ptr] [mid u64] [hi u64] [i u64] [j u64] [out u64] [a u64]] [
+      [read_second [[b u64]] [call jk_get] [src j]]
+      [compare [[take bool] [same bool]] [call jk_compare] [p n a b]]
+      [pick [[word u64]] [select] [take a b]]
+    ] [to_both go [write [p n src dst mid hi i j out word take]]]]
+    [write [[p ptr] [n u64] [src ptr] [dst ptr] [mid u64] [hi u64] [i u64] [j u64] [out u64] [word u64] [take bool]] [
+      [save [] [call jk_put] [dst out word]]
+      [advance [[k u64]] [add] [out [u64 '1']]]
+      [front [[l u64]] [select] [take [u64 '1'] [u64 '0']]]
+      [back [[r u64]] [select] [take [u64 '0'] [u64 '1']]]
+      [left_next [[a u64]] [add] [i l]]
+      [right_next [[b u64]] [add] [j r]]
+    ] [to_write go [loop [p n src dst mid hi a b k]]]]
+    [done [] [] [return_done ret []]]
+  ]]
+  [fn jk_sort [ptr u64 ptr ptr u64] [ptr] jk_sort_contract [
+    [entry [[p ptr] [n u64] [list ptr] [spare ptr] [keys u64]] [] [to_entry go [pass [p n list spare keys [u64 '1']]]]]
+    [pass [[p ptr] [n u64] [src ptr] [dst ptr] [keys u64] [width u64]] [
+      [again [[more bool]] [lt] [width keys]]
+    ] [check_pass if more [run [p n src dst keys width [u64 '0']]] [done [src]]]]
+    [run [[p ptr] [n u64] [src ptr] [dst ptr] [keys u64] [width u64] [lo u64]] [
+      [first [[a u64]] [add] [lo width]]
+      [second [[b u64]] [add] [a width]]
+      [trim1 [[last1 bool]] [lt] [keys a]]
+      [trim2 [[last2 bool]] [lt] [keys b]]
+      [middle [[mid u64]] [select] [last1 keys a]]
+      [end [[hi u64]] [select] [last2 keys b]]
+      [merge [] [call jk_merge] [p n src dst lo mid hi]]
+      [repeat [[next bool]] [lt] [hi keys]]
+    ] [check_run if next [run [p n src dst keys width hi]] [exchange [p n src dst keys width]]]]
+    [exchange [[p ptr] [n u64] [src ptr] [dst ptr] [keys u64] [width u64]] [
+      [double [[span u64]] [add] [width width]]
+    ] [to_exchange go [pass [p n dst src keys span]]]]
+    [done [[src ptr]] [] [return_done ret [src]]]
+  ]]
+  [fn jk_duplicate [ptr u64 ptr u64] [u16 u64 u64] jk_duplicate_contract [
+    [entry [[p ptr] [n u64] [sorted ptr] [keys u64]] [
+      [load_first [[prev u64]] [call jk_get] [sorted [u64 '0']]]
+    ] [to_entry go [pair [p n sorted keys [u64 '1'] prev n [u64 '0']]]]]
+    [pair [[p ptr] [n u64] [sorted ptr] [keys u64] [i u64] [prev u64] [at u64] [earlier u64]] [
+      [load_next [[item u64]] [call jk_get] [sorted i]]
+      [match [[ordered bool] [same bool]] [call jk_compare] [p n prev item]]
+      [first [[a u64]] [and] [prev [u64 '4294967295']]]
+      [second [[b u64]] [and] [item [u64 '4294967295']]]
+      [sooner [[smaller bool]] [lt] [b at]]
+      [replace [[better bool]] [and] [same smaller]]
+      [next_at [[hit u64]] [select] [better b at]]
+      [next_other [[other u64]] [select] [better a earlier]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [again [[more bool]] [lt] [j keys]]
+    ] [check_pair if more [pair [p n sorted keys j item hit other]] [done [n hit other]]]]
+    [done [[n u64] [hit u64] [other u64]] [
+      [found [[duplicate bool]] [lt] [hit n]]
+      [status [[s u16]] [select] [duplicate [u16 '5'] [u16 '0']]]
+    ] [return_done ret [s hit other]]]
+  ]]
+  [fn json_unique [ptr u64 ptr u64] [u16 u64 u64 u64] json_unique_contract [
+    [entry [[p ptr] [n u64] [work ptr] [cap u64]] [
+      [bound [[fit bool]] [le] [cap [u64 '2305843009213693951']]]
+    ] [check_entry if fit [syntax [p n work cap]] [return [[u16 '3'] [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [syntax [[p ptr] [n u64] [work ptr] [cap u64]] [
+      [measure [[code u16] [at u64] [keys u64] [words u64]] [call json_key_space] [p n work cap]]
+      [valid [[ok bool]] [eq] [code [u16 '0']]]
+    ] [check_syntax if ok [size [p n work cap keys words]] [return [code at [u64 '0'] words]]]]
+    [size [[p ptr] [n u64] [work ptr] [cap u64] [keys u64] [words u64]] [
+      [space [[enough bool]] [le] [words cap]]
+    ] [check_size if enough [count [p n work keys words]] [return [[u16 '2'] n [u64 '0'] words]]]]
+    [count [[p ptr] [n u64] [work ptr] [keys u64] [words u64]] [
+      [small [[skip bool]] [lt] [keys [u64 '2']]]
+    ] [check_count if skip [return [[u16 '0'] n [u64 '0'] words]] [order [p n work keys words]]]]
+    [order [[p ptr] [n u64] [work ptr] [keys u64] [words u64]] [
+      [last [[start u64]] [sub] [words keys]]
+      [first [[depth u64]] [sub] [start keys]]
+      [primary [[list ptr]] [call jk_word] [work depth]]
+      [second [[spare ptr]] [call jk_word] [work start]]
+      [records [] [call jk_collect] [p n work list]]
+      [sort [[sorted ptr]] [call jk_sort] [p n list spare keys]]
+      [check [[s u16] [at u64] [other u64]] [call jk_duplicate] [p n sorted keys]]
+    ] [return_order ret [s at other words]]]
+    [return [[s u16] [at u64] [other u64] [need u64]] [] [return_return ret [s at other need]]]
+  ]]
+])

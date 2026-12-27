@@ -1,0 +1,128 @@
+!s2 (name RecoveryLibraryConvertControls decls [
+ [fn r_cv_to v [x signed:b model:m] [
+  [r_t_result model 0 0 0] [let negative [both signed [ne [lsr x 63] 0]]] [let magnitude [select negative [subw 0 x] x]]
+  [if [eq magnitude 0] [[ret]]] [let top 0] [let rest magnitude]
+  [while [ge rest 2] [[set rest [lsr rest 1]] [set top [add top 1]]]]
+  [let significand 0] [let fraction 0]
+  [if [le top 52] [
+   [set fraction [shl [sub magnitude [shl 1 top]] [sub 52 top]]]
+  ] [
+   [let shift [sub top 52]] [let quantum [shl 1 shift]] [let remainder [rem magnitude quantum]]
+   [set significand [div magnitude quantum]] [let half [div quantum 2]]
+   [if [either [gt remainder half] [both [eq remainder half] [ne [and significand 1] 0]]] [[set significand [add significand 1]]]]
+   [if [eq significand 9007199254740992] [[set significand 4503599627370496] [set top [add top 1]]]]
+   [set fraction [sub significand 4503599627370496]] [if [ne remainder 0] [[put64 model 0 16]]]
+  ]]
+  [put64 model 8 [or [select negative 9223372036854775808 0] [or [shl [add top 1023] 52] fraction]]] [ret]
+ ]]
+ [fn r_cv_from v [bits mode signed:b model:m] [
+  [r_t_result model 3 0 0] [if [gt mode 3] [[ret]]]
+  [put64 model 0 1] [let e [and [lsr bits 52] 2047]] [let fraction [and bits 4503599627370495]] [if [eq e 2047] [[ret]]]
+  [let negative [ne [lsr bits 63] 0]] [let magnitude [add fraction [select [eq e 0] 0 4503599627370496]]]
+  [if [eq magnitude 0] [[put64 model 0 0] [ret]]]
+  [let value 0] [let inexact -]
+  [if [ge e 1075] [
+   [let shift [sub e 1075]] [if [gt shift 11] [[ret]]] [set value [shl magnitude shift]]
+  ] [
+   [let shift [select [eq e 0] 1074 [sub 1075 e]]] [let remainder magnitude] [let relation 0]
+   [if [le shift 53] [
+    [let divisor [shl 1 shift]] [set value [div magnitude divisor]] [set remainder [rem magnitude divisor]]
+    [let twice [mul remainder 2]] [set relation [select [lt twice divisor] 0 [select [eq twice divisor] 1 2]]]
+   ]]
+   [set inexact [ne remainder 0]] [let increment -]
+   [if inexact [
+    [if [eq mode 1] [[set increment negative]]] [if [eq mode 2] [[set increment [not negative]]]]
+    [if [eq mode 3] [[set increment [either [eq relation 2] [both [eq relation 1] [ne [and value 1] 0]]]]]]
+   ]]
+   [if increment [[set value [add value 1]]]]
+  ]]
+  [if signed [
+   [if [gt value [select negative 9223372036854775808 9223372036854775807]] [[ret]]]
+  ] [
+   [if [both negative [ne value 0]] [[ret]]]
+  ]]
+  [r_t_result model [select inexact 16 0] [select negative [subw 0 value] value] 0] [ret]
+ ]]
+ [fn r_cv_integer_case v [s:m x signed:b model:m] [
+  [r_cv_to x signed model] [let exact [eq [get64 model 0] 0]]
+  [r_l_in s [select signed 'i64_to_f64' 'u64_to_f64'] [select signed 'i' 'u'] x 0 0 0 0 0 0 0]
+  [r_t_expect s 'su' [get64 model 0] [get64 model 8] 0 0 nil 0 0 0] [r_t_noaccess s]
+  [if exact [
+   [let bits [r_l_value s 1]]
+   [r_l_in s [select signed 'f64_to_i64' 'f64_to_u64'] 'us' bits 0 0 0 0 0 0 0]
+   [r_t_expect s [select signed 'si' 'su'] 0 x 0 0 nil 0 0 0] [r_t_noaccess s]
+  ]] [ret]
+ ]]
+ [fn r_cv_float_case v [s:m bits mode signed:b model:m] [
+  [r_cv_from bits mode signed model] [r_l_in s [select signed 'f64_to_i64' 'f64_to_u64'] 'us' bits mode 0 0 0 0 0 0]
+  [r_t_expect s [select signed 'si' 'su'] [get64 model 0] [get64 model 8] 0 0 nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_cv_integer_inputs v [s:m model:m] [
+  [let c [getm [getm s 0] 0]] [let values [r_l_list c '!1 [0 1 2 3 4503599627370495 4503599627370496 9007199254740991 9007199254740992 9007199254740993 9223372036854775807 9223372036854775808 18446744073709551614 18446744073709551615]']]
+  [for vi 0 13 [[for signed_case 0 2 [[r_cv_integer_case s [r_l_at values vi] [ne signed_case 0] model]]]]]
+  [for bit 0 64 [
+   [let value [shl 1 bit]]
+   [for signed_case 0 2 [
+    [r_cv_integer_case s value [ne signed_case 0] model]
+    [r_cv_integer_case s [sub value 1] [ne signed_case 0] model]
+    [r_cv_integer_case s [add value 1] [ne signed_case 0] model]
+    [r_cv_integer_case s [subw 0 value] [ne signed_case 0] model]
+   ]]
+  ]]
+  [for top 53 64 [
+   [let base [shl 1 top]] [let quantum [shl 1 [sub top 52]]] [let half [div quantum 2]]
+   [for parity 0 2 [[for side 0 3 [
+    [let point [add [add base [mul parity quantum]] half]] [let value [add [sub point 1] side]]
+    [r_cv_integer_case s value - model] [r_cv_integer_case s value + model]
+    [r_cv_integer_case s [subw 0 value] + model]
+   ]]]]
+  ]] [drop values] [ret]
+ ]]
+ [fn r_cv_exponents v [s:m model:m] [
+  [for e 0 2048 [
+   [let fraction [select [eq [rem e 5] 0] 0 [select [eq [rem e 5] 1] 1 [select [eq [rem e 5] 2] 2251799813685248 [select [eq [rem e 5] 3] 4503599627370495 2251799813685247]]]]]
+   [for sign 0 2 [
+    [let bits [or [shl sign 63] [or [shl e 52] fraction]]]
+    [r_cv_float_case s bits [rem e 4] - model] [r_cv_float_case s bits [rem e 4] + model]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_cv_float_edges v [s:m model:m] [
+  [let c [getm [getm s 0] 0]] [let exponents [r_l_list c '!1 [0 1 1022 1023 1024 1073 1074 1075 1085 1086 1087 2046 2047]']]
+  [let fractions [r_l_list c '!1 [0 1 2251799813685247 2251799813685248 2251799813685249 4503599627370495]']]
+  [for ei 0 13 [[for fi 0 6 [[for sign 0 2 [
+   [let bits [or [shl sign 63] [or [shl [r_l_at exponents ei] 52] [r_l_at fractions fi]]]]
+   [for mode 0 4 [[r_cv_float_case s bits mode - model] [r_cv_float_case s bits mode + model]]]
+   [r_cv_float_case s bits 4 - model] [r_cv_float_case s bits 4 + model]
+   [r_cv_float_case s bits 65535 - model] [r_cv_float_case s bits 65535 + model]
+  ]]]]]]
+  [for bit 0 52 [
+   [let fraction [shl 1 bit]]
+   [for sign 0 2 [
+    [let bits [or [shl sign 63] fraction]] [r_cv_float_case s bits 2 - model] [r_cv_float_case s bits 1 + model]
+    [set bits [or [shl sign 63] [or [shl 1022 52] fraction]]]
+    [r_cv_float_case s bits 3 - model] [r_cv_float_case s bits 3 + model]
+   ]]
+  ]] [drop exponents] [drop fractions] [ret]
+ ]]
+ [fn r_cv_model_controls v [c:m model:m] [
+  [r_cv_to r_none - model]
+  [r_need c [both [eq [get64 model 0] 16] [eq [get64 model 8] 4895412794951729152]] r_internal 0 0 'independent unsigned maximum integer rounding anchor differs']
+  [r_cv_to 9223372036854775808 + model]
+  [r_need c [both [eq [get64 model 0] 0] [eq [get64 model 8] 14114281232179134464]] r_internal 0 0 'independent signed minimum integer anchor differs']
+  [r_cv_from 13826050856027422720 3 - model]
+  [r_need c [both [eq [get64 model 0] 16] [eq [get64 model 8] 0]] r_internal 0 0 'independent round-before-unsigned-range anchor differs']
+  [r_cv_from 13826050856027422720 1 - model]
+  [r_need c [both [eq [get64 model 0] 1] [eq [get64 model 8] 0]] r_internal 0 0 'independent negative floor unsigned refusal anchor differs']
+  [r_cv_from 4609434218613702656 3 + model]
+  [r_need c [both [eq [get64 model 0] 16] [eq [get64 model 8] 2]] r_internal 0 0 'independent odd integer tie anchor differs']
+  [r_cv_from 4895412794951729152 0 - model]
+  [r_need c [both [eq [get64 model 0] 1] [eq [get64 model 8] 0]] r_internal 0 0 'independent rounded 2^64 unsigned refusal anchor differs'] [ret]
+ ]]
+ [fn r_library_convert v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'numbers/convert.trame\']']] [r_t_contracts owner] [r_a_standalone owner]
+  [let s [r_t_session owner 'numbers/convert.trame']] [let model [r_alloc c 24]]
+  [r_cv_model_controls c model] [r_cv_integer_inputs s model] [r_cv_exponents s model] [r_cv_float_edges s model]
+  [r_t_report owner 'convert-controls'] [drop model] [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

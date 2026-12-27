@@ -1,0 +1,220 @@
+!s1 (name Moments entry moments_u32 decls [
+  [fn mm_shape [u64 u64] [bool] mm_shape_contract [
+    [entry [[c u64] [n u64]] [
+      [length [[used bool]] [le] [n c]]
+      [extent [[valid bool]] [le] [c [u64 '4611686018427387903']]]
+      [sample [[count bool]] [le] [n [u64 '4294967295']]]
+      [metadata [[shape bool]] [and] [valid used]]
+      [enough [[fits bool]] [and] [shape count]]
+    ] [return_entry ret [fits]]]
+  ]]
+  [fn mm_value [ptr u64] [u64] mm_value_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[index i128]] [cast i128] [i]]
+      [scale [[bytes i128]] [mul] [index [i128 '4']]]
+      [locate [[addr ptr]] [off] [p bytes]]
+      [read [[word u32]] [load u32] [addr]]
+      [promote [[value u64]] [cast u64] [word]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn mm_split [u128] [u64 u64] mm_split_contract [
+    [entry [[x u128]] [
+      [bottom [[a u128]] [and] [x [u128 '18446744073709551615']]]
+      [top [[b u128]] [lsr] [x [u8 '64']]]
+      [low [[lo u64]] [cast u64] [a]]
+      [high [[hi u64]] [cast u64] [b]]
+    ] [return_entry ret [lo hi]]]
+  ]]
+  [fn moments_u32 [ptr u64 u64] [u16 u64 u64 u64] moments_u32_contract [
+    [entry [[p ptr] [c u64] [n u64]] [
+      [shape [[valid bool]] [call mm_shape] [c n]]
+    ] [check_entry if valid [loop [p n [u64 '0'] [u64 '0'] [u128 '0']]] [invalid []]]]
+    [loop [[p ptr] [n u64] [i u64] [sum u64] [squares u128]] [
+      [pending [[more bool]] [lt] [i n]]
+    ] [check_loop if more [step [p n i sum squares]] [done [sum squares]]]]
+    [step [[p ptr] [n u64] [i u64] [sum u64] [squares u128]] [
+      [read [[x u64]] [call mm_value] [p i]]
+      [total [[s u64]] [add] [sum x]]
+      [widen [[word u128]] [cast u128] [x]]
+      [multiply [[square u128]] [mul] [word word]]
+      [accumulate [[q u128]] [add] [squares square]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_step go [loop [p n j s q]]]]
+    [done [[sum u64] [squares u128]] [
+      [parts [[lo u64] [hi u64]] [call mm_split] [squares]]
+    ] [return_done ret [[u16 '0'] sum lo hi]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn mm_check [u64 u64 u64 u64] [bool u128 u128] mm_check_contract [
+    [entry [[n u64] [sum u64] [lo u64] [hi u64]] [
+      [extend_a [[a u128]] [cast u128] [lo]]
+      [extend_b [[b u128]] [cast u128] [hi]]
+      [scale [[high u128]] [shl] [b [u8 '64']]]
+      [assemble [[q u128]] [or] [high a]]
+      [maximum [[limit u64]] [mul] [n [u64 '4294967295']]]
+      [total [[allowed bool]] [le] [sum limit]]
+      [promote [[s u128]] [cast u128] [sum]]
+      [bound [[max u128]] [mul] [s [u128 '4294967295']]]
+      [size [[fits bool]] [le] [q max]]
+      [low [[bit_a u64]] [and] [lo [u64 '1']]]
+      [bit [[bit_b u64]] [and] [sum [u64 '1']]]
+      [parity [[same bool]] [eq] [bit_a bit_b]]
+      [both [[range bool]] [and] [allowed fits]]
+      [metadata [[ok bool]] [and] [range same]]
+    ] [check_entry if ok [square [n s q]] [error []]]]
+    [square [[n u64] [s u128] [q u128]] [
+      [count [[m u128]] [cast u128] [n]]
+      [left [[square u128]] [mul] [s s]]
+      [right [[product u128]] [mul] [m q]]
+      [lower [[positive bool]] [le] [square product]]
+      [single [[unique bool]] [eq] [n [u64 '1']]]
+      [exact [[zero bool]] [eq] [square product]]
+      [rule [[valid bool]] [select] [unique zero positive]]
+    ] [check_square if valid [finish [q product square]] [error []]]]
+    [finish [[q u128] [product u128] [square u128]] [
+      [difference [[numerator u128]] [sub] [product square]]
+    ] [return_finish ret [[bool +] q numerator]]]
+    [error [] [] [return_error ret [[bool -] [u128 '0'] [u128 '0']]]]
+  ]]
+  [fn moments_combine [u64 u64 u64 u64 u64 u64 u64 u64] [u16 u64 u64 u64 u64] moments_combine_contract [
+    [entry [[n1 u64] [s1 u64] [l1 u64] [h1 u64] [n2 u64] [s2 u64] [l2 u64] [h2 u64]] [
+      [first [[x u128]] [cast u128] [n1]]
+      [second [[y u128]] [cast u128] [n2]]
+      [count [[n u128]] [add] [x y]]
+      [room [[fits bool]] [le] [n [u128 '4294967295']]]
+    ] [check_entry if fits [validate [n n1 s1 l1 h1 n2 s2 l2 h2]] [error [[u16 '3']]]]]
+    [validate [[n u128] [n1 u64] [s1 u64] [l1 u64] [h1 u64] [n2 u64] [s2 u64] [l2 u64] [h2 u64]] [
+      [left [[ok1 bool] [q1 u128] [v1 u128]] [call mm_check] [n1 s1 l1 h1]]
+      [right [[ok2 bool] [q2 u128] [v2 u128]] [call mm_check] [n2 s2 l2 h2]]
+      [both [[valid bool]] [and] [ok1 ok2]]
+    ] [check_validate if valid [finish [n s1 q1 s2 q2]] [error [[u16 '4']]]]]
+    [finish [[n u128] [s1 u64] [q1 u128] [s2 u64] [q2 u128]] [
+      [length [[size u64]] [cast u64] [n]]
+      [total [[sum u64]] [add] [s1 s2]]
+      [squares [[q u128]] [add] [q1 q2]]
+      [parts [[lo u64] [hi u64]] [call mm_split] [q]]
+    ] [return_finish ret [[u16 '0'] size sum lo hi]]]
+    [error [[status u16]] [] [return_error ret [status [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn moments_variance [u64 u64 u64 u64 bool] [u16 u64 u64 u64] moments_variance_contract [
+    [entry [[n u64] [sum u64] [lo u64] [hi u64] [sample bool]] [
+      [count [[fits bool]] [le] [n [u64 '4294967295']]]
+    ] [check_entry if fits [validate [n sum lo hi sample]] [error [[u16 '3']]]]]
+    [validate [[n u64] [sum u64] [lo u64] [hi u64] [sample bool]] [
+      [summary [[ok bool] [q u128] [numerator u128]] [call mm_check] [n sum lo hi]]
+    ] [check_validate if ok [sufficient [n numerator sample]] [error [[u16 '4']]]]]
+    [sufficient [[n u64] [numerator u128] [sample bool]] [
+      [correction [[delta u64]] [select] [sample [u64 '1'] [u64 '0']]]
+      [enough [[present bool]] [lt] [delta n]]
+    ] [check_sufficient if present [finish [n numerator delta]] [error [[u16 '1']]]]]
+    [finish [[n u64] [numerator u128] [delta u64]] [
+      [adjust [[d u64]] [sub] [n delta]]
+      [denominator [[den u64]] [mul] [n d]]
+      [parts [[lo u64] [hi u64]] [call mm_split] [numerator]]
+    ] [return_finish ret [[u16 '0'] lo hi den]]]
+    [error [[status u16]] [] [return_error ret [status [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn mm_counter [ptr u64] [ptr] mm_counter_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[index i128]] [cast i128] [i]]
+      [scale [[bytes i128]] [mul] [index [i128 '8']]]
+      [locate [[addr ptr]] [off] [p bytes]]
+    ] [return_entry ret [addr]]]
+  ]]
+  [fn histogram_u32 [ptr u64 u64 u64 u64 ptr u64 u64] [u16] histogram_u32_contract [
+    [entry [[p ptr] [c u64] [n u64] [base u64] [bins u64] [q ptr] [a u64] [budget u64]] [
+      [source [[input bool]] [call mm_shape] [c n]]
+      [target [[output bool]] [le] [a [u64 '2305843009213693951']]]
+      [lower [[bottom bool]] [le] [base [u64 '4294967295']]]
+      [widen_left [[first u128]] [cast u128] [base]]
+      [widen_right [[width u128]] [cast u128] [bins]]
+      [limit [[end u128]] [add] [first width]]
+      [top [[upper bool]] [le] [end [u128 '4294967296']]]
+      [storage [[spans bool]] [and] [input output]]
+      [bounds [[domain bool]] [and] [bottom upper]]
+      [shape [[valid bool]] [and] [spans domain]]
+    ] [check_entry if valid [capacity [p n base bins q a budget end]] [error [[u16 '3']]]]]
+    [capacity [[p ptr] [n u64] [base u64] [bins u64] [q ptr] [a u64] [budget u64] [end u128]] [
+      [space [[fits bool]] [le] [bins a]]
+    ] [check_capacity if fits [quota [p n base bins q budget end]] [error [[u16 '2']]]]]
+    [quota [[p ptr] [n u64] [base u64] [bins u64] [q ptr] [budget u64] [end u128]] [
+      [twice [[reads u64]] [add] [n n]]
+      [work [[amount u64]] [add] [reads bins]]
+      [allowed [[affordable bool]] [le] [amount budget]]
+      [after [[stop u64]] [cast u64] [end]]
+    ] [check_quota if affordable [check [p n base bins q stop [u64 '0']]] [error [[u16 '5']]]]]
+    [check [[p ptr] [n u64] [base u64] [bins u64] [q ptr] [end u64] [i u64]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [check_check if more [value [p n base bins q end i]] [clear [p n base bins q [u64 '0']]]]]
+    [value [[p ptr] [n u64] [base u64] [bins u64] [q ptr] [end u64] [i u64]] [
+      [sample [[x u64]] [call mm_value] [p i]]
+      [floor [[lo bool]] [le] [base x]]
+      [ceil [[hi bool]] [lt] [x end]]
+      [valid_range [[inside bool]] [and] [lo hi]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_value if inside [check [p n base bins q end j]] [error [[u16 '4']]]]]
+    [clear [[p ptr] [n u64] [base u64] [bins u64] [q ptr] [i u64]] [
+      [pending [[room bool]] [lt] [i bins]]
+    ] [check_clear if room [init [p n base bins q i]] [count [p n base q [u64 '0']]]]]
+    [init [[p ptr] [n u64] [base u64] [bins u64] [q ptr] [i u64]] [
+      [locate [[addr ptr]] [call mm_counter] [q i]]
+      [zero [] [store u64] [addr [u64 '0']]]
+      [next_index [[j u64]] [add] [i [u64 '1']]]
+    ] [to_init go [clear [p n base bins q j]]]]
+    [count [[p ptr] [n u64] [base u64] [q ptr] [i u64]] [
+      [unfinished [[more bool]] [lt] [i n]]
+    ] [check_count if more [add [p n base q i]] [done []]]]
+    [add [[p ptr] [n u64] [base u64] [q ptr] [i u64]] [
+      [read [[value u64]] [call mm_value] [p i]]
+      [offset [[index u64]] [sub] [value base]]
+      [position [[addr ptr]] [call mm_counter] [q index]]
+      [current [[old u64]] [load u64] [addr]]
+      [increment [[next u64]] [add] [old [u64 '1']]]
+      [save [] [store u64] [addr next]]
+      [next_input [[j u64]] [add] [i [u64 '1']]]
+    ] [to_add go [count [p n base q j]]]]
+    [done [] [] [return_done ret [[u16 '0']]]]
+    [error [[status u16]] [] [return_error ret [status]]]
+  ]]
+  [fn mm_rank [u64 u64 u64 u64 u64] [u64 u64 u64] mm_rank_contract [
+    [entry [[value u64] [run u64] [best u64] [count u64] [ties u64]] [
+      [same [[equal bool]] [eq] [run count]]
+      [winner [[greater bool]] [lt] [count run]]
+      [increase [[next u64]] [add] [ties [u64 '1']]]
+      [repeat [[shared u64]] [select] [equal next ties]]
+      [number [[updated u64]] [select] [greater [u64 '1'] shared]]
+      [mode [[choice u64]] [select] [greater value best]]
+      [maximum [[peak u64]] [select] [greater run count]]
+    ] [return_entry ret [choice peak updated]]]
+  ]]
+  [fn mode_sorted_u32 [ptr u64 u64] [u16 u64 u64 u64] mode_sorted_u32_contract [
+    [entry [[p ptr] [c u64] [n u64]] [
+      [shape [[valid bool]] [call mm_shape] [c n]]
+    ] [check_entry if valid [begin [p n]] [error [[u16 '3']]]]]
+    [begin [[p ptr] [n u64]] [
+      [present [[nonempty bool]] [lt] [[u64 '0'] n]]
+    ] [check_begin if nonempty [first [p n]] [error [[u16 '1']]]]]
+    [first [[p ptr] [n u64]] [
+      [initial [[start u64]] [call mm_value] [p [u64 '0']]]
+    ] [to_first go [loop [p n [u64 '1'] start [u64 '1'] [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [loop [[p ptr] [n u64] [i u64] [value u64] [run u64] [best u64] [count u64] [ties u64]] [
+      [more [[pending bool]] [lt] [i n]]
+    ] [check_loop if pending [step [p n i value run best count ties]] [done [value run best count ties]]]]
+    [step [[p ptr] [n u64] [i u64] [value u64] [run u64] [best u64] [count u64] [ties u64]] [
+      [sample [[x u64]] [call mm_value] [p i]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [another [[same bool]] [eq] [x value]]
+    ] [check_step if same [repeat [p n j value run best count ties]] [boundary [p n j value run best count ties x]]]]
+    [repeat [[p ptr] [n u64] [j u64] [value u64] [run u64] [best u64] [count u64] [ties u64]] [
+      [extend [[length u64]] [add] [run [u64 '1']]]
+    ] [to_repeat go [loop [p n j value length best count ties]]]]
+    [boundary [[p ptr] [n u64] [j u64] [value u64] [run u64] [best u64] [count u64] [ties u64] [x u64]] [
+      [order [[sorted bool]] [lt] [value x]]
+      [winner [[mode u64] [peak u64] [number u64]] [call mm_rank] [value run best count ties]]
+    ] [check_boundary if sorted [loop [p n j x [u64 '1'] mode peak number]] [error [[u16 '4']]]]]
+    [done [[value u64] [run u64] [best u64] [count u64] [ties u64]] [
+      [last [[mode u64] [peak u64] [number u64]] [call mm_rank] [value run best count ties]]
+    ] [return_done ret [[u16 '0'] mode peak number]]]
+    [error [[status u16]] [] [return_error ret [status [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+])

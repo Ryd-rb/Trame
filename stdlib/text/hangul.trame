@@ -1,0 +1,113 @@
+!s1 (name Hangul entry hangul_split decls [
+  [fn hg_between [u32 u32 u32] [bool] hg_between_contract [
+    [entry [[c u32] [first u32] [last u32]] [
+      [low [[lower bool]] [le] [first c]]
+      [high [[upper bool]] [le] [c last]]
+      [inside [[ok bool]] [and] [lower upper]]
+    ] [return_entry ret [ok]]]
+  ]]
+  [fn hg_valid [u32] [bool] hg_valid_contract [
+    [entry [[c u32]] [
+      [early [[low bool]] [lt] [c [u32 '55296']]]
+      [late [[high bool]] [call hg_between] [c [u32 '57344'] [u32 '1114111']]]
+      [scalar [[good bool]] [or] [low high]]
+    ] [return_entry ret [good]]]
+  ]]
+  [fn hg_syllable [u32] [bool] hg_syllable_contract [
+    [entry [[c u32]] [
+      [range [[modern bool]] [call hg_between] [c [u32 '44032'] [u32 '55203']]]
+    ] [return_entry ret [modern]]]
+  ]]
+  [fn hangul_split [u32] [u16 u32 u32 u32] hangul_split_contract [
+    [entry [[c u32]] [
+      [validate [[ok bool]] [call hg_valid] [c]]
+    ] [check_entry if ok [identify [c]] [invalid [[u16 '3']]]]]
+    [identify [[c u32]] [
+      [modern [[supported bool]] [call hg_syllable] [c]]
+    ] [check_identify if supported [split [c]] [invalid [[u16 '1']]]]]
+    [split [[c u32]] [
+      [number [[x u32]] [sub] [c [u32 '44032']]]
+      [primary [[a u32]] [div] [x [u32 '588']]]
+      [pair [[part u32]] [div] [x [u32 '28']]]
+      [medial [[b u32]] [rem] [part [u32 '21']]]
+      [final [[d u32]] [rem] [x [u32 '28']]]
+      [leading [[l u32]] [add] [a [u32 '4352']]]
+      [vowel [[v u32]] [add] [b [u32 '4449']]]
+      [suffix [[raw u32]] [add] [d [u32 '4519']]]
+      [trailing [[defined bool]] [lt] [[u32 '0'] d]]
+      [use_tail [[t u32]] [select] [defined raw [u32 '0']]]
+    ] [return_split ret [[u16 '0'] l v t]]]
+    [invalid [[s u16]] [] [return_invalid ret [s [u32 '0'] [u32 '0'] [u32 '0']]]]
+  ]]
+  [fn hg_lv [u32 u32] [u32] hg_lv_contract [
+    [entry [[l u32] [v u32]] [
+      [lead [[first bool]] [call hg_between] [l [u32 '4352'] [u32 '4370']]]
+      [vowel [[second bool]] [call hg_between] [v [u32 '4449'] [u32 '4469']]]
+      [pair [[allowed bool]] [and] [first second]]
+    ] [check_entry if allowed [combine [l v]] [absent []]]]
+    [combine [[l u32] [v u32]] [
+      [primary [[a u32]] [sub] [l [u32 '4352']]]
+      [medial [[b u32]] [sub] [v [u32 '4449']]]
+      [row [[prefix u32]] [mul] [a [u32 '21']]]
+      [slot [[index u32]] [add] [prefix b]]
+      [stem [[n u32]] [mul] [index [u32 '28']]]
+      [base [[c u32]] [add] [n [u32 '44032']]]
+    ] [return_combine ret [c]]]
+    [absent [] [] [return_absent ret [[u32 '0']]]]
+  ]]
+  [fn hg_append [u32 u32] [u16 u32] hg_append_contract [
+    [entry [[base u32] [t u32]] [
+      [trailing [[modern bool]] [call hg_between] [t [u32 '4520'] [u32 '4546']]]
+    ] [check_entry if modern [join [base t]] [absent []]]]
+    [join [[base u32] [t u32]] [
+      [index [[tail u32]] [sub] [t [u32 '4519']]]
+      [combine [[c u32]] [add] [base tail]]
+    ] [return_join ret [[u16 '0'] c]]]
+    [absent [] [] [return_absent ret [[u16 '1'] [u32 '0']]]]
+  ]]
+  [fn hangul_make [u32 u32 u32] [u16 u32] hangul_make_contract [
+    [entry [[l u32] [v u32] [t u32]] [
+      [lead [[a bool]] [call hg_valid] [l]]
+      [vowel [[b bool]] [call hg_valid] [v]]
+      [tail [[d bool]] [call hg_valid] [t]]
+      [pair [[good bool]] [and] [a b]]
+      [complete [[ok bool]] [and] [good d]]
+    ] [check_entry if ok [check [l v t]] [reject [[u16 '3']]]]]
+    [check [[l u32] [v u32] [t u32]] [
+      [prefix [[base u32]] [call hg_lv] [l v]]
+      [found [[valid bool]] [lt] [[u32 '0'] base]]
+    ] [check_check if valid [use [base t]] [reject [[u16 '1']]]]]
+    [use [[base u32] [t u32]] [
+      [last [[empty bool]] [eq] [t [u32 '0']]]
+    ] [check_use if empty [done [base]] [extend [base t]]]]
+    [extend [[base u32] [t u32]] [
+      [final [[s u16] [c u32]] [call hg_append] [base t]]
+    ] [return_extend ret [s c]]]
+    [done [[c u32]] [] [return_done ret [[u16 '0'] c]]]
+    [reject [[code u16]] [] [return_reject ret [code [u32 '0']]]]
+  ]]
+  [fn hangul_join [u32 u32] [u16 u32] hangul_join_contract [
+    [entry [[a u32] [b u32]] [
+      [first [[left bool]] [call hg_valid] [a]]
+      [second [[right bool]] [call hg_valid] [b]]
+      [scalars [[ok bool]] [and] [left right]]
+    ] [check_entry if ok [base [a b]] [reject [[u16 '3']]]]]
+    [base [[a u32] [b u32]] [
+      [syllable [[precomposed bool]] [call hg_syllable] [a]]
+    ] [check_base if precomposed [suffix [a b]] [initial [a b]]]]
+    [initial [[a u32] [b u32]] [
+      [pair [[c u32]] [call hg_lv] [a b]]
+      [supported [[present bool]] [lt] [[u32 '0'] c]]
+      [status [[code u16]] [select] [present [u16 '0'] [u16 '1']]]
+    ] [return_initial ret [code c]]]
+    [suffix [[a u32] [b u32]] [
+      [index [[i u32]] [sub] [a [u32 '44032']]]
+      [tail [[t u32]] [rem] [i [u32 '28']]]
+      [open [[absent bool]] [eq] [t [u32 '0']]]
+    ] [check_suffix if absent [append [a b]] [reject [[u16 '1']]]]]
+    [append [[a u32] [b u32]] [
+      [finish [[s u16] [c u32]] [call hg_append] [a b]]
+    ] [return_append ret [s c]]]
+    [reject [[s u16]] [] [return_reject ret [s [u32 '0']]]]
+  ]]
+])

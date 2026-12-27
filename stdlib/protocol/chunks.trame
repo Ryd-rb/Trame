@@ -1,0 +1,183 @@
+!s1 (name Chunks entry http_chunk_next decls [
+  [fn ck_read [ptr u64 u64 u64] [u16 u8] ck_read_contract [
+    [entry [[p ptr] [n u64] [i u64] [limit u64]] [
+      [bound [[allowed bool]] [lt] [i limit]]
+    ] [check_entry if allowed [supplied [p n i]] [refuse [[u16 '5']]]]]
+    [refuse [[status u16]] [] [return_refuse ret [status [u8 '0']]]]
+    [supplied [[p ptr] [n u64] [i u64]] [
+      [available [[ready bool]] [lt] [i n]]
+    ] [check_supplied if ready [byte [p i]] [refuse [[u16 '1']]]]]
+    [byte [[p ptr] [i u64]] [
+      [widen [[offset i128]] [cast i128] [i]]
+      [locate [[addr ptr]] [off] [p offset]]
+      [read [[ch u8]] [load u8] [addr]]
+    ] [return_byte ret [[u16 '0'] ch]]]
+  ]]
+  [fn ck_end [ptr u64 u64 u64] [u16] ck_end_contract [
+    [entry [[p ptr] [n u64] [i u64] [limit u64]] [
+      [load [[s u16] [ch u8]] [call ck_read] [p n i limit]]
+      [present [[ok bool]] [eq] [s [u16 '0']]]
+      [line [[valid bool]] [eq] [ch [u8 '10']]]
+      [result [[code u16]] [select] [valid [u16 '0'] [u16 '4']]]
+      [status [[reason u16]] [select] [ok code s]]
+    ] [return_entry ret [reason]]]
+  ]]
+  [fn ck_digits [ptr u64 u64 u64] [u16 u64 u64] ck_digits_contract [
+    [entry [[p ptr] [n u64] [i u64] [limit u64]] [] [to_entry go [digit [p n i limit [u64 '0'] [bool -]]]]]
+    [digit [[p ptr] [n u64] [i u64] [limit u64] [size u64] [seen bool]] [
+      [get [[s u16] [ch u8]] [call ck_read] [p n i limit]]
+      [available [[more bool]] [eq] [s [u16 '0']]]
+    ] [check_digit if more [identify [p n i limit size seen ch]] [refuse [s]]]]
+    [refuse [[code u16]] [] [return_refuse ret [code [u64 '0'] [u64 '0']]]]
+    [identify [[p ptr] [n u64] [i u64] [limit u64] [size u64] [seen bool] [ch u8]] [
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [carriage [[cr bool]] [eq] [ch [u8 '13']]]
+    ] [check_identify if cr [separator [p n j limit size seen]] [compute [p n j limit size ch]]]]
+    [separator [[p ptr] [n u64] [j u64] [limit u64] [size u64] [seen bool]] [] [check_separator if seen [terminator [p n j limit size]] [refuse [[u16 '4']]]]]
+    [terminator [[p ptr] [n u64] [j u64] [limit u64] [size u64]] [
+      [lf [[s u16]] [call ck_end] [p n j limit]]
+      [ready [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_terminator if ok [finish [j size]] [refuse [s]]]]
+    [finish [[j u64] [size u64]] [
+      [after [[begin u64]] [add] [j [u64 '1']]]
+    ] [return_finish ret [[u16 '0'] begin size]]]
+    [compute [[p ptr] [n u64] [j u64] [limit u64] [size u64] [ch u8]] [
+      [decimal [[number u8]] [subw] [ch [u8 '48']]]
+      [base_ten [[ten bool]] [lt] [number [u8 '10']]]
+      [lower [[fold u8]] [or] [ch [u8 '32']]]
+      [letter [[alpha u8]] [subw] [fold [u8 '97']]]
+      [beyond [[six bool]] [lt] [alpha [u8 '6']]]
+      [legal [[valid bool]] [or] [ten six]]
+      [fits [[bound bool]] [le] [size [u64 '1152921504606846975']]]
+      [safe [[ok bool]] [and] [valid bound]]
+    ] [check_compute if ok [append [p n j limit size ten number alpha]] [refuse [[u16 '4']]]]]
+    [append [[p ptr] [n u64] [j u64] [limit u64] [size u64] [ten bool] [number u8] [alpha u8]] [
+      [value [[digit u8]] [addw] [alpha [u8 '10']]]
+      [choose [[item u8]] [select] [ten number digit]]
+      [amount [[last u64]] [cast u64] [item]]
+      [shift [[prefix u64]] [shl] [size [u8 '4']]]
+      [include [[total u64]] [or] [prefix last]]
+    ] [to_append go [digit [p n j limit total [bool +]]]]]
+  ]]
+  [fn http_chunk_next [ptr u64 u64 u64 u64] [u16 u64 u64 u64] http_chunk_next_contract [
+    [entry [[p ptr] [n u64] [i u64] [limit u64] [remaining u64]] [
+      [supplied [[present bool]] [le] [i n]]
+      [within [[bounded bool]] [le] [i limit]]
+      [metadata [[valid bool]] [and] [present bounded]]
+    ] [check_entry if valid [header [p n i limit remaining]] [refuse [[u16 '3']]]]]
+    [refuse [[s u16]] [] [return_refuse ret [s [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [header [[p ptr] [n u64] [i u64] [limit u64] [remaining u64]] [
+      [digits [[s u16] [begin u64] [size u64]] [call ck_digits] [p n i limit]]
+      [line [[ready bool]] [eq] [s [u16 '0']]]
+    ] [check_header if ready [budget [p n begin size limit remaining]] [refuse [s]]]]
+    [budget [[p ptr] [n u64] [begin u64] [size u64] [limit u64] [remaining u64]] [
+      [wire [[room u64]] [sub] [limit begin]]
+      [fits [[enough bool]] [le] [size room]]
+      [allowed [[permit bool]] [le] [size remaining]]
+      [quota [[ok bool]] [and] [enough permit]]
+    ] [check_budget if ok [payload [p n begin size limit]] [refuse [[u16 '5']]]]]
+    [payload [[p ptr] [n u64] [begin u64] [size u64] [limit u64]] [
+      [bound [[available u64]] [sub] [n begin]]
+      [buffered [[full bool]] [le] [size available]]
+    ] [check_payload if full [delimiter [p n begin size limit]] [refuse [[u16 '1']]]]]
+    [delimiter [[p ptr] [n u64] [begin u64] [size u64] [limit u64]] [
+      [stop [[end u64]] [add] [begin size]]
+      [read [[s u16] [ch u8]] [call ck_read] [p n end limit]]
+      [found [[present bool]] [eq] [s [u16 '0']]]
+    ] [check_delimiter if present [carriage [p n begin end limit ch]] [refuse [s]]]]
+    [carriage [[p ptr] [n u64] [begin u64] [end u64] [limit u64] [ch u8]] [
+      [cr [[match bool]] [eq] [ch [u8 '13']]]
+    ] [check_carriage if match [finish [p n begin end limit]] [refuse [[u16 '4']]]]]
+    [finish [[p ptr] [n u64] [begin u64] [end u64] [limit u64]] [
+      [after [[second u64]] [add] [end [u64 '1']]]
+      [lf [[s u16]] [call ck_end] [p n second limit]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_finish if ok [done [begin end second]] [refuse [s]]]]
+    [done [[begin u64] [end u64] [second u64]] [
+      [advance [[next u64]] [add] [second [u64 '1']]]
+    ] [return_done ret [[u16 '0'] begin end next]]]
+  ]]
+  [fn http_chunked [ptr u64 u64 u64 u64 u64] [u16 u64 u64 u64] http_chunked_contract [
+    [entry [[p ptr] [n u64] [i u64] [limit u64] [byte_cap u64] [count_cap u64]] [] [to_entry go [scan [p n i limit byte_cap count_cap [u64 '0'] [u64 '0']]]]]
+    [scan [[p ptr] [n u64] [i u64] [limit u64] [remaining u64] [cap u64] [total u64] [count u64]] [
+      [read [[s u16] [begin u64] [end u64] [next u64]] [call http_chunk_next] [p n i limit remaining]]
+      [complete [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_scan if ok [frame [p n limit remaining cap total count begin end next]] [refuse [s]]]]
+    [refuse [[status u16]] [] [return_refuse ret [status [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [frame [[p ptr] [n u64] [limit u64] [remaining u64] [cap u64] [total u64] [count u64] [begin u64] [end u64] [next u64]] [
+      [length [[size u64]] [sub] [end begin]]
+      [terminal [[done bool]] [eq] [size [u64 '0']]]
+    ] [check_frame if done [finish [next total count]] [data [p n limit remaining cap total count size next]]]]
+    [finish [[next u64] [total u64] [count u64]] [] [return_finish ret [[u16 '0'] next total count]]]
+    [data [[p ptr] [n u64] [limit u64] [remaining u64] [cap u64] [total u64] [count u64] [size u64] [next u64]] [
+      [quota [[fits bool]] [lt] [count cap]]
+    ] [check_data if fits [extend [p n limit remaining cap total count size next]] [refuse [[u16 '5']]]]]
+    [extend [[p ptr] [n u64] [limit u64] [remaining u64] [cap u64] [total u64] [count u64] [size u64] [next u64]] [
+      [decrease [[left u64]] [sub] [remaining size]]
+      [increase [[sum u64]] [add] [total size]]
+      [advance [[pieces u64]] [add] [count [u64 '1']]]
+    ] [to_extend go [scan [p n next limit left cap sum pieces]]]]
+  ]]
+  [fn http_chunk_layout [u64] [u16 u64 u64] http_chunk_layout_contract [
+    [entry [[n u64]] [] [to_entry go [width [n n [u64 '1']]]]]
+    [width [[n u64] [value u64] [digits u64]] [
+      [tail [[rest u64]] [lsr] [value [u8 '4']]]
+      [another [[more bool]] [lt] [[u64 '0'] rest]]
+      [advance [[count u64]] [add] [digits [u64 '1']]]
+    ] [check_width if more [width [n rest count]] [size [n digits]]]]
+    [size [[n u64] [digits u64]] [
+      [prefix [[begin u64]] [add] [digits [u64 '2']]]
+      [framing [[extra u64]] [add] [digits [u64 '4']]]
+      [left [[available u64]] [sub] [[u64 '18446744073709551615'] n]]
+      [bounded [[fits bool]] [le] [extra available]]
+    ] [check_size if fits [done [n begin extra]] [refuse []]]]
+    [refuse [] [] [return_refuse ret [[u16 '4'] [u64 '0'] [u64 '0']]]]
+    [done [[n u64] [begin u64] [extra u64]] [
+      [extent [[total u64]] [add] [n extra]]
+    ] [return_done ret [[u16 '0'] begin total]]]
+  ]]
+  [fn ck_write [ptr u64 u8] [] ck_write_contract [
+    [entry [[p ptr] [i u64] [ch u8]] [
+      [widen [[offset i128]] [cast i128] [i]]
+      [locate [[addr ptr]] [off] [p offset]]
+      [emit [] [store u8] [addr ch]]
+    ] [return_entry ret []]]
+  ]]
+  [fn ck_crlf [ptr u64] [] ck_crlf_contract [
+    [entry [[q ptr] [end u64]] [
+      [before [[first u64]] [sub] [end [u64 '2']]]
+      [previous [[second u64]] [sub] [end [u64 '1']]]
+      [cr [] [call ck_write] [q first [u8 '13']]]
+      [lf [] [call ck_write] [q second [u8 '10']]]
+    ] [return_entry ret []]]
+  ]]
+  [fn http_chunk_frame [ptr u64 u64] [u16 u64 u64] http_chunk_frame_contract [
+    [entry [[q ptr] [c u64] [n u64]] [
+      [plan [[s u16] [begin u64] [total u64]] [call http_chunk_layout] [n]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [capacity [q c n begin total]] [invalid [s]]]]
+    [invalid [[status u16]] [] [return_invalid ret [status [u64 '0'] [u64 '0']]]]
+    [capacity [[q ptr] [c u64] [n u64] [begin u64] [total u64]] [
+      [room [[fits bool]] [le] [total c]]
+    ] [check_capacity if fits [ready [q n begin total]] [short [begin total]]]]
+    [short [[begin u64] [total u64]] [] [return_short ret [[u16 '2'] begin total]]]
+    [ready [[q ptr] [n u64] [begin u64] [total u64]] [
+      [length [[digits u64]] [sub] [begin [u64 '2']]]
+    ] [to_ready go [emit [q n digits begin total]]]]
+    [emit [[q ptr] [value u64] [i u64] [begin u64] [total u64]] [
+      [position [[at u64]] [sub] [i [u64 '1']]]
+      [bottom [[low u64]] [and] [value [u64 '15']]]
+      [decimal [[number bool]] [lt] [low [u64 '10']]]
+      [base [[offset u64]] [select] [number [u64 '48'] [u64 '87']]]
+      [encode [[byte u64]] [add] [offset low]]
+      [narrow [[ch u8]] [cast u8] [byte]]
+      [put [] [call ck_write] [q at ch]]
+      [reduce [[rest u64]] [lsr] [value [u8 '4']]]
+      [pending [[more bool]] [lt] [[u64 '0'] at]]
+    ] [check_emit if more [emit [q rest at begin total]] [lines [q begin total]]]]
+    [lines [[q ptr] [begin u64] [total u64]] [
+      [header [] [call ck_crlf] [q begin]]
+      [suffix [] [call ck_crlf] [q total]]
+    ] [return_lines ret [[u16 '0'] begin total]]]
+  ]]
+])
