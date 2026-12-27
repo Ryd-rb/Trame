@@ -371,7 +371,10 @@ with exact distance and excess contracts, [countdown induction](../proofs/system
 [rank and sorted-multiset contracts](../proofs/systems/ordering/) for
 two to four input words, a single-buffer guarded store and a
 [two-task channel handoff](../proofs/systems/handback/) to original
-UM-S inputs and complete target packages. The handoff checks exclusive
+UM-S inputs and complete target packages. For [pinned module lists](../proofs/systems/README.md#pinned-module-lists),
+the driver checks imports and both Windows packages, then binds the
+arithmetic proof to the same linked program and executable. This costs a
+second build and does not cover separate binary linking. The handoff checks exclusive
 slice access and return through a join for all enabled interleavings
 of one protocol. With a complete proof and obligations under an exact
 dependency match, the driver can skip discovery and run the kernel

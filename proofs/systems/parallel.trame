@@ -45,11 +45,16 @@
   [d_check [eq hit [j_flag result 'reusedProof']] 'unexpected concurrent reuse']
   [let product [select [eq [os_kind [d_sub clean 'inputs/job.trc']] 1] 'products/store' 'products/arithmetic']]
   [x_match_members [d_sub dir product] [d_sub clean product]]
+  [let modules [j_field result 'scope' mt_list]]
+  [if modules [[x_match_members [d_sub dir 'products/parts'] [d_sub clean 'products/parts']]]]
   [let names [t_triple 'proof' 'obligations' 'inputs']]
   [for i 0 [len names] [
    [let name [getm names i]] [let a [d_sub dir name]] [let b [d_sub clean name]]
    [x_distinct_roots a b]
-   [let files [d_files a]] [d_check_directory b files]
+   [let files [d_files a]]
+   [if [and modules [t_eq name 'inputs']] [
+    [d_check [t_element_eq files [d_files b]] 'different list inputs']
+   ] [[d_check_directory b files]]]
    [for j 0 [len files] [
     [let file [getm files j]]
     [d_compare [d_sub a file] [d_sub b file]]
