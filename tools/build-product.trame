@@ -85,7 +85,7 @@
     [d_try [eq [os_kind [t_parent dest]] 2] 'output parent directory required' dest]
     [d_try [eq [os_kind dest] 0] 'expected a fresh output directory' dest]
   ]]
-  [fn q_collect m [db root:m kit:m pin:m status:m dest:m effects:m] [
+  [fn q_collect m [db root:m kit:m pin:m status:m dest:m infer:b] [
     [let source [getm status 3]] [let digest [getm status 5]]
     [d_check [t_eq [getm status 2] [q_key pin source]] 'wrong project key']
     [d_check [t_pin digest] 'missing project result']
@@ -94,7 +94,13 @@
     [let keep [select [eq dest nil] nil [refs 1]]]
     [let files [attempt [q_read_product dir source digest nil keep] errors]]
     [if [ne [getm errors 0] nil] [[os_q_invalid db status] [raise [getm errors 0]]]]
-    [if [ne effects nil] [[putm effects 1 [fx_product dir files [getm effects 0]]]]]
+    [let bound [getm status 12]]
+    [let result nil]
+    [if [or infer [ne [len bound] 0]] [
+      [let policy [select [eq [len bound] 0] nil [os_q_bytes db bound]]]
+      [let actual [fx_product dir files policy]]
+      [set result [select infer actual [fx_receipt pin digest policy actual]]]
+    ]]
     [if [ne dest nil] [
       [q_output root kit dest]
       [let stage [t_three dest '.pending-' [t_hex [os_random 12]]]]
@@ -116,12 +122,12 @@
         [let staged [q_product stage source digest]]
         [if [os_move stage dest] [
           [let final [q_product dest source digest]]
-          [return digest]
+          [return result]
         ]]
         [if [ne [os_kind dest] 0] [[break]]]
       ]]
       [raise [t_cat 'cannot publish fresh development product ' dest]]
     ]]
-    [return digest]
+    [return result]
   ]]
 ])

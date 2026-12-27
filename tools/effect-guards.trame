@@ -1,0 +1,103 @@
+!s2 (name EffectGuards decls [
+  [fn fx_name m [value:m] [
+    [return [select [j_is value j_text_tag] [j_string value] nil]]
+  ]]
+  [fn fx_decimal m [value:m] [
+    [if [not [j_is value j_array_tag]] [[return nil]]]
+    [return [fx_name [getm [j_items value] 1]]]
+  ]]
+  [fn fx_comparison m [block:m condition:m] [
+    [let name [fx_name condition]]
+    [if [eq name nil] [[return nil]]]
+    [let steps [fx_list block 2]]
+    [for i 0 [len steps] [
+      [let step [fx_list steps i]]
+      [if [not [t_word_in [fx_word [fx_list step 2] 0] 'eq lt le']] [[continue]]]
+      [if [t_eq [fx_word [fx_list [fx_list step 1] 0] 0] name] [[return step]]]
+    ]]
+    [return nil]
+  ]]
+  [fn fx_predecessors v [guards:m block:m] [
+    [let term [fx_list block 3]] [let kind [fx_word term 1]]
+    [if [t_eq kind 'ret'] [[ret]]]
+    [d_try [t_word_in kind 'if go'] 'unsupported effect terminator' kind]
+    [let branch [t_eq kind 'if']]
+    [let test [select branch [fx_comparison block [getm term 2]] nil]]
+    [for k [select branch 3 2] [len term] [
+      [let edge [fx_list term k]] [let dest [fx_word edge 0]]
+      [let fact nil]
+      [if [both [ne test nil] [not [t_contains_key guards dest]]] [
+        [let op [fx_word [fx_list test 2] 0]]
+        [let args [fx_list test 3]] [let transfer [fx_list edge 1]]
+        [let a [getm args 0]] [let b [getm args 1]]
+        [if [t_eq op 'eq'] [
+          [if [eq k 4] [[set fact [t_four 'ne' a b transfer]]]]
+        ] [
+          [let reverse [select [t_eq op 'lt'] 'le' 'lt']]
+          [set fact [select [eq k 3] [t_four op a b transfer] [t_four reverse b a transfer]]]
+        ]]
+      ]]
+      [t_store guards dest fact]
+    ]]
+  ]]
+  [fn fx_prior m [locals:m value:m] [
+    [let key [fx_name value]]
+    [return [select [eq key nil] nil [getm [t_fetch locals key] 2]]]
+  ]]
+  [fn fx_widened b [locals:m value:m] [
+    [let key [fx_name value]]
+    [if [eq key nil] [[return -]]]
+    [let item [t_fetch locals key]]
+    [let before [getm item 3]] [let after [getm item 0]]
+    [if [either [eq before nil] [not [and [t_first before 'u'] [t_first after 'u']]]] [[return -]]]
+    [return [le [mul 2 [fx_width before]] [fx_width after]]]
+  ]]
+  [fn fx_bounded b [locals:m value:m guard:m limit:m] [
+    [let x [fx_prior locals value]]
+    [if [either [eq x nil] [not [t_eq x [fx_name [getm guard 1]]]]] [[return -]]]
+    [let bound [fx_decimal [getm guard 2]]]
+    [if [either [eq bound nil] [t_first bound '-']] [[return -]]]
+    [if [ne [len bound] [len limit]] [[return [lt [len bound] [len limit]]]]]
+    [return [not [t_before limit bound]]]
+  ]]
+  [fn fx_excluded u64 [locals:m op:m args:m guard:m] [
+    [let name [fx_word op 0]]
+    [if [t_word_in name 'add mul'] [
+      [let wide [both [fx_widened locals [getm args 0]] [fx_widened locals [getm args 1]]]]
+      [return [select wide fx_overflow 0]]
+    ]]
+    [if [either [eq guard nil] [not [t_word_in name 'div rem sub shl lsr asr cast']]] [[return 0]]]
+    [let cmp [getm guard 0]] [let lo [getm guard 1]] [let hi [getm guard 2]]
+    [let strict [t_eq cmp 'lt']]
+    [if [t_word_in name 'div rem'] [
+      [let x [fx_prior locals [getm args 1]]]
+      [if [either [eq x nil] [t_eq cmp 'le']] [[return 0]]]
+      [if [and [t_eq x [fx_name lo]] [t_eq [fx_decimal hi] '0']] [[return fx_zero]]]
+      [if [and [t_eq x [fx_name hi]] [t_eq [fx_decimal lo] '0']] [[return fx_zero]]]
+      [return 0]
+    ]]
+    [if [t_eq cmp 'ne'] [[return 0]]]
+    [let a [getm args 0]] [let kind [fx_type locals a]]
+    [if [t_word_in name 'shl lsr asr'] [
+      [let width [fx_width kind]]
+      [let limit [t_number [select strict width [sub width 1]]]]
+      [return [select [fx_bounded locals [getm args 1] guard limit] fx_shift 0]]
+    ]]
+    [if [not [t_first kind 'u']] [[return 0]]]
+    [if [t_eq name 'sub'] [
+      [let x [fx_prior locals a]] [let y [fx_prior locals [getm args 1]]]
+      [if [or [eq x nil] [eq y nil]] [[return 0]]]
+      [return [select [and [t_eq x [fx_name hi]] [t_eq y [fx_name lo]]] fx_overflow 0]]
+    ]]
+    [if [both [t_eq name 'cast'] [t_first [fx_word op 1] 'u']] [
+      [let width [fx_width [fx_word op 1]]]
+      [let limit [select strict '18446744073709551616' '18446744073709551615']]
+      [if [lt width 64] [
+        [let top [shl 1 width]]
+        [set limit [t_number [select strict top [sub top 1]]]]
+      ]]
+      [return [select [fx_bounded locals a guard limit] fx_cast 0]]
+    ]]
+    [return 0]
+  ]]
+])

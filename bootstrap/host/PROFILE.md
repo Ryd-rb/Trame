@@ -45,8 +45,35 @@ checks the volume and file identity at each launch. Each child has its own
 job, logs and scratch directory. The private command context is reclaimed
 between work batches; only byte results cross back to the caller.
 
-The version 3 store is private to the installation pin. The scheduler
-keeps 512 MiB free before reserving work against the smaller of physical
+The version 4 store is private to the installation pin. Each ticket can
+pin a reviewed [effect contract](../verify/INSTALLED.md#checked-effect-contracts)
+in the same transaction that attaches it to the shared work. Even a cache
+hit must store a new policy. The compiler key and worker cost cover the
+ordinary pinned source, not a caller's policy: the client checks the
+verified product against the saved bytes on every collection. No existing
+store is upgraded in place.
+
+The [effect solver](../../tools/effect-flow.trame) uses four words for
+the 256 input positions allowed by a checked UM-S signature. A pointer
+carries a set of possible input positions, not a permission. Each function
+summary has separate read, write and fault sets and one origin set per
+pointer result. At a call, for example, the origins of argument `i` flow to
+the caller's write set only if the callee writes through input `i`.
+Both sets wake the edge, so neither declaration order nor recursive calls
+require a guess. Sets only grow. The first reason for each summary bit
+links to earlier reasons, giving finite diagnostics even for cycles.
+
+[Local guard rules](../../tools/effect-guards.trame) remove only specific
+operation faults. Two unsigned inputs each widened to at least twice
+their width fit both a sum and product in the wider type. Other facts
+come from the actual argument transfer on a unique incoming conditional
+edge, never from a matching name alone. An entry, a second incoming edge
+(including the other arm), or a new definition loses that information.
+An ordered pair can establish unsigned subtraction order or a constant
+upper limit for a shift count or unsigned narrowing. Excluding zero does
+not exclude signed quotient overflow.
+
+The scheduler keeps 512 MiB free before reserving work against the smaller of physical
 and commit headroom. It admits at most half the logical processors (one
 minimum), capped at eight jobs and 64 claims per command scope.
 A snapshot of at most 16 KiB reserves 64 MiB. Count the single source or

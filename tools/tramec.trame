@@ -2,7 +2,7 @@
   [fn q_usage v [] [
     [t_line 'tramec build SOURCE --out NEW | check SOURCE | submit SOURCE | batch LIST']
     [t_line 'tramec wait TICKET --out NEW | status TICKET | cancel TICKET | stats | drain']
-    [t_line 'tramec effects SOURCE prints a contract. Add --effects FILE to build, check or wait to enforce it.']
+    [t_line 'tramec effects SOURCE prints a contract. Use trame.project/2 or --effects FILE on build, check or submit.']
     [t_line 'Use --installation-pin PIN for every command. Options: --queue PRIVATE-DIR, --target windows-x64.']
     [t_line 'Default queue: .trame-build in the current project. Development only; use trame-export for checked delivery.']
   ]]
@@ -30,6 +30,7 @@
   [fn q_report m [token:m status:m] [
     [let obj [j_map]]
     [j_text obj 'ticket' token]
+    [if [ne [len [getm status 12]] 0] [[j_text obj 'effects' [getm status 12]]]]
     [let fields [t_split 'phase origin key source attempt manifest detail job attempts enqueued started finished' 32]]
     [for i 0 [len fields] [
       [let key [getm fields i]]
@@ -43,7 +44,7 @@
     [for i 0 [len data] [[j_number record [getm fields i] [t_nth data i]]]]
     [return [j_save record]]
   ]]
-  [fn q_wait v [db root:m kit:m pin:m tool:m token:m dest:m effects:m] [
+  [fn q_wait v [db root:m kit:m pin:m tool:m token:m dest:m infer:b] [
     [let start [os_now]] [let wake 0] [let pause 8]
     [while + [
       [let phase [os_q_scope 'poll' db root token]]
@@ -61,15 +62,15 @@
     [if [eq token nil] [[t_line [q_stats db]] [ret]]]
     [let status [os_q_status db token]]
     [if [not [t_eq [getm status 0] 'ready']] [
-      [if [both [ne effects nil] [eq [getm effects 0] nil]] [[raise [q_report token status]]]]
+      [if infer [[raise [q_report token status]]]]
       [t_line [q_report token status]]
       [raise [t_cat 'build did not complete ' token]]
     ]]
-    [let manifest [q_collect db root kit pin status dest effects]]
-    [if [both [ne effects nil] [eq [getm effects 0] nil]] [[t_line [getm effects 1]] [ret]]]
+    [let result [q_collect db root kit pin status dest infer]]
+    [if infer [[t_line result] [ret]]]
     [t_line [q_report token status]]
-    [t_line [t_cat 'development manifest ' manifest]]
-    [if [ne effects nil] [[t_line [fx_receipt pin manifest [getm effects 0] [getm effects 1]]]]]
+    [t_line [t_cat 'development manifest ' [getm status 5]]]
+    [if [ne result nil] [[t_line result]]]
   ]]
   [fn q_batch v [db root:m kit:m pin:m tool:m list:m] [
     [let paths [d_lines [d_read list 4194304]]]
@@ -94,12 +95,12 @@
   [fn q_dispatch v [db root:m kit:m pin:m tool:m command:m subject:m dest:m effects:m] [
     [if [t_eq command '__worker'] [[q_serve db root kit pin subject] [ret]]]
     [if [t_eq command 'stats'] [[t_line [q_stats db]] [ret]]]
-    [if [t_eq command 'drain'] [[q_wait db root kit pin tool nil nil nil] [ret]]]
+    [if [t_eq command 'drain'] [[q_wait db root kit pin tool nil nil -] [ret]]]
     [if [t_eq command 'batch'] [[q_batch db root kit pin tool [d_full subject]] [ret]]]
     [if [ne dest nil] [[q_output root kit dest]]]
     [let token subject]
     [if [t_word_in command 'build check submit effects'] [
-      [let receipt [os_q_scope 'submit' db root [t_pair [d_full subject] pin]]]
+      [let receipt [os_q_scope 'submit' db root [t_triple [d_full subject] pin effects]]]
       [if [not [t_eq command 'effects']] [[t_line receipt]]]
       [set token [t_part receipt 0 64]]
       [if [t_eq command 'submit'] [
@@ -111,7 +112,7 @@
       [if [t_eq command 'cancel'] [[os_q_cancel db token]]]
       [if [not [t_eq command 'wait']] [[t_line [q_report token [os_q_status db token]]] [ret]]]
     ]]
-    [q_wait db root kit pin tool token dest effects]
+    [q_wait db root kit pin tool token dest [t_eq command 'effects']]
   ]]
   [fn q_request v [args:m] [
     [if [either [eq [len args] 0] [t_word_in [getm args 0] 'help --help']] [[q_usage] [ret]]]
@@ -141,12 +142,11 @@
       [if output [[set dest [d_full [t_fetch flags '--out']]]]]
       [let base [select [t_contains_key flags '--queue'] [t_fetch flags '--queue'] '.trame-build']]
       [set root [d_full [d_sub [d_sub base 'compiler-v1'] pin]]]
-      [if [t_eq command 'effects'] [[set effects [refs 2]]]]
       [if [t_contains_key flags '--effects'] [
-        [d_check [t_word_in command 'build check wait'] '--effects requires build, check or wait']
+        [d_check [t_word_in command 'build check submit'] '--effects requires build, check or submit; wait uses the ticket policy']
         [let path [d_full [t_fetch flags '--effects']]]
         [x_outside root path]
-        [set effects [t_pair [d_read path 4194304] nil]]
+        [set effects [d_read path 4194304]]
       ]]
     ]]
     [x_outside kit root] [x_outside root kit]

@@ -230,6 +230,21 @@ tramec.exe check modules.trc --effects limits.trc --installation-pin PIN
 tramec.exe build modules.trc --effects limits.trc --out first --installation-pin PIN
 ```
 
+To make the contract mandatory without repeating a flag, use an editable
+`trame.project/2` file. The policy path, like the modules, is relative to
+that file. All are captured together under the same 16 MiB snapshot
+limit. For example, switch between providers implementing the same
+imports by changing just the first module. Both must fit the same limits.
+
+```text
+!1 (format trame.project/2 modules [provider.trame main.trame] effects limits.trc)
+```
+
+This works with `build`, `check`, `submit` and individual projects in
+`batch`. An explicit flag cannot replace the project's policy.
+`effects` on such a project also enforces its existing policy; use the
+ordinary source list to propose new limits for review.
+
 For example, this contract lets a procedure read its first pointer
 and return an alias of its second, but never store through either:
 
@@ -242,7 +257,8 @@ and return an alias of its second, but never store through either:
 This illustrates one signature, not a Windows console entry. Use every
 function in the linked program, including unused helpers. Entry, service
 list, function names, contract IDs and ordered types must match. A change
-may **narrow** the three sets in each row, never widen them. Duplicates,
+may **narrow** the three sets in each row, never widen them. Adding or
+removing a helper requires a new review. Duplicates,
 unknown fields, unknown effects and non-pointer indices are errors.
 
 * `needs` lists `[read input]` and `[write input]` separately. Input and
@@ -277,16 +293,26 @@ effect violation: main fails overflow at main.fee:call -> quote.calc:add
 
 The path names original function and site IDs in the linked program.
 This is a conservative structural check, not a claim that the path is
-feasible. A preceding guard may prevent a listed fault. It does not
+feasible. It recognizes direct unsigned widening and simple comparisons
+on the only incoming branch to a block. For example, testing the divisor
+against zero before passing it on the nonzero arm rules out `zero` there.
+It does not assume facts at joins or infer arbitrary preconditions. A
+more complex guard may still prevent a listed fault. The check does not
 prove safety, fuel, stack or storage bounds, validate the truth of a
 named contract, or change the program, timing model or release gates.
-Unresolved pointer origins, pointer inputs beyond index 63, more than
-262144 flow edges or a record over 4 MiB stop the requested check.
+All 256 positions of a transfer tuple are supported. Unresolved pointer
+origins, more than 262144 flow edges or a record over 4 MiB stop the
+requested check.
 
-The guard belongs to the requesting caller, not the shared queue job.
-It runs before copying, even on a cache hit. For asynchronous work put
-`--effects FILE` on `wait`, not `submit` or `batch`. A refusal leaves the
-requested product absent and does not invalidate another caller's build.
+The guard belongs to the ticket, not the shared build. Use `submit SOURCE
+--effects FILE` to capture a policy even without a project file. The
+`effects` digest on `status` names the saved bytes. A ready job means the
+ordinary product is available; `wait` still enforces the saved policy
+before copying, even after a cache hit or a policy edit on disk.
+`wait` cannot add, replace or remove the policy. To change it, submit
+a new ticket.
+A refusal leaves the requested product absent and does not invalidate
+another caller's build.
 Success adds a compact `trame.effect-check/1` line binding the installation,
 product manifest, exact policy bytes and canonical inference.
 
@@ -294,7 +320,15 @@ For checked exports of `windows-x64` and structured CPU `kernel/1`
 programs, add `--infer-effects` or `--effects FILE` to the product command
 below. Both write `logs/effects.trc` and `logs/effect-check.trc` under the
 new evidence directory. Only the latter enforces a reviewed policy.
-Kernel signatures and sites describe the checked UM-S expansion.
+Kernel signatures and sites describe the checked UM-S expansion. For
+multi-module delivery pass a pinned `trame.sources/1` list and the same
+reviewed `--effects FILE`; editable projects are for development only.
+
+With [whole-program selection](#whole-program-selection), infer and
+check the composed `program.trame`. Source budgets constrain which
+operations are present. Effects also check what those operations can
+do through calls: changing a divisor guard from `b == 0` to `b == 1`
+can introduce `zero` without changing the operation list.
 
 ## Checked exports
 
