@@ -373,9 +373,10 @@ two to four input words, a single-buffer guarded store and a
 [two-task channel handoff](../proofs/systems/handback/) to original
 UM-S inputs and complete target packages. The handoff checks exclusive
 slice access and return through a join for all enabled interleavings
-of one protocol. On an exact dependency match the driver can skip
-discovery but still reconstructs obligations and rechecks the proof and
-product. After a [source edit](../proofs/systems/README.md#proof-search-after-a-source-edit)
+of one protocol. With a complete proof and obligations under an exact
+dependency match, the driver can skip discovery and run the kernel
+alongside the new build. It still reconstructs obligations and rechecks
+the proof and product. After a [source edit](../proofs/systems/README.md#proof-search-after-a-source-edit)
 it can rebind an unchanged derivation body or replace isolated literal
 bounds in a small proof. For a [changed scheduled job](../proofs/systems/README.md#proof-search-after-a-job-edit)
 it can rebind the body only if the fresh goals match exactly. The new

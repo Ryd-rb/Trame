@@ -263,17 +263,22 @@ the scope, problem and goals again from the current inputs, compare their
 exact bytes and check the proof. Neither step counts an old result as evidence.
 Package construction, checking, replay and final comparisons are all required.
 
-After building a product, the driver pins its complete file set. Two jobs
-can now read that product at once: the first mathematical pass and the
-ordinary sequence of source-bound check, compiler check, replay and
-source-bound check of the replay. On a complete hit the first math pass
-is fresh checking after kernel replay, not discovery. If the cached proof
-fails in the kernel, the product still goes through ordinary replay.
-The same schedule applies separately to the replacement in an elision build.
-Each audit has its own output, temporary directory and launcher log.
-The driver joins both jobs even on replay failure. A successful math
-response alone never qualifies the product. The two jobs may use more
-memory together than sequentially; this is not a speed or memory claim.
+On a complete hit for a Windows or scheduled build, the driver pins the
+copied proof and starts the compiler and kernel without waiting for one
+to finish before starting the other. The compiler reads the new source
+and any job; the kernel reads the copied problem, goals and derivation.
+It cannot establish that they describe the new product. The driver joins
+both jobs even on failure. A compiler failure yields no build receipt.
+
+After compilation the driver pins the complete product. The first
+original-bound math pass (fresh checking on a complete hit, discovery
+otherwise) can read it alongside the ordinary sequence of source-bound
+check, compiler check, replay and source-bound check of the replay. If
+the kernel rejects a cached proof, the product still goes through ordinary
+replay. A replacement in an elision build has its own discovery and replay
+after the original proof succeeds. Each audit has its own output, temporary
+directory and launcher log. The driver joins both jobs even on replay
+failure. Concurrent jobs may use more memory; this is not a speed claim.
 
 An incomplete proof is a miss. With only a proof shard, the driver regenerates
 the obligations and reuses the candidate only if problem and goals match.
@@ -515,9 +520,11 @@ rejected here as redundant evidence, not reported as a false theorem.
 The concurrency tests compare unchanged/edited requests to clean products
 and require refusal of a second writer, an in-flight edit and a timed-out
 request. They also occupy the replay destination on cold and warm builds:
-even a fresh positive checker response must not yield a receipt. Reuse
-controls include a real proof from a different body with a forged cache
-key, and a damaged native proof that must fail in the kernel.
+even a fresh positive checker response must not yield a receipt. A compiler
+refusal must block a receipt both without a cache and with a kernel-valid
+proof under a forged key for the unbuildable source. Other controls use a
+real proof from a different body and a damaged native proof that must fail
+in the kernel.
 
 No compiler or stock kernel sources changed. A protected independent
 acceptance, more general fault and resource semantics, verification of

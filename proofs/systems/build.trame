@@ -197,10 +197,10 @@
   [set contract terms]
   [if memory [[set job [math_snapshot ctx 'job.trc' job frozen]]]]
   [let inputs [d_index [x_path ctx 'inputs']]]
-  [let pack nil]
-  [if bound [[set pack [mb_compile ctx [math_name job] target source job]]]]
   [let prior [math_prior old deps]]
   [let cached [both prior [both [math_complete old math_evidence] [math_matches old [d_sub old math_evidence]]]]]
+  [let pack nil]
+  [if [and bound [not cached]] [[set pack [mb_compile ctx [math_name job] target source job]]]]
   [let code 0]
   [let transform [select elide [j_map] nil]]
   [if cached [
@@ -223,10 +223,21 @@
    [if [both [ne old nil] [not [or prior elide]]] [
     [set edit [mi_search ctx old deps memory]]
    ]]
-   [set code [math_propose ctx [or reuse edit] -]]
+   [let proof nil]
+   [if [and bound cached] [
+    [set proof [d_index [x_path ctx 'proof']]]
+    [let errors [refs 1]]
+    [let pending [mb_begin ctx [math_name job] target source job]]
+    [set code [attempt [math_propose ctx + -] errors]]
+    [set pack [mb_built ctx pending]]
+    [if [ne [getm errors 0] nil] [[raise [getm errors 0]]]]
+    [d_check_index [x_path ctx 'proof'] proof]
+   ] [
+    [set code [math_propose ctx [or reuse edit] -]]
+   ]]
    [if [ne code 0] [[mb_replay ctx pack]]]
    [if [eq code 0] [
-    [let proof [d_index [x_path ctx 'proof']]]
+    [if [eq proof nil] [[set proof [d_index [x_path ctx 'proof']]]]]
     [set code [math_checker ctx 'check' source contract target job pack]]
     [d_check [ne code 7] 'refutation without independent reproduction']
     [if [and elide [eq code 0]] [[set code [me_elide ctx source contract transform]]]]
