@@ -11,6 +11,8 @@ These programs check **application contracts**, not the compiler's own
   not just the selected entry call. Partial witnesses are not a proof.
   The opt-in [affine profile](#exact-results-across-calls) also checks
   equations over original parameters and uses known bits for word bounds.
+  [Pinned module lists](#pinned-module-lists) extend these two profiles
+  to imports across separately authored files in one Windows build.
 * [Guarded differences](difference/) retain comparisons **between**
   inputs on each path. For example, an unsigned subtraction can be safe
   because the program first compared the two readings, even if both
@@ -110,9 +112,13 @@ systems_difference controls
 systems_controls FRESH
 recovery-verify derivation FRESH/problem.trc FRESH/goals.trc FRESH/derivation.trc
 math_build windows-x64 SOURCE CONTRACT KIT KITPIN CHECKERPIN CANDIDATEPIN NEW_DIR [OLD_DIR]
+math_build windows-x64-list LIST CONTRACT KIT KITPIN CHECKERPIN CANDIDATEPIN NEW_DIR [OLD_DIR]
 math_build windows-x64-elide SOURCE CONTRACT KIT KITPIN CHECKERPIN CANDIDATEPIN NEW_DIR [OLD_DIR]
 math_tests claims CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
 math_tests affine CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
+math_tests modules CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
+math_tests modules-reject CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
+math_tests modules-parallel CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
 math_tests elision CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
 math_tests elision-reject CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
 math_tests tamper CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
@@ -395,12 +401,53 @@ When emitting nonnegative coefficients and slack, the writer spells
 zero and one directly. Digit charges are unchanged, including the
 zero-cost spelling of an output zero.
 
-The package is under `products/arithmetic`, `products/reduced` (opt-in elision)
-or `products/store`. Never deliver the
+The package is under `products/arithmetic`, `products/parts` (module list),
+`products/reduced` (opt-in elision) or `products/store`. Never deliver the
 private directory; the checks, inputs, logs and proofs stay outside the
 eleven-member product. `released ~` means no publication authority. Independent
 target reconstruction is not a universal proof of compiler correctness.
 No Rust speed, energy, broad safety or release claim follows from these tests.
+
+## Pinned module lists
+
+Use `windows-x64-list` with a caller-selected `trame.sources/1` list
+and an arithmetic contract (`/1` or `/2`) in definition order across
+**all** the files. Put the fresh output outside the list's directory.
+The [driver](modules.trame) snapshots 2–256 distinct, pinned modules
+(up to 4 MiB total). The usual compiler, recovery and arithmetic limits
+also apply. This checks one closed program, not separate object files,
+dynamic linking or compatibility with future libraries.
+
+1. Build and replay the list under `products/parts`. Stock recovery
+   checks the original files, order and partitions, earlier procedure
+   imports and contract names, the last module's entry, all definitions
+   and their [joined source](../../bootstrap/recovery/trame/source.trame).
+   It also checks the words and native package. The driver checks the
+   list again against the caller's files before reporting.
+2. Use that exact `linked.trame` as the **only** source for a second
+   `windows-x64` build under `products/arithmetic`. This is the ordinary
+   native arithmetic proof path, including reconstruction from the source,
+   replay and verification of the full companion package. The derivation
+   is about this program, not about the correctness of the linker.
+3. Require both checked packages to agree byte for byte on `linked.trame`,
+   `code.words`, `sites.tsv`, `build.bin` and `program.exe`. Check their
+   source locations and maps separately: an offset in a module need not
+   be the same offset in the joined file. Neither equality nor a proof
+   about an unbound copy suffices. The driver and these comparisons are
+   part of the trust boundary.
+
+On success the `trame.math-list/1` receipt pins the list package's
+`manifest` and `executable`, the `linked` source and the `companion`
+manifest. Its dependency record binds the exact list, including relative
+paths and module digests. Both builds and checks run even on a full
+proof hit. A changed list or contract starts fresh discovery. This
+extra compilation is a cost, not a speed improvement.
+
+The [module tests](module_tests.trame) split Tariff into a quote, a
+surcharge and a console caller. Changing the imported quote can break
+its contract while leaving the console answer at 51. The tests also
+split Invoice, narrow an imported precondition and leave a branch
+unwitnessed. Run `modules-parallel` only with room for two builds.
 
 ## Exact results across calls
 
