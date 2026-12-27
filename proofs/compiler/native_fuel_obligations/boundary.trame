@@ -1,0 +1,75 @@
+!s2 (name NativeFuelBoundaries decls [
+ [fn nf_need v [c:m yes:b message:m] [[r_need c yes r_invalid 0 0 message] [ret]]]
+ [fn nf_le u64 [c:m data:m at width] [[return [r_pe_get c data at width]]]]
+ [fn nf_match v [c:m data:m at bytes:m] [
+  [nf_need c [both [le at [len data]] [le [len bytes] [sub [len data] at]]] 'truncated boundary']
+  [nf_need c [eq [compare data at bytes 0 [len bytes]] [cast i64 0]] 'boundary bytes differ'] [ret]
+ ]]
+ [fn nf_hex v [c:m data:m at hex:m] [
+  [let bytes [r_alloc c [div [len hex] 2]]]
+  [for i 0 [len bytes] [
+   [let a [r_hex_value [get8 hex [mul i 2]]]] [let b [r_hex_value [get8 hex [add [mul i 2] 1]]]]
+   [nf_need c [both [lt a 16] [lt b 16]] 'invalid installed boundary template'] [put8 bytes i [or [shl a 4] b]]
+  ]]
+  [nf_match c data at bytes] [drop bytes] [ret]
+ ]]
+ [fn nf_rel u64 [c:m image:m displacement next] [
+  [let raw [nf_le c image displacement 4]]
+  [if [ge raw 2147483648] [
+   [let magnitude [sub 4294967296 raw]] [nf_need c [le magnitude next] 'relative branch underflows image'] [return [sub next magnitude]]
+  ]]
+  [return [add next raw]]
+ ]]
+ [fn nf_guard v [c:m image:m begin end word] [
+  [nf_need c [both [ge begin 0x5000] [both [le end [len image]] [ge end [add begin 14]]]] 'invalid mapped guard extent']
+  [nf_hex c image begin 'bd'] [nf_need c [eq [nf_le c image [add begin 1] 4] word] 'EBP source word differs']
+  [nf_hex c image [add begin 5] '4885db0f84']
+  [nf_need c [eq [nf_rel c image [add begin 10] [add begin 14]] 0x3020] 'fuel exhaustion branch target differs'] [ret]
+ ]]
+ [fn nf_commit u64 [c:m image:m begin end] [
+  [nf_need c [ge end [add begin 33]] 'scalar row lacks disjoint guard and commit boundaries']
+  [let at [sub end 19]] [nf_hex c image at '48ffcb41803f00740ab9']
+  [nf_need c [eq [nf_le c image [add at 10] 4] 0] 'pure scalar event kind differs']
+  [nf_hex c image [add at 14] 'e8']
+  [nf_need c [eq [add [add at 9] [nf_le c image [add at 8] 1]] end] 'disabled hook does not skip exactly to row end']
+  [nf_need c [eq [nf_rel c image [add at 15] end] 0x4000] 'enabled hook target differs'] [return at]
+ ]]
+ [fn nf_sites m [c:m program:m map:m image:m] [
+  [nf_need c [eq [rem [len map] 64] 0] 'map is not a complete 64-byte row array']
+  [let out [r_buffer c 4096 16777216]] [let row 0] [let admitted 0] [let previous 0x5000]
+  [for fi 0 [r_refvec_len [getm program 4]] [
+   [let f [r_function program fi]]
+   [for bi 0 [r_refvec_len [getm f 6]] [
+    [let block [r_block program f bi]] [let instructions [getm block 3]]
+    [for ii 0 [r_refvec_len instructions] [
+     [let instruction [r_refvec_get c instructions ii]] [let meta [getm instruction 0]]
+     [nf_need c [lt row [div [len map] 64]] 'missing mapped source instruction'] [let at [mul row 64]]
+     [nf_need c [eq [nf_le c map at 8] [get64 meta r_ins_word]] 'map word differs']
+     [nf_need c [eq [nf_le c map [add at 8] 8] [r_function_part f]] 'map part differs']
+     [nf_need c [eq [nf_le c map [add at 16] 8] [get64 meta r_ins_begin]] 'map source begin differs']
+     [nf_need c [eq [nf_le c map [add at 24] 8] [get64 meta r_ins_end]] 'map source end differs']
+     [let opcode [get64 meta r_ins_opcode]] [nf_need c [eq [nf_le c map [add at 32] 8] opcode] 'map opcode differs']
+     [let begin [nf_le c map [add at 40] 8]] [let end [nf_le c map [add at 48] 8]] [let arm [nf_le c map [add at 56] 8]]
+     [nf_need c [eq begin previous] 'overlapping, nonunique or missing native row'] [set previous end]
+     [nf_guard c image begin end [get64 meta r_ins_word]]
+     [let scalar [either [both [ge opcode 8] [le opcode 26]] [either [eq opcode 29] [eq opcode 30]]]]
+     [let commit 0] [let status 'excluded-control-call-pointer-or-memory']
+     [if scalar [
+      [nf_need c [eq arm 0] 'pure scalar row has an unexpected alternate map arm']
+      [set commit [nf_commit c image begin end]] [set admitted [add admitted 1]] [set status 'boundary-only-open-body-hook-state-and-history']
+     ]]
+     [if [gt row 0] [[r_buffer_byte c out 32]]]
+     [r_buffer_byte c out 91] [r_buffer_nat c out row]
+     [r_buffer_byte c out 32] [r_atom c out [getm f 1]] [r_buffer_byte c out 32] [r_atom c out [getm block 1]]
+     [r_buffer_byte c out 32] [r_atom c out [getm instruction 1]]
+     [for field 0 8 [[r_buffer_byte c out 32] [r_buffer_nat c out [nf_le c map [add at [mul field 8]] 8]]]]
+     [r_buffer_byte c out 32] [r_atom c out status] [r_buffer_byte c out 32] [r_buffer_nat c out commit]
+     [r_buffer_text c out ' 1 0 12320 16384]'] [set row [add row 1]]
+    ]]
+   ]]
+  ]]
+  [nf_need c [eq row [div [len map] 64]] 'extra mapped native instructions']
+  [nf_need c [gt admitted 0] 'no applicable scalar boundary; no vacuous schema credit']
+  [return [r_buffer_finish c out]]
+ ]]
+])
