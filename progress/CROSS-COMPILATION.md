@@ -27,6 +27,51 @@ The RV64I-first refinement work, W1/W2 browser obligations, independent
 acceptance, blind trial and release gates stand. Use the
 [session prompt](#persistent-session-prompt) to begin implementation.
 
+## Implementation status · paused 27 December 2026
+
+The last completed **development** run is [checkpoint 90](provisional/self-host/compiler-01/checkpoint-0090.json)
+on producer `4baabf22`. Its 306 products replayed after transfer. All
+740 external observations matched in 20 requests. These are counts of
+observations, not distinct programs or proofs. The run preserved all 11
+members of each of 13 historical Windows applications. It predates the
+Windows build queue changes and does not qualify today's branch tip.
+
+| Delivered scope | Products | External evidence | Still missing |
+|---|---:|---|---|
+| A/B · closed Linux x64 and ARM64 | 96 | 192 matches; both two-module examples returned 42 | General libraries and foreign ABI support; physical ARM64 runs |
+| C · bounded streams on Linux x64, Linux ARM64 and Windows x64 | 9 | 100 matches | Broader service and application support |
+| C · explicit file grants and UTF-8 indexing on the same three targets | 9 | 160 matches | General filesystem access is outside these profiles |
+| D1/D2 · Windows ARM64 PE and Apple Silicon Mach-O | 96 | 96 simulator matches | Real Windows on Arm and macOS loaders, OS integration and hardware |
+| D3 · closed Wasm32 core | 48 | 96 WABT and V8 matches | General imports and browser application qualification |
+| D4 · closed WASI 0.2 commands | 48 | 96 Wasmtime API and CLI matches | Capabilities, services and broader component support |
+
+Separately, `linux-x64-host/1` rebuilt the compiler on Ubuntu under WSL2.
+All 12 members matched across generations A–D. The Linux build ran 14
+Fast38 clients on 288 requests twice and matched 2,304 archived results.
+This is a correctness comparison, not a new performance measurement or a
+qualified Linux installation.
+
+**D5 is archived, not enabled.** [Checkpoint 91](provisional/self-host/compiler-01/checkpoint-0091.json)
+records the two musl startup profiles. The archive merge keeps the draft
+in Git history without selecting it in the active compiler or campaign.
+To resume, inspect and reapply the focused change `859fe9f0` on a fresh
+branch from the then-current main. Merging the archived branch again will
+not restore it. Review against the integrated draft `efc56d7f`, especially
+the tool registry, installed build queue and runner bindings.
+
+1. Recheck ownership, selected inputs, startup and driver. Freeze the
+   integrated sources and rerun the affected reconstruction, transition,
+   controls, Programs and Install checks. Do not reuse the earlier pins.
+2. With capacity admitted, exercise each pinned musl loader on the exact
+   x64 and ARM64 subjects under both user emulation and matching Linux
+   guests. Repeat the Linux compiler rebuild and Fast38 checks. Reconcile
+   all prior and new rows, replay returned products and verify the final
+   integrated bytes. Keep the prior development package until then.
+3. Keep independent L1/L2 decoding and semantics, all-path coverage,
+   native L5 qualification and release pending for every new profile.
+   The remaining [platform rollout](#platform-rollout) includes mobile,
+   RISC-V, Intel macOS, FreeBSD and boards. No untested draft counts as a port.
+
 ## 1. Support goals and priorities
 
 Use Rust as a reference for [target selection](https://doc.rust-lang.org/rustc/targets/index.html)
