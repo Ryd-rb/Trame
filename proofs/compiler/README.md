@@ -730,3 +730,65 @@ Actual source/target state realization, eager evaluation, control/fault/hook and
 ISA semantics, reachability, complete functions, compiler refinement and release
 require separate application. No new result, coverage total, build, control or
 replay outcome is claimed here.
+
+## M8: native fuel boundaries and arithmetic
+
+Pair the [native fuel obligations](native_fuel_obligations/README.md) with the
+[untrusted constructor](native_fuel_candidate/README.md). Keep the same fixed
+stream-enabled selected compiler as above, manifest SHA-256
+`d2ee4b6c172ed333afaa41e7fc5d9e0fd550749c73cbf964fdca4fcc646ce487`.
+This subject hash is not a program INPUT_PIN or moving-HEAD proof authority.
+Reuse the isolated-build instructions: preserve each local manifest's complete
+quoted-path closure only in scratch, separately build/check the obligation,
+candidate and controls commands with their OWN independently admitted input
+pins, and admit the read-only verifier separately. Never replace protected
+wiring, import a checker into a producer or transfer another component's credit.
+
+From the ORIGINAL subject root, use the complete, externally check-bound,
+immutable selected C0 product, not reconstructed substitutes or receipt hints:
+
+```text
+native_fuel_obligations controls
+native_fuel_obligations emit compiler.trc VERIFIED_PRODUCT_DIR NEW_FUEL
+native_fuel_obligations check compiler.trc VERIFIED_PRODUCT_DIR NEW_FUEL
+native_fuel_candidate_controls NEW_FUEL/problem.trc NEW_FUEL/goals.trc
+native_fuel_candidate NEW_FUEL/problem.trc NEW_FUEL/goals.trc NEW_FUEL_PROOF
+recovery-verify derivation NEW_FUEL_PROOF/problem.trc NEW_FUEL_PROOF/goals.trc NEW_FUEL_PROOF/derivation.trc
+```
+
+Both output directories must be absent; proof output stays outside the obligation
+package. The expected obligation files are EXACTLY `goals.trc`, `mapping.trc`,
+`lengths.bin`, `problem.trc` (problem written last). Independently enforce that
+exact ordinary-file directory membership, rejecting surplus/missing/renamed
+entries: obligation `check` regenerates and compares the REQUIRED byte streams;
+do NOT treat it as an extra-file rejection check. Recheck originals and compare
+the candidate's copied problem/goals bytes exactly; all supplied roots, D/H/B
+and their order remain mandatory. A well-bound incomplete catalogue is not
+made complete by the two-input constructor.
+
+Preserve every original part/boundary, actual dependency and ordered role byte
+identity, and all retained product members, including unauthenticated build
+context. Full words/map/PE reconstruction comparison precedes boundary decoding;
+retain all cold instructions, excluded operations and conditional-arm fields.
+Admitted scalar leading guards and anchored charge/hook cuts do not supply
+intervening computation semantics or close excluded instructions. Never select
+only favorable rows or silently drop a failed boundary.
+
+Require EACH independent kernel replay to exit 0 with exactly
+`!1 (format trame.derivation-result/1 released ~ status checked)`. Run the guides'
+boundary mutations, malformed/stale/missing/duplicate/unsupported controls,
+repeatability and independent ownership/mutation/drop lifecycles, input rereads,
+existing-path protection and write/flush/close/resource-failure cases. Corrupt
+linear slack, induction scope or a root on disposable evidence and require the
+prescribed kernel refusal; an unrelated failure is not a passing negative.
+Candidate/control receipts and matching regeneration are not proof verdicts.
+Partial writes and exhausted budgets remain unusable/unresolved; retain failures
+and use bounded process lifetimes, never relax record/node/work limits to fit.
+
+These are conditional arithmetic fuel/clock and decoded-boundary facts, not
+actual scalar-body execution, failure-frame preservation or hook history.
+Product/startup provenance, ISA denotation, register/state validity, precommit
+faults/clobbers, hook reentry, caller and initial clock/fuel linkage remain OPEN.
+Neither byte equality nor a mathematical prefix theorem proves physical charges,
+complete-function behavior, whole-compiler refinement or release. No new build,
+control, empirical count, proof result or acceptance is claimed here.
