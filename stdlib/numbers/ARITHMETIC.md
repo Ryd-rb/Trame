@@ -2,6 +2,8 @@
 
 Four independent [selectable modules](../SELECTION.md). No imports, storage, allocation or recursive calls. Unless noted otherwise, inputs and numeric results are `u64`. As in [scalar](README.md), a checked tuple ends in `ok:bool`. A refusal returns false with **all** numeric payloads zero. Check the flag: a zero can be a valid answer. No arbitrary-precision, floating-point, or constant-time guarantee.
 
+For longer chains over borrowed slices see [multiword arithmetic](LIMBS.md).
+
 ## [Word operations](word.trame)
 
 | Call | Result |

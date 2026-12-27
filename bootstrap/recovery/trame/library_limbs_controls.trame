@@ -1,0 +1,397 @@
+!s2 (name RecoveryLibraryLimbsControls decls [
+ [fn r_lmb_digit u64 [value digit] [[return [and [lsr value [mul digit 16]] 65535]]]]
+ [fn r_lmb_scalar v [value digits:m] [
+  [for j 0 4 [[put64 digits [mul j 8] [r_lmb_digit value j]]]] [put64 digits 32 0] [ret]
+ ]]
+ [fn r_lmb_expand v [words:m n digits:m] [
+  [for i 0 n [[for j 0 4 [[put64 digits [mul [add [mul i 4] j] 8] [r_lmb_digit [r_l_at words i] j]]]]]] [ret]
+ ]]
+ [fn r_lmb_pack u64 [digits:m first] [
+  [let value 0] [for j 0 4 [[set value [add value [shl [r_l_at digits [add first j]] [mul j 16]]]]]] [return value]
+ ]]
+ [fn r_lmb_pack_words v [digits:m n expected:m] [
+  [for i 0 n [[put64 expected [mul i 8] [r_lmb_pack digits [mul i 4]]]]] [ret]
+ ]]
+ [fn r_lmb_product v [digits:m extra:m length factor carry output:m] [
+  [let column_carry 0]
+  [for column 0 [add length 4] [
+   [let sum column_carry]
+   [if [lt column 4] [[set sum [add sum [r_lmb_digit carry column]]]]]
+   [if [both [ne extra nil] [lt column length]] [[set sum [add sum [r_l_at extra column]]]]]
+   [for j 0 4 [
+    [if [both [ge column j] [lt [sub column j] length]] [
+     [set sum [add sum [mul [r_l_at digits [sub column j]] [r_lmb_digit factor j]]]]
+    ]]
+   ]] [put64 output [mul column 8] [rem sum 65536]] [set column_carry [div sum 65536]]
+  ]] [ret]
+ ]]
+ [fn r_lmb_digits_order u64 [a:m b:m length] [
+  [for step 0 length [
+   [let i [sub [sub length 1] step]]
+   [if [lt [r_l_at a i] [r_l_at b i]] [[return r_none]]]
+   [if [gt [r_l_at a i] [r_l_at b i]] [[return 1]]]
+  ]] [return 0]
+ ]]
+ [fn r_lmb_digits_sub v [a:m b:m length] [
+  [let borrow 0]
+  [for j 0 length [
+   [let need [add [r_l_at b j] borrow]] [let value [r_l_at a j]]
+   [if [ge value need] [[put64 a [mul j 8] [sub value need]] [set borrow 0]] [
+    [put64 a [mul j 8] [sub [add value 65536] need]] [set borrow 1]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_lmb_divide u64 [original:m n d high expected:m remainder:m divisor:m] [
+  [r_lmb_scalar high remainder] [r_lmb_scalar d divisor]
+  [for limb_step 0 n [
+   [let i [sub [sub n 1] limb_step]] [let quotient 0] [let input [r_l_at original i]]
+   [for step 0 64 [
+    [let bit [sub 63 step]] [let carry [and [lsr input bit] 1]]
+    [for j 0 5 [
+     [let value [add [mul [r_l_at remainder j] 2] carry]]
+     [put64 remainder [mul j 8] [rem value 65536]] [set carry [div value 65536]]
+    ]]
+    [if [ne [r_lmb_digits_order remainder divisor 5] r_none] [
+     [r_lmb_digits_sub remainder divisor 5] [set quotient [or quotient [shl 1 bit]]]
+    ]]
+   ]] [put64 expected [mul i 8] quotient]
+  ]] [return [r_lmb_pack remainder 0]]
+ ]]
+ [fn r_lmb_divcheck v [s:m original:m n d high expected:m remainder work:m] [
+  [let quotient [getm work 2]] [let check [getm work 6]] [r_lmb_expand expected n quotient]
+  [r_lmb_product quotient nil [mul n 4] d remainder check]
+  [r_l_need s [lt remainder d] n 'independent digit division remainder is not below divisor']
+  [if [ne n 0] [[r_l_need s [eq [get64 [getm work 4] 32] 0] n 'independent digit division retained a fifth remainder digit']]]
+  [for i 0 n [[for j 0 4 [
+   [r_l_need s [eq [r_l_at check [add [mul i 4] j]] [r_lmb_digit [r_l_at original i] j]] i 'independent division quotient*d+remainder did not reconstruct the input']
+  ]]]]
+  [for j 0 4 [[r_l_need s [eq [r_l_at check [add [mul n 4] j]] [r_lmb_digit high j]] j 'independent division identity lost the incoming high word']]]
+  [ret]
+ ]]
+ [fn r_lmb_model v [original:m source:m n m op a b alias:b offset expected:m reads:m qreads:m model:m work:m] [
+  [for j 0 6 [[put64 model [mul j 8] 0]]] [put64 model 0 3]
+  [if [either [gt n 2305843009213693951] [both [eq op 1] [gt m 2305843009213693951]]] [[ret]]]
+  [if [both [eq op 6] [ge b a]] [[put64 model 0 1] [ret]]]
+  [put64 model 0 0]
+  [for j 0 80 [[put8 reads j 0] [put8 qreads j 0]]]
+  [if [eq op 0] [
+   [put64 model 16 n]
+   [for step 0 n [
+    [let i [sub [sub n 1] step]] [put8 reads i 1] [put64 model 40 i]
+    [if [ne [r_l_at original i] 0] [[put64 model 8 [add i 1]] [ret]]]
+   ]] [ret]
+  ]]
+  [if [eq op 1] [
+   [put64 model 16 n] [put64 model 24 m]
+   [for j 0 n [[put8 reads j 1]]] [for j 0 m [[put8 qreads j 1]]]
+   [let left n] [let right m]
+   [while [both [ne left 0] [eq [r_l_at original [sub left 1]] 0]] [[set left [sub left 1]]]]
+   [while [both [ne right 0] [eq [r_l_at [select alias original source] [add [select alias offset 0] [sub right 1]]] 0]] [[set right [sub right 1]]]]
+   [if [ne left right] [[put64 model 8 [select [lt left right] r_none 1]] [ret]]]
+   [for step 0 left [
+    [let i [sub [sub left 1] step]] [let x [r_l_at original i]] [let y [r_l_at [select alias original source] [add [select alias offset 0] i]]]
+    [if [ne x y] [[put64 model 8 [select [lt x y] r_none 1]] [ret]]]
+   ]] [ret]
+  ]]
+  [if [eq n 0] [[put64 model 8 [select [le op 3] a b]] [ret]]]
+  [put64 model 16 n] [put64 model 32 n] [for j 0 n [[put8 reads j 1]]]
+  [if [either [le op 3] [eq op 5]] [[put64 model 24 n] [for j 0 n [[put8 qreads j 1]]]]]
+  [let x [getm work 0]] [let y [getm work 1]] [let out [getm work 2]] [r_lmb_expand original n x]
+  [if [either [le op 3] [eq op 5]] [[r_lmb_expand [select alias original source] n y]]]
+  [let length [mul n 4]]
+  [if [le op 3] [
+   [let carry a]
+   [for j 0 length [
+    [let lhs [r_l_at x j]] [let rhs [r_l_at y j]]
+    [if [eq op 2] [
+     [let value [add [add lhs rhs] carry]] [put64 out [mul j 8] [rem value 65536]] [set carry [div value 65536]]
+    ] [
+     [let need [add rhs carry]]
+     [if [ge lhs need] [[put64 out [mul j 8] [sub lhs need]] [set carry 0]] [
+      [put64 out [mul j 8] [sub [add lhs 65536] need]] [set carry 1]
+     ]]
+    ]]
+   ]] [r_lmb_pack_words out n expected] [put64 model 8 carry] [ret]
+  ]]
+  [if [either [eq op 4] [eq op 5]] [
+   [r_lmb_product [select [eq op 4] x y] [select [eq op 5] x nil] length a b out]
+   [r_lmb_pack_words out n expected] [put64 model 8 [r_lmb_pack out length]] [ret]
+  ]]
+  [put64 model 8 [r_lmb_divide original n a b expected [getm work 4] [getm work 5]]] [ret]
+ ]]
+
+ [fn r_lmb_prepare v [s:m p q original:m source:m n op alias:b offset reads:m qreads:m model:m] [
+  [let pcount [get64 model 16]] [let qcount [get64 model 24]] [let written [get64 model 32]]
+  [let extent [r_max pcount [select [both alias [ne qcount 0]] [add offset qcount] 0]]]
+  [r_a_load s p original extent] [r_library_range_grant s p [select [eq op 0] [mul [get64 model 40] 8] 0] [mul extent 8] [ne extent 0] [ne written 0]]
+  [for word 0 extent [
+   [let initialized [both [lt word pcount] [ne [get8 reads word] 0]]]
+   [if [both alias [both [ge word offset] [lt [sub word offset] qcount]]] [[set initialized [either initialized [ne [get8 qreads [sub word offset]] 0]]]]]
+   [for byte 0 8 [[put8 [getm [r_l_region s p] 1] [add [mul [add word 1] 8] byte] [r_l_b initialized]]]]
+  ]]
+  [if alias [
+   [r_a_load s q source 0] [r_l_access s q - -]
+  ] [
+   [r_a_load s q source qcount] [r_library_range_grant s q 0 [mul qcount 8] [ne qcount 0] -]
+  ]] [ret]
+ ]]
+ [fn r_lmb_in v [s:m p q n m op a b alias:b offset] [
+  [let qid [select alias p q]] [let qoffset [select alias [add 8 [mul offset 8]] 8]]
+  [if [eq op 0] [[r_l_in s 'limb_used' 'pu' p n 0 0 0 0 0 0]]]
+  [if [eq op 1] [
+   [r_l_in s 'limb_compare' 'pupu' p n qid m 0 0 0 0] [put64 [getm s 4] 32 qoffset]
+  ]]
+  [if [either [eq op 2] [eq op 3]] [
+   [r_l_in s [select [eq op 2] 'limb_add' 'limb_sub'] 'ppub' p qid n a 0 0 0 0] [put64 [getm s 4] 16 qoffset]
+  ]]
+  [if [eq op 4] [[r_l_in s 'limb_scale' 'puuu' p n a b 0 0 0 0]]]
+  [if [eq op 5] [[r_l_in s 'limb_mac' 'ppuuu' p qid n a b 0 0 0] [put64 [getm s 4] 16 qoffset]]]
+  [if [eq op 6] [[r_l_in s 'limb_div' 'puuu' p n a b 0 0 0 0]]]
+  [put64 [getm s 4] 0 8] [ret]
+ ]]
+ [fn r_lmb_observe v [s:m p op expected:m model:m] [
+  [let before [r_l_snapshot s]] [r_l_run s]
+  [r_l_tuple s [select [eq op 1] 'si' [select [either [eq op 2] [eq op 3]] 'sb' 'su']] [get64 model 0] [get64 model 8] 0 0 0 0]
+  [let count [get64 model 32]]
+  [if [eq count 0] [
+   [r_l_need s [eq [get64 [getm s 3] 40] 0] 0 'read-only, refused or empty limbs call performed a store']
+  ]]
+  [for id 0 [r_refvec_len [getm s 2]] [
+   [let region [r_l_region s id]] [let bytes [getm region 0]] [let marks [getm region 1]]
+   [for at 0 [len bytes] [
+    [if [both [eq id p] [both [ge at 8] [lt at [add [mul count 8] 8]]]] [
+     [r_l_need s [both [eq [get8 bytes at] [get8 expected [sub at 8]]] [ne [get8 marks at] 0]] at 'limb result differs from independent base65536 exact model']
+    ] [
+     [r_l_need s [both [eq [get8 bytes at] [get8 [getm before [mul id 2]] at]] [eq [get8 marks at] [get8 [getm before [add [mul id 2] 1]] at]]] at 'limb call changed source, spare word, guard or initialization']
+    ]]
+   ]]
+  ]] [r_l_snapshot_drop before] [ret]
+ ]]
+ [fn r_lmb_case v [s:m p q original:m source:m n m op a b alias:b offset expected:m reads:m qreads:m model:m work:m] [
+  [r_lmb_model original source n m op a b alias offset expected reads qreads model work]
+  [if [both [eq op 6] [eq [get64 model 0] 0]] [[r_lmb_divcheck s original n a b expected [get64 model 8] work]]]
+  [r_lmb_prepare s p q original source n op alias offset reads qreads model] [r_lmb_in s p q n m op a b alias offset]
+  [let caught [r_refs [getm [getm s 0] 0] 1]] [attempt [r_lmb_observe s p op expected model] caught]
+  [if [ne [getm caught 0] nil] [[r_library_codec_diagnostic s] [let problem [getm caught 0]] [drop caught] [raise problem]]] [drop caught]
+  [if [both [eq [get64 model 16] 0] [both [eq [get64 model 24] 0] [eq [get64 model 32] 0]]] [[r_t_noaccess s]]]
+  [ret]
+ ]]
+
+ [fn r_lmb_fill v [words:m n profile] [
+  [for i 0 80 [
+   [let value 0]
+   [if [eq profile 1] [[set value r_none]]]
+   [if [eq profile 2] [[set value 9223372036854775808]]]
+   [if [both [eq profile 3] [eq i 0]] [[set value 1]]]
+   [if [both [eq profile 4] [both [ne n 0] [eq i [sub n 1]]]] [[set value 1]]]
+   [if [eq profile 5] [[set value [select [eq [rem i 2] 0] 0 r_none]]]]
+   [if [eq profile 6] [[set value [mulw [add i 1] 0x9e3779b97f4a7c15]]]]
+   [if [eq profile 7] [[set value [select [eq i 0] 0 r_none]]]]
+   [if [both [eq profile 8] [eq i 0]] [[set value r_none]]]
+   [put64 words [mul i 8] value]
+  ]] [ret]
+ ]]
+ [fn r_lmb_small v [s:m p q original:m source:m expected:m reads:m qreads:m model:m work:m] [
+  [let c [getm [getm s 0] 0]] [let values [r_l_list c '!1 [0 1 9223372036854775808 18446744073709551615]']]
+  [let factors [r_l_list c '!1 [0 1 2 9223372036854775808 18446744073709551615]']]
+  [let divisors [r_l_list c '!1 [0 1 2 3 9223372036854775807 9223372036854775808 9223372036854775809 18446744073709551614 18446744073709551615]']]
+  [let combinations 1]
+  [for n 0 3 [
+   [for acode 0 combinations [
+    [r_lmb_fill original n 0] [let av acode]
+    [for i 0 n [[put64 original [mul i 8] [r_l_at values [rem av 4]]] [set av [div av 4]]]]
+    [r_lmb_case s p q original source n 0 0 0 0 - 0 expected reads qreads model work]
+    [for bcode 0 combinations [
+     [r_lmb_fill source n 0] [let bv bcode]
+     [for i 0 n [[put64 source [mul i 8] [r_l_at values [rem bv 4]]] [set bv [div bv 4]]]]
+     [for flag 0 2 [[for op 2 4 [[r_lmb_case s p q original source n 0 op flag 0 - 0 expected reads qreads model work]]]]]
+     [r_lmb_case s p q original source n n 1 0 0 - 0 expected reads qreads model work]
+     [for fi 0 4 [[for carry_case 0 2 [
+      [r_lmb_case s p q original source n 0 5 [r_l_at factors fi] [select [eq carry_case 0] 0 r_none] - 0 expected reads qreads model work]
+     ]]]]
+    ]]
+    [for flag 0 2 [[for op 2 4 [[r_lmb_case s p q original source n 0 op flag 0 + 0 expected reads qreads model work]]]]]
+    [for fi 0 5 [[for carry_case 0 3 [
+     [let carry [select [eq carry_case 0] 0 [select [eq carry_case 1] 1 r_none]]]
+     [r_lmb_case s p q original source n 0 4 [r_l_at factors fi] carry - 0 expected reads qreads model work]
+     [r_lmb_case s p q original source n 0 5 [r_l_at factors fi] carry + 0 expected reads qreads model work]
+    ]]]]
+    [for di 0 9 [[for high_case 0 4 [
+     [let d [r_l_at divisors di]] [let high [select [eq high_case 0] 0 [select [eq high_case 1] [select [eq d 0] 0 [sub d 1]] [select [eq high_case 2] d r_none]]]]
+     [r_lmb_case s p q original source n 0 6 d high - 0 expected reads qreads model work]
+    ]]]]
+   ]] [set combinations [mul combinations 4]]
+  ]] [drop values] [drop factors] [drop divisors] [ret]
+ ]]
+ [fn r_lmb_targets v [s:m p q original:m source:m expected:m reads:m qreads:m model:m work:m] [
+  [let c [getm [getm s 0] 0]] [let sizes [r_l_list c '!1 [3 7 8 15 16 17 31 32 33 63 64 65]']]
+  [let factors [r_l_list c '!1 [0 1 2 18446744073709551615]']] [let divisors [r_l_list c '!1 [1 2 9223372036854775808 18446744073709551614 18446744073709551615]']]
+  [for ni 0 12 [[for ap 0 9 [
+   [let n [r_l_at sizes ni]] [r_lmb_fill original n ap]
+   [r_lmb_case s p q original source n 0 0 0 0 - 0 expected reads qreads model work]
+   [for bp 0 9 [
+    [r_lmb_fill source n bp]
+    [for flag 0 2 [[for op 2 4 [[r_lmb_case s p q original source n 0 op flag 0 - 0 expected reads qreads model work]]]]]
+    [r_lmb_case s p q original source n n 1 0 0 - 0 expected reads qreads model work]
+    [r_lmb_case s p q original source n 0 5 r_none r_none - 0 expected reads qreads model work]
+    [r_lmb_case s p q original source n 0 5 3 7 - 0 expected reads qreads model work]
+   ]]
+   [for fi 0 4 [[for carry_case 0 3 [
+    [r_lmb_case s p q original source n 0 4 [r_l_at factors fi] [select [eq carry_case 0] 0 [select [eq carry_case 1] 1 r_none]] - 0 expected reads qreads model work]
+   ]]]]
+   [for flag 0 2 [[for op 2 4 [[r_lmb_case s p q original source n 0 op flag 0 + 0 expected reads qreads model work]]]]]
+   [r_lmb_case s p q original source n 0 5 r_none 13 + 0 expected reads qreads model work]
+   [r_lmb_case s p q original source n 0 5 0 r_none + 0 expected reads qreads model work]
+   [r_lmb_case s p q original source n 0 6 r_none [sub r_none 1] - 0 expected reads qreads model work]
+   [if [either [eq ap 1] [eq ap 6]] [
+    [for di 0 5 [[for high_case 0 2 [
+     [let d [r_l_at divisors di]]
+     [r_lmb_case s p q original source n 0 6 d [select [eq high_case 0] 0 [sub d 1]] - 0 expected reads qreads model work]
+    ]]]]
+   ]]
+  ]]]] [drop sizes] [drop factors] [drop divisors] [ret]
+ ]]
+ [fn r_lmb_comparisons v [s:m p q original:m source:m expected:m reads:m qreads:m model:m work:m] [
+  [let c [getm [getm s 0] 0]] [let profiles [r_l_list c '!1 [0 1 3 4 6]']]
+  [for n 0 7 [[for m 0 7 [[for profile 0 5 [
+   [r_lmb_fill original n [r_l_at profiles profile]] [r_lmb_fill source m [r_l_at profiles profile]]
+   [r_lmb_case s p q original source n m 1 0 0 - 0 expected reads qreads model work]
+  ]]]]]]
+  [r_lmb_fill original 80 6]
+  [let offsets [r_l_list c '!1 [0 1 3 7]']]
+  [for oi 0 4 [[for n 0 7 [[for m 0 7 [
+   [r_lmb_case s p q original source n m 1 0 0 + [r_l_at offsets oi] expected reads qreads model work]
+  ]]]]]]
+  [r_lmb_fill original 80 0]
+  [for n 0 7 [[for m 0 7 [[r_lmb_case s p q original source n m 1 0 0 + 0 expected reads qreads model work]]]]]
+  [drop profiles] [drop offsets] [ret]
+ ]]
+ [fn r_lmb_metadata v [s:m p q original:m source:m expected:m reads:m qreads:m model:m work:m] [
+  [let c [getm [getm s 0] 0]] [let bad [r_l_list c '!1 [2305843009213693952 18446744073709551615]']]
+  [let values [r_l_list c '!1 [0 1 9223372036854775808 18446744073709551615]']]
+  [for bi 0 2 [[for op 0 7 [[for alias 0 2 [
+   [r_lmb_case s p q original source [r_l_at bad bi] 0 op [select [either [eq op 2] [eq op 3]] 1 0] 0 [ne alias 0] 0 expected reads qreads model work]
+  ]]]]]]
+  [for bi 0 2 [
+   [r_lmb_case s p q original source 0 [r_l_at bad bi] 1 0 0 - 0 expected reads qreads model work]
+   [r_lmb_case s p q original source 1 [r_l_at bad bi] 1 0 0 + 0 expected reads qreads model work]
+   [r_lmb_case s p q original source 2305843009213693951 [r_l_at bad bi] 1 0 0 - 0 expected reads qreads model work]
+  ]]
+  [for ai 0 4 [[for bi 0 4 [
+   [let a [r_l_at values ai]] [let b [r_l_at values bi]]
+   [r_lmb_case s p q original source 0 0 4 a b - 0 expected reads qreads model work]
+   [r_lmb_case s p q original source 0 0 5 a b + 0 expected reads qreads model work]
+   [r_lmb_case s p q original source 0 0 6 a b - 0 expected reads qreads model work]
+  ]]]]
+  [r_lmb_case s p q original source 2305843009213693951 0 6 0 0 - 0 expected reads qreads model work]
+  [r_lmb_case s p q original source 2305843009213693951 0 6 r_none r_none + 0 expected reads qreads model work]
+  [drop bad] [drop values] [ret]
+ ]]
+
+ [fn r_lmb_faults v [s:m p q original:m source:m expected:m reads:m qreads:m model:m work:m] [
+  [for op 0 7 [[for denial 0 [select [lt op 2] 4 5] [
+   [r_lmb_fill original 4 [select [eq op 0] 4 6]] [r_lmb_fill source 4 2]
+   [let a [select [le op 1] 0 [select [le op 3] 1 [select [eq op 6] 9223372036854775808 3]]]]
+   [let b [select [eq op 6] 9223372036854775807 [select [le op 3] 0 13]]]
+   [r_lmb_model original source 4 4 op a b - 0 expected reads qreads model work]
+   [r_lmb_prepare s p q original source 4 op - 0 reads qreads model]
+   [if [eq denial 0] [[r_l_access s p - [ge op 2]]]]
+   [if [eq denial 1] [[for byte 32 40 [[put8 [getm [r_l_region s p] 1] byte 0]]]]]
+   [if [eq denial 2] [[r_library_range_grant s p 0 24 + [ge op 2]]]]
+   [if [eq denial 4] [[r_l_access s p + -]]]
+   [r_lmb_in s p q 4 4 op a b - 0]
+   [if [eq denial 3] [[put64 [getm s 4] 0 9]]]
+   [r_library_range_fault s]
+  ]]]]
+  [for op 1 6 [
+   [if [ne op 4] [
+    [for denial 0 4 [
+     [r_lmb_fill original 4 6] [r_lmb_fill source 4 2]
+     [let a [select [le op 1] 0 [select [le op 3] 1 3]]] [let b [select [eq op 5] 13 0]]
+     [r_lmb_model original source 4 4 op a b - 0 expected reads qreads model work]
+     [r_lmb_prepare s p q original source 4 op - 0 reads qreads model]
+     [if [eq denial 0] [[r_l_access s q - -]]]
+     [if [eq denial 1] [[for byte 32 40 [[put8 [getm [r_l_region s q] 1] byte 0]]]]]
+     [if [eq denial 2] [[r_library_range_grant s q 0 24 + -]]]
+     [r_lmb_in s p q 4 4 op a b - 0]
+     [if [eq denial 3] [[put64 [getm s 4] [select [eq op 1] 32 16] 9]]]
+     [r_library_range_fault s]
+    ]]
+   ]]
+  ]]
+  [r_a_load s p original 0] [r_l_access s p - -] [r_a_load s q source 0] [r_l_access s q - -]
+  [r_lmb_in s p q 2305843009213693951 0 0 0 0 - 0] [r_library_range_fault s]
+  [r_lmb_in s p q 0 2305843009213693951 1 0 0 - 0] [r_library_range_fault s]
+  [r_lmb_in s p q 2305843009213693951 0 6 9223372036854775808 9223372036854775807 - 0] [r_library_range_fault s]
+  [ret]
+ ]]
+ [fn r_lmb_anchor v [s:m original:m source:m expected:m reads:m qreads:m model:m work:m] [
+  [r_lmb_fill original 2 0] [r_lmb_fill source 2 0]
+  [put64 original 0 r_none] [put64 original 8 r_none] [put64 source 0 1]
+  [r_lmb_model original source 2 0 2 0 0 - 0 expected reads qreads model work]
+  [r_l_need s [both [eq [get64 model 8] 1] [both [eq [r_l_at expected 0] 0] [eq [r_l_at expected 1] 0]]] 0 'independent two-word addition lost its full carry chain']
+  [put64 original 0 7] [put64 original 8 11]
+  [r_lmb_model original source 2 0 3 1 0 + 0 expected reads qreads model work]
+  [r_l_need s [both [eq [get64 model 8] 1] [both [eq [r_l_at expected 0] r_none] [eq [r_l_at expected 1] r_none]]] 0 'independent equal-view borrow chain differs']
+  [r_lmb_model original source 2 0 5 r_none 13 + 0 expected reads qreads model work]
+  [r_l_need s [both [eq [get64 model 8] 11] [both [eq [r_l_at expected 0] 13] [eq [r_l_at expected 1] 7]]] 0 'independent aliased MAX-factor MAC did not shift the original words']
+  [put64 original 0 r_none] [put64 original 8 r_none]
+  [r_lmb_model original source 2 0 4 r_none r_none - 0 expected reads qreads model work]
+  [r_l_need s [both [eq [get64 model 8] r_none] [both [eq [r_l_at expected 0] 0] [eq [r_l_at expected 1] 0]]] 0 'independent maximum scale/carry identity differs']
+  [r_lmb_model original source 2 0 6 r_none [sub r_none 1] - 0 expected reads qreads model work]
+  [r_lmb_divcheck s original 2 r_none [sub r_none 1] expected [get64 model 8] work]
+  [r_l_need s [both [eq [get64 model 8] [sub r_none 1]] [both [eq [r_l_at expected 0] r_none] [eq [r_l_at expected 1] r_none]]] 0 'independent high-word division identity differs']
+  [put64 original 0 0]
+  [r_lmb_model original source 1 0 6 9223372036854775808 9223372036854775807 - 0 expected reads qreads model work]
+  [r_lmb_divcheck s original 1 9223372036854775808 9223372036854775807 expected [get64 model 8] work]
+  [r_l_need s [both [eq [get64 model 8] 0] [eq [r_l_at expected 0] [sub r_none 1]]] 0 'independent high-bit divisor anchor differs']
+  [r_lmb_model original source 0 0 5 0 r_none + 0 expected reads qreads model work]
+  [r_l_need s [both [eq [get64 model 0] 0] [both [eq [get64 model 8] r_none] [eq [get64 model 32] 0]]] 0 'independent empty MAC did not preserve the incoming carry']
+  [put64 original 0 9] [put64 original 8 0] [put64 original 16 11]
+  [r_lmb_model original source 3 0 0 0 0 - 0 expected reads qreads model work]
+  [r_l_need s [both [eq [get64 model 8] 3] [both [eq [get8 reads 0] 0] [both [eq [get8 reads 1] 0] [eq [get8 reads 2] 1]]]] 0 'independent high-to-low used model inspected lower answered words'] [ret]
+ ]]
+ [fn r_lmb_word_controls v [s:m] [
+  [let c [getm [getm s 0] 0]] [let work [r_refs c 8]] [for i 0 8 [[putm work i [r_alloc c 16]]]]
+  [let edges [r_l_list c '!1 [0 1 2 3 255 256 65535 65536 4294967295 4294967296 4294967297 9223372036854775807 9223372036854775808 18446744073709551613 18446744073709551614 18446744073709551615]']]
+  [r_library_arithmetic_model_controls c work] [r_library_arithmetic_word s edges work]
+  [drop edges] [for i 0 8 [[drop [getm work i]]]] [drop work] [ret]
+ ]]
+ [fn r_lmb_controls v [s:m] [
+  [let c [getm [getm s 0] 0]] [let p [r_l_words s 82 + 0]] [let q [r_l_words s 82 + 0]]
+  [let original [r_alloc c 640]] [let source [r_alloc c 640]] [let expected [r_alloc c 640]]
+  [let reads [r_alloc c 80]] [let qreads [r_alloc c 80]] [let model [r_alloc c 48]] [let work [r_refs c 7]]
+  [for i 0 7 [[putm work i [r_alloc c [select [either [lt i 3] [eq i 6]] 2176 [select [eq i 3] 8 40]]]]]]
+  [r_lmb_anchor s original source expected reads qreads model work]
+  [r_lmb_small s p q original source expected reads qreads model work] [r_lmb_targets s p q original source expected reads qreads model work]
+  [r_lmb_comparisons s p q original source expected reads qreads model work] [r_lmb_metadata s p q original source expected reads qreads model work]
+  [r_lmb_faults s p q original source expected reads qreads model work]
+  [drop original] [drop source] [drop expected] [drop reads] [drop qreads] [drop model] [for i 0 7 [[drop [getm work i]]]] [drop work] [ret]
+ ]]
+ [fn r_lmb_structure v [owner:m] [
+  [let c [getm owner 0]] [let roots 0]
+  [for index 0 [r_refvec_len [getm owner 1]] [
+   [let part [r_refvec_get c [getm owner 1] index]] [let root [r_bytes_equal [getm part 0] 'numbers/limbs.trame']]
+   [if root [[set roots [add roots 1]]]]
+   [let parser [getm part 2]] [let imports 0] [let row [r_node_get parser [r_field parser [r_root parser] 'decls'] 32]]
+   [while [ne row 0] [
+    [let tag [r_text parser [r_child parser row 0]]]
+    [r_need c [either [r_bytes_equal tag 'fn'] [both root [r_bytes_equal tag 'import']]] r_divergence index [r_node_get parser row 8] 'limb subjects contain an unexpected declaration']
+    [if [r_bytes_equal tag 'import'] [
+     [let name [r_name parser [r_child parser row 1]]] [let contract [r_name parser [r_child parser row 3]]] [let bit 0]
+     [if [both [r_bytes_equal name 'carrying_add'] [r_bytes_equal contract 'carrying_add_contract']] [[set bit 1]]]
+     [if [both [r_bytes_equal name 'borrowing_sub'] [r_bytes_equal contract 'borrowing_sub_contract']] [[set bit 2]]]
+     [if [both [r_bytes_equal name 'carrying_mul_add'] [r_bytes_equal contract 'carrying_mul_add_contract']] [[set bit 4]]]
+     [r_need c [both [ne bit 0] [eq [and imports bit] 0]] r_divergence index [r_node_get parser row 8] 'limbs duplicates or changes a Word provider contract']
+     [set imports [or imports bit]]
+    ]] [set row [r_node_get parser row 56]]
+   ]] [r_need c [eq imports [select root 7 0]] r_divergence index 0 'limb import set differs']
+  ]] [r_need c [eq roots 1] r_divergence roots 0 'limb root missing or duplicated'] [ret]
+ ]]
+ [fn r_library_limbs v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'numbers/word.trame\' \'numbers/limbs.trame\']']] [r_t_contracts owner] [r_lmb_structure owner]
+  [let word [r_t_session owner 'numbers/word.trame']] [r_lmb_word_controls word] [r_l_drop word]
+  [let root [r_t_session owner 'numbers/limbs.trame']] [r_lmb_word_controls root] [r_lmb_controls root] [r_l_drop root]
+  [r_t_report owner 'limbs-controls'] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

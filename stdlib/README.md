@@ -48,7 +48,8 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Shift counts](numbers/SHIFTS.md) | Count checks, exact and wrapping shifts, signed distances and two-word funnels | [shifts](numbers/shifts.trame) |
 | [Numbers](numbers/README.md) | Signed and unsigned checked arithmetic, saturation, rounding, integer roots, rotations, bit fields | [scalar](numbers/scalar.trame), [bits](numbers/bits.trame) |
 | [Fixed point](numbers/FIXED.md) | Signed multiply-divide, exact rescaling, decimal arithmetic and text with nine rounding policies | [fixed](numbers/fixed.trame) |
-| [Exact arithmetic](numbers/ARITHMETIC.md) | Carry and borrow chains, wide multiply/divide, signed rounding, combinations and rational operations | [limbs](numbers/word.trame), [division](numbers/division.trame), [counts](numbers/combinatorics.trame), [ratios](numbers/ratio.trame) |
+| [Multiword arithmetic](numbers/LIMBS.md) | Compare magnitudes, chain addition and subtraction, scale, accumulate and divide without allocation | [limbs](numbers/limbs.trame) |
+| [Exact arithmetic](numbers/ARITHMETIC.md) | Carry and borrow chains, wide multiply/divide, signed rounding, combinations and rational operations | [word](numbers/word.trame), [division](numbers/division.trame), [counts](numbers/combinatorics.trame), [ratios](numbers/ratio.trame) |
 | [Months and annual rules](time/RECURRENCE.md) | Date ordinals, shifts, indexed weekdays and decoded annual transitions | [recurrence](time/recurrence.trame) |
 | [TZif windows](time/TZIF.md) | Validate a finite zone history from bytes, size and fill explicit transition arrays | [tzif](time/tzif.trame) |
 | [Zone transitions](time/ZONE.md) | UTC windows, local gaps and folds, ordered batch offsets over a caller-pinned schedule | [zone](time/zone.trame) |
@@ -107,6 +108,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Message catalogs](locale/README.md) | Validate revision-zero MO bytes under row and length quotas, then borrow translations by key and form | [binary fields](locale/mo.trame), [lookup](locale/translations.trame) |
 | [Decimal grouping](text/GROUPING.md) | Explicit primary, repeated and minimum group sizes, UTF-8 separator, canonical read/write | [grouping](text/grouping.trame) |
 | [Exact variance and frequencies](algorithms/MOMENTS.md) | Merge u32 moments, return sample or population variance as a fraction, count modes and histogram bins | [moments](algorithms/moments.trame) |
+| [Frequency weights](algorithms/FREQUENCY.md) | Exact weighted mean, source row at a repeated rank and inclusive quantiles without expanding rows | [frequency](algorithms/frequency.trame) |
 | [Order statistics](algorithms/STATISTICS.md) | Nth selection, smallest k, exact quantiles, median, mean and checked product/dot | [select](algorithms/select.trame), [fold](algorithms/fold.trame) |
 | [Word search](algorithms/OCCURRENCES.md) | Directional scans, repeated values and scratch-free contiguous matches | [occurrences](algorithms/occurrences.trame) |
 | [Sequence matching](algorithms/SEQUENCES.md) | Earliest witnesses, stable partition, common subsequences and runs, budgeted edit distance | [subsequence](algorithms/subsequence.trame), [distance](algorithms/distance.trame) |

@@ -2,6 +2,8 @@
 
 In these modules `p,c,n` means an aligned pointer to u64 words, capacity in **words**, and initialized live length. Require n ≤ c ≤ 2⁶¹−1. Only the live prefix is accessed. Lengths, scalars and payloads are u64. Import `NAME procedure NAME_contract`. All results begin with a u16 status. Invalid metadata (**3**) precedes an empty sample or out-of-range request (**1**). Both refuse **before any access**. Arithmetic overflow (**4**) may read a prefix. All refusals return zero payloads and leave memory unchanged. Missing rights or uninitialized reads are faults, not refusals.
 
+For nonnegative integer frequencies see [weighted observations](FREQUENCY.md). The ordered queries there use read-only slices, not in-place selection.
+
 ## [Selection](select.trame)
 
 Supply read/write access. Each success permutes the multiset in place, not stably. Include [sort](sort.trame) first: only `sort_u64` and its dependencies are required. No recursion, heap or caller scratch.

@@ -57,7 +57,7 @@ Reproduce by name, not page line number: take the three Rust sections through th
 * **A06** Move overlapping slices both ways. Test size overflow before pointer formation, real alignment, read-before-init and untouched tails.
 * **A07** Use a caller arena with a checkpoint. Force failure halfway, reverse only completed acquisitions, reject stale or duplicate releases.
 * **A08** Check every input at small widths and the limits at large widths. Require separate checked, wrapping and saturating names.
-* **A09** Use exact rationals as a reference where possible. Pin rounding, signed zero, NaN and subnormal policy before accepting approximate math.
+* **A09** Record [full carry chains](numbers/LIMBS.md) across empty and aliased slices. Use exact rationals as a reference where possible. Pin rounding, signed zero, NaN and subnormal policy before accepting approximate math.
 * **A10** Replay versioned state and draw counts. Check small finite distributions exactly and rejection boundaries, not only histograms. Keep entropy separate.
 * **A11** Compose a window, filter and zip. Check zero step, unequal exhaustion and early stop without reading the next element. [Iterator, views and itertools porting index](algorithms/PORTING.md).
 * **A12** Require a valid partition or check it explicitly. Return both ends of a duplicate run; an absent key identifies an insertion point.
@@ -65,7 +65,7 @@ Reproduce by name, not page line number: take the three Rust sections through th
 * **A14** Compare against a simple sorted model. Check stability, permutation, equal-heavy inputs, worst-case work and short scratch refusal.
 * **A15** Compare exact sums and products before narrowing. Specify intermediate vs final overflow, empty identities and prefix mutation on failure.
 * **A16** Test multiplicities, stable side effects and early mismatch on unequal inputs. Prove declared output and scratch bounds before writing.
-* **A17** State weighting, missing samples, tie interpolation and denominator policy. Test invalid shape, zero variance and merge of partial aggregates.
+* **A17** Compare [integer frequencies](algorithms/FREQUENCY.md) against literal repetition, including zeros, ties and unreduced denominators. Test invalid shape, zero variance and merge of partial aggregates.
 
 ## B · Collections and graph workloads
 

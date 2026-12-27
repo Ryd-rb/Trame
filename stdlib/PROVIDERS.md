@@ -61,6 +61,8 @@ By contrast, `json_pointer` resolves a path against a document. It needs all fiv
 | [locale/translations](locale/translations.trame) | `mo_lookup` `mo_translate` `mo_validate` | `binary/endian` `bytes/search` `locale/mo` |
 | [locale/mo](locale/mo.trame) | `mo_entry` `mo_header` | `binary/endian` |
 | [locale/mo](locale/mo.trame) | `mo_form` | `bytes/search` |
+| [numbers/limbs](numbers/limbs.trame) | `limb_add` `limb_mac` `limb_scale` `limb_sub` | `numbers/word` |
+| [numbers/limbs](numbers/limbs.trame) | `limb_compare` `limb_div` `limb_used` | — |
 | [packages/features](packages/features.trame) | `feature_conflict` `feature_plan` `feature_ready` `feature_why` | `algorithms/dense` |
 | [protocol/frames](protocol/frames.trame) | `frame_peek` `frame_prefix` | `binary/endian` |
 | [protocol/response](protocol/response.trame) | `http_response` | `protocol/chunks` `protocol/http` |
