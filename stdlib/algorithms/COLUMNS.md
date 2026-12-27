@@ -33,4 +33,21 @@ No writes on ordinary refusals.
 
 Each binary cut halves its active interval. The equal range starts the second search at the first cut. The batch validates the query order once, advances a row cursor only forward, and reuses the last two cuts for adjacent equal queries. For a distinct next query, no row before the preceding upper cut can be a match. Advancing costs at most n row steps; rechecking a boundary costs at most a constant per query. That gives O(n + m) time instead of m independent O(log(n + 1)) searches. **A sparse batch can still read more keys.** All paths use constant auxiliary space.
 
+## When does the sweep pay off?
+
+On 1024 rows, the batch took **more** evaluator work for two widely spaced queries but **less** for 1024 dense ones. Each cell below is the sum of independent single-range calls **/** one batch, in logical source ticks. Both paths checked every answer. These are not native timings or a general crossover rule.
+
+| Rows | Queries | Input | Ascending | Descending |
+|---:|---:|---|---:|---:|
+| 32 | 2 | Extremes | 406 / 603 | 472 / 607 |
+| 32 | 32 | Dense pairs | 6364 / 1864 | 7948 / 1939 |
+| 32 | 32 | Repeated | 7200 / 1498 | 7200 / 1483 |
+| 1024 | 2 | Extremes | 736 / 15483 | 802 / 15487 |
+| 1024 | 1024 | Dense pairs | 384708 / 58909 | 474776 / 61459 |
+| 1024 | 128 | Repeated | 56960 / 12475 | 56960 / 12490 |
+
+Run `library_cases library-columns-work stdlib`. Row i uses column 1 of stride 3, with key floor(i/3). The query vectors contain 0 and n, floor(j/2) for query index j, or the same key floor(n/6) throughout. Reverse both sequences for descending. Each call has a million ticks of fuel. The batch pays for checking the query order and writing the result. The single-call totals **do not** include caller-side stores. Neither includes setup, independent references or result checking.
+
+For the measured sources, a single range selected four functions (3177 source bytes) with no store. A batch selected six (7362 source bytes) and no binary-cut code. These are source projections, not executable sizes.
+
 [Native caller](../../bootstrap/verify/cases/columns.trame) · [independent controls](../../bootstrap/recovery/trame/library_columns_controls.trame) (`library-columns stdlib`).

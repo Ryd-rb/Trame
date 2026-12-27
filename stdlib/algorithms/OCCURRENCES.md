@@ -31,4 +31,21 @@ For nonempty patterns that fit, use [Crochemore and Perrin’s Two-Way method](h
 
 The critical cut justifies the skipped starts. The remembered prefix avoids rescanning long periodic overlaps. Work is linear in the window plus needle lengths, with constant extra words. A scratch-free word search does not imply the same cost as an indexed search over many different queries.
 
+## Cost of overlap
+
+Each cell is one greedy call **/** one overlapping call in logical source ticks. Work includes needle preparation. On the 1024-word alternating case with a seven-word needle, overlap reports **509** matches instead of **128**. On a near miss, the two modes did the same work.
+
+| Words | Needle | Only the last window matches | Alternating | Absent |
+|---:|---:|---:|---:|---:|
+| 64 | 7 | 2308 / 2308 | 1779 / 2220 | 2187 / 2187 |
+| 64 | 32 | 3658 / 3658 | 2763 / 3138 | 3087 / 3087 |
+| 256 | 7 | 8068 / 8068 | 6123 / 8076 | 7947 / 7947 |
+| 256 | 128 | 14602 / 14602 | 10827 / 12402 | 12303 / 12303 |
+| 1024 | 7 | 31108 / 31108 | 23499 / 31500 | 30987 / 30987 |
+| 1024 | 512 | 58378 / 58378 | 43083 / 49458 | 49167 / 49167 |
+
+Run `library_cases library-occurrences-work stdlib`. The first case uses all sevens except the last word of each input, a nine. The absent case uses the same needle against only sevens. Alternating inputs start at zero and alternate with the largest u64. The cut starts at 1 between inaccessible outer words. Each call has 4194304 ticks of fuel. Setup, independent direct comparisons and result consumption are outside the counts. These examples do not prove the work bound or predict native time.
+
+For the measured sources, a count selected just three functions (1648 source bytes). The pattern call selected eight (9226 source bytes); neither contained a store. These are source projections, not executable sizes.
+
 [Native caller](../../bootstrap/verify/cases/occurrences.trame) · [independent controls](../../bootstrap/recovery/trame/library_occurrences_controls.trame) (`library-occurrences stdlib`).
