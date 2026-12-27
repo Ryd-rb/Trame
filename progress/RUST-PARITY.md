@@ -366,7 +366,8 @@ with incremental edits; qualify clean builds and releases separately.
 
 **Development path:** [Application proofs](../proofs/systems/README.md)
 bind scalar intervals, [exact affine results across calls](../proofs/systems/README.md#exact-results-across-calls),
-known-bit bounds, [countdown induction](../proofs/systems/loops/),
+known-bit bounds, [guarded differences](../proofs/systems/difference/)
+with exact distance and excess contracts, [countdown induction](../proofs/systems/loops/),
 [rank and sorted-multiset contracts](../proofs/systems/ordering/) for
 two to four input words, a single-buffer guarded store and a
 [two-task channel handoff](../proofs/systems/handback/) to original

@@ -1,0 +1,143 @@
+!s2 (name DifferencePaths decls [
+ [fn dx_trace_next m [s:m trace:m word arm] [[let out [r_alloc [getm s 0] [add [len trace] 16]]] [copy out 0 trace 0 [len trace]] [put64 out [len trace] word] [put64 out [add [len trace] 8] arm] [return out]]]
+ [fn dx_site v [s:m fi instruction:m value:m] [
+  [let c [getm s 0]] [let out [getm s 5]] [r_buffer_text c out ' [step'] [for i 0 4 [[r_buffer_byte c out 32] [r_buffer_nat c out [get64 [getm s 8] [mul i 8]]]]]
+  [r_buffer_byte c out 32] [r_buffer_nat c out [get64 [getm instruction 0] r_ins_word]] [r_buffer_byte c out 32] [r_buffer_nat c out [get64 [getm instruction 0] r_ins_opcode]]
+  [r_buffer_byte c out 32] [if [eq value nil] [[r_buffer_byte c out 126]] [[dx_scope_value s out fi value]]] [r_buffer_byte c out 93] [ret]
+ ]]
+ [fn dx_record v [s:m fi constraints:m value:m trace:m ticks selection] [
+  [let c [getm s 0]] [let list [getm s 7]] [ao_need s [lt [r_refvec_len list] 64] 'difference:64 complete path/mode budget exhausted']
+  [let record [r_refs c 8]] [let fields [r_alloc c 48]] [put64 fields 0 fi] [put64 fields 8 [r_refvec_len list]] [put64 fields 16 ticks] [put64 fields 24 selection]
+  [putm record 0 fields] [putm record 1 [r_bytes_copy c trace 0 [len trace]]] [putm record 2 [dx_constraints_copy s constraints]] [putm record 3 [dx_copy s value]] [r_refvec_push c list record] [ret]
+ ]]
+ [fn dx_result_case v [s:m fi constraints:m value:m difference:m trace:m ticks positive:b selection] [
+  [let info [getm [getm s 3] fi]] [let kind [get64 [getm info 0] 0]] [let expected nil]
+  [dx_sign s fi constraints difference positive]
+  [if positive [[set expected [dx_copy s difference]]] [
+   [let zero [dx_value s [get64 [getm info 0] 32] [dx_n s fi] [ao_small s 0]]]
+   [if [eq kind 1] [[set expected [dx_binary s zero difference + 1]]] [[set expected [dx_copy s zero]]]] [dx_drop zero]
+  ]]
+  [dx_equal s fi constraints value expected] [dx_record s fi constraints value trace ticks selection] [dx_drop expected] [ret]
+ ]]
+ [fn dx_return v [s:m fi constraints:m value:m trace:m ticks] [
+  [let c [getm s 0]] [let info [getm [getm s 3] fi]] [let fields [getm info 0]] [let kind [get64 fields 0]]
+  [let full [ao_full s [get64 fields 32]]] [dx_enclose s fi constraints value full 'return-original-type'] [ao_drop full]
+  [if [eq kind 0] [[dx_enclose s fi constraints value [getm info 2] 'return-box'] [dx_record s fi constraints value trace ticks 0] [ret]]]
+  [let constant [dx_neg s [getm info 3]]] [let difference [dx_value s [get64 fields 32] [dx_n s fi] constant]]
+  [put64 [getm difference 1] [mul [get64 fields 16] 8] 1] [put64 [getm difference 1] [mul [get64 fields 24] 8] [bits u64 [sub [cast i64 0] [cast i64 1]]]]
+  [let matrix [dx_matrix s fi constraints]]
+  [if [not [dx_feasible s fi matrix]] [
+   [put64 [getm s 6] 40 1] [dx_goal_begin s 'missing-original-path-witness'] [r_buffer_text c [getm s 4] '[[] [] -]]']
+   [dx_record s fi constraints value trace ticks 0] [dx_matrix_drop matrix] [dx_drop difference] [ret]
+  ]]
+  [let bounds [dx_bounds s fi matrix difference]] [let zero [ao_small s 0]]
+  [if [ao_le s [getm bounds 1] zero] [[dx_result_case s fi constraints value difference trace ticks - 1]] [
+   [if [ao_le s zero [getm bounds 0]] [[dx_result_case s fi constraints value difference trace ticks + 2]] [
+    [let literal [dx_value s [get64 fields 32] [dx_n s fi] [ao_small s 0]]] [let condition [dx_compare s difference literal 25]] [dx_partition s fi constraints condition]
+    [for arm 0 2 [
+     [let next [dx_constraints_copy s constraints]] [let edge [getm [getm condition 3] 2]]
+     [dx_push s next [select [eq arm 0] [dx_c_copy s edge] [dx_complement s edge]]]
+     [dx_guard s fi next condition [eq arm 0]] [dx_result_case s fi next value difference trace ticks [eq arm 1] [add 3 arm]] [dx_constraints_drop s next]
+    ]]
+    [dx_drop condition] [dx_drop literal]
+   ]]
+  ]]
+  [drop zero] [dx_bounds_drop bounds] [dx_matrix_drop matrix] [dx_drop difference] [ret]
+ ]]
+ [fn dx_closed_comparison v [s:m fi constraints:m a:m b:m op truth:b] [
+  [let c [getm s 0]] [let out [getm s 4]] [dx_begin s fi constraints 'closed-comparison']
+  [if [eq op 24] [
+   [if truth [[r_buffer_text c out '[and [le '] [dx_term s out fi a] [r_buffer_byte c out 32] [dx_term s out fi b] [r_buffer_text c out '] [le '] [dx_term s out fi b] [r_buffer_byte c out 32] [dx_term s out fi a] [r_buffer_text c out ']]']] [
+    [let less [not [ao_le s [getm b 2] [getm a 2]]]] [r_buffer_text c out '[lt '] [dx_term s out fi [select less a b]] [r_buffer_byte c out 32] [dx_term s out fi [select less b a]] [r_buffer_byte c out 93]
+   ]]
+  ] [
+   [r_buffer_text c out [select [select truth [eq op 23] [eq op 25]] '[lt ' '[le ']] [dx_term s out fi [select truth a b]] [r_buffer_byte c out 32] [dx_term s out fi [select truth b a]] [r_buffer_byte c out 93]
+  ]]
+  [dx_end s] [ret]
+ ]]
+ [fn dx_call v [s:m fi instruction:m env:m constraints:m] [
+  [let c [getm s 0]] [let meta [getm instruction 0]] [let target [get64 meta r_ins_qualifier]] [let types [getm [r_function [getm s 2] target] 3]] [let n [div [len types] 8]]
+  [let arguments [r_alloc c [mul n 16]]] [let domains [getm [getm [getm s 3] target] 1]]
+  [for i 0 n [
+   [let value [dx_operand s fi [getm instruction 3] i env]] [ao_need s [dx_constant value] 'difference: console calls must have independently known literal arguments']
+   [dx_enclose s fi constraints value [getm domains i] 'literal-call-precondition'] [let cell [slice arguments [mul i 16] 16]] [r_p_residue [getm s 1] [getm value 2] [r_type_width [get64 types [mul i 8]]] cell] [drop cell] [dx_drop value]
+  ]]
+  [let empty [r_refvec c 0 0]] [let witness nil] [let constant [ao_small s 0]]
+  [if [dx_admit s target arguments empty] [
+   [set witness [dx_vm s target arguments]]
+   [if [eq [get64 [getm witness 0] 16] 1]
+    [
+     [drop constant]
+     [set constant [ao_from_bits s [get64 [getm witness 1] 0] [get64 [getm witness 1] 8] [get64 [getm [r_function [getm s 2] target] 4] 0]]]
+    ]
+    [[put64 [getm s 6] 24 1]]
+   ]
+  ] [
+   [let rootargs [r_alloc c 0]] [set witness [dx_vm s fi rootargs]] [drop rootargs] [put64 [getm s 6] 24 1]
+  ]]
+  [let value [dx_value s [get64 [getm [r_function [getm s 2] target] 4] 0] [dx_n s fi] constant]] [putm env [get64 meta r_ins_destination] value] [dx_site s fi instruction value]
+  [if [ne witness nil] [[dx_vm_drop witness]]] [r_refvec_drop empty] [drop arguments] [ret]
+ ]]
+ [fn dx_step v [s:m fi instruction:m env:m constraints:m] [
+  [let meta [getm instruction 0]] [let op [get64 meta r_ins_opcode]] [if [eq op 33] [[dx_call s fi instruction env constraints] [ret]]]
+  [let a [dx_operand s fi [getm instruction 3] 0 env]] [let b nil] [let result nil]
+  [if [ge [get64 meta r_ins_arguments] 2] [[set b [dx_operand s fi [getm instruction 3] 1 env]]]]
+  [if [either [eq op 8] [eq op 9]] [
+   [set result [dx_binary s a b [eq op 9] 1]] [dx_identity s fi constraints result a b op]
+  ] [
+   [if [eq op 29] [
+    [ao_need s [eq [get64 [getm a 0] 8] 0] 'difference: checked cast requires integer provenance'] [set result [dx_copy s a]] [put64 [getm result 0] 0 [get64 meta r_ins_qualifier]] [dx_identity s fi constraints result a nil 29]
+   ] [
+    [if [eq op 26] [
+     [ao_need s [eq [get64 [getm a 0] 8] 2] 'difference: select is installed only for known console Boolean values'] [let other [dx_operand s fi [getm instruction 3] 2 env]]
+     [set result [dx_copy s [select [eq [get64 [getm a 0] 16] 1] b other]]] [dx_drop other]
+    ] [
+     [ao_need s [either [either [eq op 23] [eq op 25]] [eq op 24]] 'difference: unsupported scalar transition']
+     [if [eq [get64 [getm a 0] 8] 2] [[let next [dx_value s 5 [dx_n s fi] [ao_small s [get64 [getm a 0] 16]]]] [dx_drop a] [set a next]]]
+     [if [eq [get64 [getm b 0] 8] 2] [[let next [dx_value s 5 [dx_n s fi] [ao_small s [get64 [getm b 0] 16]]]] [dx_drop b] [set b next]]]
+     [set result [dx_compare s a b op]]
+     [if [eq [get64 [getm result 0] 8] 2] [[dx_closed_comparison s fi constraints a b op [eq [get64 [getm result 0] 16] 1]]]]
+    ]]
+   ]]
+  ]]
+  [if [eq [get64 [getm result 0] 8] 0] [[let full [ao_full s [get64 [getm result 0] 0]]] [dx_enclose s fi constraints result full 'original-intermediate-bound'] [ao_drop full]]]
+  [putm env [get64 meta r_ins_destination] result] [dx_site s fi instruction result] [dx_drop a] [dx_drop b] [ret]
+ ]]
+ [fn dx_walk v [s:m fi bi parameters:m constraints:m trace:m visited:m depth ticks] [
+  [ao_need s [lt depth 64] 'difference: path depth budget exhausted'] [ao_need s [eq [get8 visited bi] 0] 'difference: a source cycle was not eliminated'] [put8 visited bi 1]
+  [let c [getm s 0]] [let f [r_function [getm s 2] fi]] [let block [r_block [getm s 2] f bi]] [let env [r_refs c [get64 [getm block 0] r_block_registers]]]
+  [for i 0 [len parameters] [[putm env i [dx_copy s [getm parameters i]]]]]
+  [let prefix [get64 [getm s 18] 0]] [ao_need s [lt prefix 256] 'difference: symbolic prefix budget exhausted'] [put64 [getm s 18] 0 [add prefix 1]]
+  [put64 [getm s 8] 0 fi] [put64 [getm s 8] 8 bi] [put64 [getm s 8] 24 prefix]
+  [let out [getm s 5]] [r_buffer_text c out ' [prefix '] [r_buffer_nat c out prefix] [r_buffer_byte c out 32] [r_buffer_nat c out fi] [r_buffer_byte c out 32] [r_buffer_nat c out bi] [r_buffer_text c out ' hypotheses ['] [dx_hypotheses s out fi constraints] [r_buffer_text c out ']]']
+  [let instructions [getm block 3]] [let count [r_refvec_len instructions]]
+  [for ii 0 [sub count 1] [[put64 [getm s 8] 16 ii] [dx_step s fi [r_refvec_get c instructions ii] env constraints] [set ticks [add ticks 1]]]]
+  [put64 [getm s 8] 16 [sub count 1]] [let term [r_refvec_get c instructions [sub count 1]]] [let op [get64 [getm term 0] r_ins_opcode]] [set ticks [add ticks 1]] [dx_site s fi term nil]
+  [if [eq op 3] [
+   [let value [dx_operand s fi [getm term 3] 0 env]] [ao_need s [eq [get64 [getm value 0] 8] 0] 'difference: return must be an integer expression over original inputs'] [dx_return s fi constraints value trace ticks] [dx_drop value]
+  ] [
+   [let condition nil]
+   [if [eq op 5] [[let operand [dx_operand s fi [getm term 3] 0 env]] [set condition [dx_condition s fi operand]] [dx_drop operand] [dx_partition s fi constraints condition]]]
+   [for arm 0 [r_refvec_len [getm term 4]] [
+    [put64 [getm s 8] 0 fi] [put64 [getm s 8] 8 bi] [put64 [getm s 8] 16 [sub count 1]] [put64 [getm s 8] 24 prefix]
+    [let nextconstraints [dx_constraints_copy s constraints]]
+    [if [eq op 5] [[let edgec [getm [getm condition 3] 2]] [dx_push s nextconstraints [select [eq arm 0] [dx_c_copy s edgec] [dx_complement s edgec]]] [dx_guard s fi nextconstraints condition [eq arm 0]]]]
+    [let edge [r_refvec_get c [getm term 4] arm]] [let operands [getm edge 1]] [let next [r_refs c [div [len operands] 32]]]
+    [for i 0 [len next] [[putm next i [dx_operand s fi operands i env]]]]
+    [r_buffer_text c out ' [transfer '] [r_buffer_nat c out prefix] [r_buffer_byte c out 32] [r_buffer_nat c out arm] [r_buffer_byte c out 32] [r_buffer_nat c out [get64 [getm edge 0] 0]] [r_buffer_text c out ' values [']
+    [for i 0 [len next] [[if [gt i 0] [[r_buffer_byte c out 32]]] [dx_scope_value s out fi [getm next i]]]] [r_buffer_text c out ']]']
+    [let nexttrace [dx_trace_next s trace [get64 [getm term 0] r_ins_word] arm]]
+    [dx_walk s fi [get64 [getm edge 0] 0] next nextconstraints nexttrace visited [add depth 1] ticks]
+    [drop nexttrace] [dx_env_drop next] [dx_constraints_drop s nextconstraints]
+   ]]
+   [dx_drop condition]
+  ]]
+  [dx_env_drop env] [put8 visited bi 0] [ret]
+ ]]
+ [fn dx_function v [s:m fi] [
+  [let c [getm s 0]] [let f [r_function [getm s 2] fi]] [let n [dx_n s fi]] [let parameters [r_refs c n]] [let constraints [r_refvec c 0 32]]
+  [for i 0 n [[let value [dx_value s [get64 [getm f 3] [mul i 8]] n [ao_small s 0]]] [put64 [getm value 1] [mul i 8] 1] [putm parameters i value]]]
+  [let visited [r_alloc c [r_refvec_len [getm f 6]]]] [let trace [r_alloc c 0]] [dx_walk s fi 0 parameters constraints trace visited 0 0]
+  [drop trace] [drop visited] [dx_env_drop parameters] [dx_constraints_drop s constraints] [ret]
+ ]]
+])
