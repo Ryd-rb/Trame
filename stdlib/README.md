@@ -53,6 +53,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Direct-call policies](algorithms/WALK.md) | Resumable map/filter, stable compaction and early-stop folds with replaceable providers | [walk](algorithms/walk.trame), [policies](algorithms/policy.trame) |
 | [Ranges and reductions](algorithms/README.md#ranges-and-reductions) | Chunk and window bounds, strict zip, checked sums, differences, extrema indices and progression fill | [views](algorithms/views.trame), [reduce](algorithms/reduce.trame) |
 | [Slice algorithms](algorithms/README.md) | Equal ranges, sorted prefix, reverse, rotate, adjacent deduplication, next permutation and in-place sort | [bounds](algorithms/bounds.trame), [sequence](algorithms/sequence.trame), [sort](algorithms/sort.trame) |
+| [Stable multi-key order](algorithms/RADIX.md) | Strided columns and incoming tie order, constant digits skipped | [radix](algorithms/radix.trame) |
 | [Indirect order](algorithms/INDIRECT.md) | Stable row indices, top k, rank, selection, validation and keyed lookup | [indirect](algorithms/indirect.trame) |
 | [Strided matrices](algorithms/MATRIX.md) | Validate views, transpose, broadcast, reverse axes and multiply by a vector with a checked prefix | [matrix](algorithms/matrix.trame) |
 | [Modern Hangul](text/HANGUL.md) | Split syllables, combine jamo and compose pairs without tables | [hangul](text/hangul.trame) |
@@ -83,6 +84,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Scoped polling](tasks/SCOPE.md) | Explicit wake and cancellation, bounded dispatch, pending, fail-fast and retirement | [scope](tasks/scope.trame) |
 | [Work planning](algorithms/WORK.md) | Balanced and cyclic partitions, fixed reduction trees and compatible task masks | [work](algorithms/work.trame) |
 | [Diagnostics](diagnostics/README.md) | UTF-8/16 and scalar positions, threshold and redaction, bounded JSON event lines | [coordinates](diagnostics/source.trame), [events](diagnostics/event.trame) |
+| [Bounded pair scans](algorithms/PAIRS.md) | Zip, unzip and filter by selector, with resumable item budgets | [pairs](algorithms/pairs.trame) |
 | [Combination ranks](algorithms/CHOICES.md) | Jump to or rank a choice, with or without replacement, even for wide counts | [choices](algorithms/choices.trame) |
 | [Positional permutations](algorithms/PERMUTE.md) | Direct placement, ranking, lexicographic advance and bit packing | [masks](numbers/mask.trame), [permutations](algorithms/permute.trame) |
 | [Scatter and gather](io/VECTORS.md) | Validate, locate and transfer logical byte ranges without hidden storage | [vectors](io/vectors.trame) |

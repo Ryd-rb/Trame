@@ -14,6 +14,8 @@ Pass a position as high and low u64 words, most often (0,i). Even when both dime
 
 ## Borrowed words
 
+For bounded output segments, see [zip, unzip and selector copies](PAIRS.md). For consumption rules and gaps see the [iteration index](PORTING.md).
+
 Arrays contain initialized, readable, naturally aligned u64 words. Read-only views may alias. An array length above 2⁶¹−1, or a run cursor past the end, gives 3 before access. Absence gives 1. Errors return zero payloads.
 
 * `enumerate_u64(p,n,start,i) → (s,label,value)`: return start+i and p[i]. Check existence before label overflow (4); neither failure reads the array.

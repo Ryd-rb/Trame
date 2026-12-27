@@ -1,0 +1,173 @@
+!s1 (name Pairs entry zip_copy_u64 decls [
+  [fn pr_at [ptr u64] [ptr] pr_at_contract [
+    [entry [[p ptr] [i u64]] [
+      [scale [[bytes u64]] [shl] [i [u8 '3']]]
+      [extend [[offset i128]] [cast i128] [bytes]]
+      [address [[at ptr]] [off] [p offset]]
+    ] [return_entry ret [at]]]
+  ]]
+  [fn pr_word [ptr u64] [u64] pr_word_contract [
+    [entry [[p ptr] [i u64]] [
+      [locate [[addr ptr]] [call pr_at] [p i]]
+      [read [[value u64]] [load u64] [addr]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn pr_write [ptr u64 u64] [] pr_write_contract [
+    [entry [[p ptr] [i u64] [x u64]] [
+      [locate [[addr ptr]] [call pr_at] [p i]]
+      [write [] [store u64] [addr x]]
+    ] [return_entry ret []]]
+  ]]
+  [fn pr_shape [u64 u64 u64 u8 u64] [u16 u64] pr_shape_contract [
+    [entry [[n u64] [m u64] [from u64] [mode u8] [c u64]] [
+      [small [[x bool]] [le] [n [u64 '2305843009213693951']]]
+      [other [[y bool]] [le] [m [u64 '2305843009213693951']]]
+      [storage [[z bool]] [le] [c [u64 '2305843009213693951']]]
+      [inputs [[both bool]] [and] [x y]]
+      [spans [[space bool]] [and] [both z]]
+      [less [[left bool]] [lt] [n m]]
+      [shorter [[low u64]] [select] [left n m]]
+      [longer [[high u64]] [select] [left m n]]
+      [pad [[fill bool]] [eq] [mode [u8 '2']]]
+      [logical [[end u64]] [select] [fill high low]]
+      [method [[known bool]] [le] [mode [u8 '2']]]
+      [position [[index bool]] [le] [from end]]
+      [range [[shape bool]] [and] [known index]]
+      [all [[valid bool]] [and] [shape space]]
+    ] [check_entry if valid [accept [n m mode end]] [error []]]]
+    [accept [[n u64] [m u64] [mode u8] [end u64]] [
+      [equal [[exact bool]] [eq] [mode [u8 '1']]]
+      [length [[same bool]] [eq] [n m]]
+      [different [[mismatch bool]] [eq] [same [bool -]]]
+      [strict [[reject bool]] [and] [exact mismatch]]
+      [status [[s u16]] [select] [reject [u16 '4'] [u16 '0']]]
+      [bound [[size u64]] [select] [reject [u64 '0'] end]]
+    ] [return_accept ret [s size]]]
+    [error [] [] [return_error ret [[u16 '3'] [u64 '0']]]]
+  ]]
+  [fn pr_stop [u64 u64 u64 u64] [u16 u64] pr_stop_contract [
+    [entry [[from u64] [end u64] [budget u64] [cap u64]] [
+      [pending [[remain u64]] [sub] [end from]]
+      [pause [[later bool]] [lt] [budget remain]]
+      [requested [[want u64]] [select] [later budget remain]]
+      [room [[small bool]] [lt] [cap want]]
+      [actual [[count u64]] [select] [small cap want]]
+      [cut [[next u64]] [add] [from count]]
+      [reason [[quota u16]] [select] [later [u16 '1'] [u16 '0']]]
+      [result [[status u16]] [select] [small [u16 '2'] quota]]
+    ] [return_entry ret [status next]]]
+  ]]
+  [fn pr_emit [ptr u64 u64 u64] [] pr_emit_contract [
+    [entry [[p ptr] [k u64] [x u64] [y u64]] [
+      [row [[at u64]] [shl] [k [u8 '1']]]
+      [first [[lo ptr]] [call pr_at] [p at]]
+      [second [[hi ptr]] [off] [lo [i128 '8']]]
+      [write_left [] [store u64] [lo x]]
+      [write_right [] [store u64] [hi y]]
+    ] [return_entry ret []]]
+  ]]
+  [fn zip_copy_u64 [ptr u64 ptr u64 u64 u64 u8 u64 ptr u64] [u16 u64 u64] zip_copy_u64_contract [
+    [entry [[p ptr] [n u64] [q ptr] [m u64] [from u64] [budget u64] [mode u8] [fill u64] [out ptr] [c u64]] [
+      [bounds [[s u16] [end u64]] [call pr_shape] [n m from mode c]]
+      [valid [[good bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if good [start [p n q m from budget fill out c end]] [error [s]]]]
+    [start [[p ptr] [n u64] [q ptr] [m u64] [from u64] [budget u64] [fill u64] [out ptr] [c u64] [end u64]] [
+      [pairs [[cap u64]] [lsr] [c [u8 '1']]]
+      [window [[s u16] [next u64]] [call pr_stop] [from end budget cap]]
+      [shorter [[left bool]] [lt] [n m]]
+      [shared [[both u64]] [select] [left n m]]
+      [within [[early bool]] [lt] [both next]]
+      [stop [[limit u64]] [select] [early both next]]
+    ] [to_start go [loop [p n q from limit next fill out [u64 '0'] s]]]]
+    [loop [[p ptr] [n u64] [q ptr] [i u64] [limit u64] [next u64] [fill u64] [out ptr] [k u64] [s u16]] [
+      [pending [[more bool]] [lt] [i limit]]
+    ] [check_loop if more [step [p n q i limit next fill out k s]] [tail [p n q i next fill out k s]]]]
+    [step [[p ptr] [n u64] [q ptr] [i u64] [limit u64] [next u64] [fill u64] [out ptr] [k u64] [s u16]] [
+      [read_left [[x u64]] [call pr_word] [p i]]
+      [read_right [[y u64]] [call pr_word] [q i]]
+      [emit [] [call pr_emit] [out k x y]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [increment [[number u64]] [add] [k [u64 '1']]]
+    ] [to_step go [loop [p n q j limit next fill out number s]]]]
+    [tail [[p ptr] [n u64] [q ptr] [i u64] [next u64] [fill u64] [out ptr] [k u64] [s u16]] [
+      [remaining [[more bool]] [lt] [i next]]
+    ] [check_tail if more [setup [p n q i next fill out k s]] [done [s i k]]]]
+    [setup [[p ptr] [n u64] [q ptr] [i u64] [next u64] [fill u64] [out ptr] [k u64] [s u16]] [
+      [present [[left bool]] [lt] [i n]]
+    ] [check_setup if left [pad [p i next fill out k s [bool +]]] [pad [q i next fill out k s [bool -]]]]]
+    [pad [[p ptr] [i u64] [next u64] [fill u64] [out ptr] [k u64] [s u16] [left bool]] [
+      [value [[item u64]] [call pr_word] [p i]]
+      [prefix [[x u64]] [select] [left item fill]]
+      [suffix [[y u64]] [select] [left fill item]]
+      [put [] [call pr_emit] [out k x y]]
+      [successor [[j u64]] [add] [i [u64 '1']]]
+      [appended [[number u64]] [add] [k [u64 '1']]]
+      [repeat [[more bool]] [lt] [j next]]
+    ] [check_pad if more [pad [p j next fill out number s left]] [done [s j number]]]]
+    [done [[s u16] [next u64] [k u64]] [] [return_done ret [s next k]]]
+    [error [[s u16]] [] [return_error ret [s [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn unzip_copy_u64 [ptr u64 u64 u64 ptr u64 ptr u64] [u16 u64 u64] unzip_copy_u64_contract [
+    [entry [[p ptr] [n u64] [from u64] [budget u64] [a ptr] [ca u64] [b ptr] [cb u64]] [
+      [size [[small bool]] [le] [n [u64 '2305843009213693951']]]
+      [left_space [[left bool]] [le] [ca [u64 '2305843009213693951']]]
+      [right_space [[right bool]] [le] [cb [u64 '2305843009213693951']]]
+      [outputs [[room bool]] [and] [left right]]
+      [lengths [[fits bool]] [and] [small room]]
+      [low [[odd u64]] [and] [n [u64 '1']]]
+      [rows [[even bool]] [eq] [odd [u64 '0']]]
+      [half [[end u64]] [lsr] [n [u8 '1']]]
+      [position [[index bool]] [le] [from end]]
+      [bounds [[inside bool]] [and] [index even]]
+      [shape [[valid bool]] [and] [inside fits]]
+    ] [check_entry if valid [start [p end from budget a ca b cb]] [error []]]]
+    [start [[p ptr] [end u64] [from u64] [budget u64] [a ptr] [ca u64] [b ptr] [cb u64]] [
+      [short [[left bool]] [lt] [ca cb]]
+      [limit [[cap u64]] [select] [left ca cb]]
+      [window [[s u16] [next u64]] [call pr_stop] [from end budget cap]]
+    ] [to_start go [loop [p from next a b [u64 '0'] s]]]]
+    [loop [[p ptr] [i u64] [next u64] [a ptr] [b ptr] [k u64] [s u16]] [
+      [pending [[more bool]] [lt] [i next]]
+    ] [check_loop if more [step [p i next a b k s]] [done [s next k]]]]
+    [step [[p ptr] [i u64] [next u64] [a ptr] [b ptr] [k u64] [s u16]] [
+      [row [[at u64]] [shl] [i [u8 '1']]]
+      [first [[lo ptr]] [call pr_at] [p at]]
+      [second [[hi ptr]] [off] [lo [i128 '8']]]
+      [read_left [[x u64]] [load u64] [lo]]
+      [read_right [[y u64]] [load u64] [hi]]
+      [put_left [] [call pr_write] [a k x]]
+      [put_right [] [call pr_write] [b k y]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [increment [[number u64]] [add] [k [u64 '1']]]
+    ] [to_step go [loop [p j next a b number s]]]]
+    [done [[s u16] [next u64] [k u64]] [] [return_done ret [s next k]]]
+    [error [] [] [return_error ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn compress_u64 [ptr u64 ptr u64 u64 u64 bool ptr u64] [u16 u64 u64] compress_u64_contract [
+    [entry [[p ptr] [n u64] [q ptr] [m u64] [from u64] [budget u64] [strict bool] [out ptr] [c u64]] [
+      [policy [[mode u8]] [select] [strict [u8 '1'] [u8 '0']]]
+      [bounds [[s u16] [end u64]] [call pr_shape] [n m from mode c]]
+      [valid [[good bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if good [start [p q from budget out c end]] [done [s [u64 '0'] [u64 '0']]]]]
+    [start [[p ptr] [q ptr] [from u64] [budget u64] [out ptr] [c u64] [end u64]] [
+      [window [[s u16] [next u64]] [call pr_stop] [from end budget end]]
+    ] [to_start go [loop [p q from next out c [u64 '0'] s]]]]
+    [loop [[p ptr] [q ptr] [i u64] [next u64] [out ptr] [c u64] [k u64] [s u16]] [
+      [pending [[more bool]] [lt] [i next]]
+    ] [check_loop if more [test [p q i next out c k s]] [done [s i k]]]]
+    [test [[p ptr] [q ptr] [i u64] [next u64] [out ptr] [c u64] [k u64] [s u16]] [
+      [mask [[selector u64]] [call pr_word] [q i]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [skip [[dropped bool]] [eq] [selector [u64 '0']]]
+    ] [check_test if dropped [loop [p q j next out c k s]] [room [p q i j next out c k s]]]]
+    [room [[p ptr] [q ptr] [i u64] [j u64] [next u64] [out ptr] [c u64] [k u64] [s u16]] [
+      [space [[fits bool]] [lt] [k c]]
+    ] [check_room if fits [keep [p q i j next out c k s]] [done [[u16 '2'] i k]]]]
+    [keep [[p ptr] [q ptr] [i u64] [j u64] [next u64] [out ptr] [c u64] [k u64] [s u16]] [
+      [read [[item u64]] [call pr_word] [p i]]
+      [write [] [call pr_write] [out k item]]
+      [increment [[number u64]] [add] [k [u64 '1']]]
+    ] [to_keep go [loop [p q j next out c number s]]]]
+    [done [[s u16] [next u64] [k u64]] [] [return_done ret [s next k]]]
+  ]]
+])

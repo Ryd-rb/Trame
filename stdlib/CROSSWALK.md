@@ -59,7 +59,7 @@ Reproduce by name, not page line number: take the three Rust sections through th
 * **A08** Check every input at small widths and the limits at large widths. Require separate checked, wrapping and saturating names.
 * **A09** Use exact rationals as a reference where possible. Pin rounding, signed zero, NaN and subnormal policy before accepting approximate math.
 * **A10** Replay versioned state and draw counts. Check small finite distributions exactly and rejection boundaries, not only histograms. Keep entropy separate.
-* **A11** Compose a window, filter and zip. Check zero step, unequal exhaustion and early stop without reading the next element.
+* **A11** Compose a window, filter and zip. Check zero step, unequal exhaustion and early stop without reading the next element. [Iterator, views and itertools porting index](algorithms/PORTING.md).
 * **A12** Require a valid partition or check it explicitly. Return both ends of a duplicate run; an absent key identifies an insertion point.
 * **A13** Record original positions. Distinguish permuting indices from permuting distinct values and verify wraparound, ties and empty input.
 * **A14** Compare against a simple sorted model. Check stability, permutation, equal-heavy inputs, worst-case work and short scratch refusal.
