@@ -6,6 +6,69 @@ report, not from the copy you intend to use. Substitute that digest for
 PIN. Choose fresh output and evidence paths outside the installation and
 input directory. Keep the sources and parent directories quiescent.
 
+## Incremental project builds
+
+Use the **top-level** `tramec.exe` from your project directory. For example:
+
+```text
+tramec.exe build main.trame --out first --installation-pin PIN
+tramec.exe submit modules.trc --installation-pin PIN
+tramec.exe status TICKET --installation-pin PIN
+tramec.exe wait TICKET --out second --installation-pin PIN
+```
+
+The worker can regenerate individual typed operands within a function on
+small closed Windows programs. For example, edit an unsigned decimal literal
+in an ordinary binary operation, a scalar return or a single-argument call.
+The JSON `detail` field identifies a full build or the number of changed and
+total source sites, the base job and additional scalar-tail copies. This is a generation shortcut, **not**
+a verification shortcut. A new snapshot still gets full source-bound
+reconstruction in a separate process. Unrecognized edits use the ordinary
+compiler. A rejected proposal is retained and retried as a fresh full build.
+
+The first word printed for each submission is its ticket. Use `check SOURCE`
+to check without copying a product. Use `batch LIST` to submit up to 4096
+inputs in one call (one UTF-8 relative path per line, relative to LIST).
+Each printed ticket is a separate submission. Batches capture inputs before
+locking and commit groups of up to 16. If an input is invalid, its group is
+not submitted. Previously printed tickets remain valid.
+`cancel TICKET` cancels one unfinished request, not other waiters. The
+worker stops an active job only after its last waiter cancels. `stats`
+counts a job as running until the worker has joined the child. `drain`
+restarts interrupted work and waits for the queue, not for individual
+results. Check ticket status before using any product.
+
+The default queue is under `.trame-build`. To share work across checkouts
+pass the same `--queue PRIVATE-DIR` on all commands. Use one private local
+directory per project and trust boundary. Do not edit its contents.
+Callers may submit at the same time. Give each a different output path.
+Identical requests share one build, not one ticket. Up to eight distinct
+jobs can run at once, subject to CPU and memory. Inputs up to 16 KiB
+(including the pinned list and all modules) use 64 MiB slots rather than
+512 MiB. Each small compiler or verifier process has a 64 MiB commit
+limit. A large request waiting for memory need not block smaller ones.
+The worker keeps 512 MiB in reserve; this is not a machine-wide quota.
+The first miss starts a local worker; it exits after three idle seconds.
+The worker never needs a service installation. Pending tickets survive
+worker exit. A host that ends a whole process tree can also end the worker;
+use `wait` or `drain` to resume.
+
+This path accepts Windows x64 scalar programs, pinned `trame.sources/1`
+lists and editable lists such as `!1 (format trame.project/1 modules
+[library.trame main.trame])`. Editable lists generate pins privately, never
+in the shared sources. The compiler shares identical inputs and builds;
+a changed program always gets a complete independent check. A development cache
+hit is **not** a release or independent delivery decision. Keep the queue
+outside the installation. Use fresh output directories.
+
+For products up to 512 KiB including the manifest, the compiler takes a
+single read-only snapshot of all 11 files. It checks every length, digest
+and source binding before copying from those bytes. Larger products keep
+the per-file path. Both paths check the staged directory before publishing
+and check the new output again after the non-replacing move. If a move
+fails while the destination is absent, the compiler retries up to three
+times, rechecking all staged files each time. It never replaces an output.
+
 ## Checked exports
 
 Run the following from a private workspace, using the full path to
