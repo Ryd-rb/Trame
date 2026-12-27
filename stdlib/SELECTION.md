@@ -128,6 +128,8 @@ Stop and inspect `invoice.trc` **before** the second command. The `trame.bundle-
 
 ### Select one operation across modules
 
+[Find the provider paths for an entry](PROVIDERS.md#single-entry-recipes). The table is for reviewing inputs, not an instruction to discover or import code automatically.
+
 Use `--entry NAME` with `--bundle` and `--compose` to choose **one definition in the client** instead of its declared entry. A root can be a library procedure, not necessarily a standalone process entry. For example, choose [write_progress](io/PROGRESS.md) and its in-memory writer directly, without generating a separate client module:
 
 ```text

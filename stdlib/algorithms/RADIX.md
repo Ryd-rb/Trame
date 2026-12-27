@@ -42,4 +42,18 @@ Process remaining digits from low to high. For descending order complement each 
 
 Work is O(L + passes × (L + 256)) plus constant shape checks. Each nonconstant digit takes a counting and scattering scan, even for a small input. This is a work bound, not a measured crossover point against comparison sorting.
 
+### Choosing for a contiguous column
+
+Each cell gives **radix / [argsort](INDIRECT.md) source ticks** for one ascending stable order of the same keys. Both produce the entire index vector. Radix uses an extra n + 256 scratch words; argsort uses none.
+
+| Rows | Equal (0 passes) | Seven low-byte values (1) | All bytes vary (8) |
+|---:|---:|---:|---:|
+| 16 | 660 / 4449 | 7891 / 4367 | 56076 / 4234 |
+| 128 | 4916 / 64029 | 23235 / 61819 | 132012 / 61513 |
+| 512 | 19508 / 333629 | 75843 / 322755 | 392364 / 320064 |
+
+Skipping constant bytes paid off for equal keys. With seven values it took more work at 16 rows and less at 128 and 512. **Argsort used fewer ticks on every wide-key sample.** These are evaluator counts, not native timings or a general cutoff.
+
+Run `library_cases library-order-work stdlib` from the checkout with the corresponding development tools. The [control](../../bootstrap/recovery/trame/library_radix_controls.trame) gives each call a million ticks. It checks every row against an independent ranking and consumes both results. Setup, reference work and result checks are outside the counts.
+
 [Native example](../../bootstrap/verify/cases/radix.trame) · [independent controls](../../bootstrap/recovery/trame/library_radix_controls.trame).
