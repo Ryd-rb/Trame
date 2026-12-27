@@ -2,7 +2,7 @@
 
 Use the ID to find the [Trame implementation, gap and delivery order](ROADMAP.md#capability-matrix-and-task-list). Below, a name gets **one primary home** so omissions are visible. Search for a spelling here, then look up its job in the capability matrix. For example, `algorithm` is filed under A14, but its work spans lookup (A12), reordering (A13) and sequence algebra (A16) too. A blank home does **not** imply a language lacks the feature. Rust slice sorting belongs to A14 even though the `slice` module is filed once under A05.
 
-For a second level of detail see the [integer](numbers/PORTING.md), [iterator](algorithms/PORTING.md), [slice](algorithms/SLICES.md), [stream](io/PORTING.md) and [text](text/PORTING.md) porting maps. Their detailed comparisons are separate from the six indexes below.
+For a second level of detail see the [integer](numbers/PORTING.md), [iterator](algorithms/PORTING.md), [slice](algorithms/SLICES.md), [stream](io/PORTING.md), [path](filesystem/PORTING.md) and [text](text/PORTING.md) porting maps. Their detailed comparisons are separate from the six indexes below.
 
 ## What was counted
 
@@ -109,15 +109,15 @@ Reproduce by name, not page line number: take the three Rust sections through th
 * **C01** Use exact reference vectors, all truncations and noncanonical tails. Short buffers return a size without writing; chunk boundaries must not alter results.
 * **C02** Keep bytes, scalars and grapheme clusters distinct. Reject isolated surrogates and overlong forms. Pin optional table versions and normalization tests.
 * **C03** Check exact-fit, width and truncation policies, signed minima and trailing input. A sizing pass must never invoke an IO provider. Check [fields](text/PRESENT.md) and reject a malformed [message](text/MESSAGE.md) before any output.
-* **C04** Use a literal oracle on every short split and repeated prefix. Specify empty and overlapping matches. Bind a work budget for a pattern language.
+* **C04** Use a literal oracle on every short split and repeated prefix. Specify empty and overlapping matches and [ties between patterns](bytes/MULTIMATCH.md). Bind a work budget for a pattern language.
 * **C05** Split input at every byte of a quoted field or escape. Specify duplicate handling after decoding, nesting and numeric limits, and error offsets.
 * **C06** Separate text and attribute escaping. Refuse external resolution by default; bound nesting and expansion. Keep transports out of message parsing.
 * **C07** Limit expanded bytes, depth and entry count. Test corrupt trailers and interrupted output. Inspect member names before granting any extraction.
 * **C08** Verify row types, rollback, migrations and interruption at commit. Treat opaque serialized values as data; never execute constructors from a record.
-* **C09** Keep path syntax selectable. Test drives, rooted components, trailing separators and parent segments. Lexical normalization cannot authorize file access.
+* **C09** Keep path syntax selectable. Test drives, rooted components, [suffix edits](filesystem/NAMES.md), trailing separators and parent segments. Lexical normalization cannot authorize file access.
 * **C10** Exercise leap centuries, ISO week rollover, negative seconds and precision carry. Time zone data requires a pinned edition and a fold/gap rule.
 * **C11** Round-trip strict address and identifier forms including zeros and boundary lengths. Reject malformed escapes. Keep generation and network access separate.
-* **C12** Require an explicit catalog or format profile. Test missing keys, fallback order, numeric limits and deterministic transforms without a device.
+* **C12** Require an [explicit catalog](locale/README.md) or format profile. Test missing keys, absent forms, fallback order, numeric limits and deterministic transforms without a device.
 
 ## D · Explicit services, tooling and execution
 
@@ -152,10 +152,10 @@ Reproduce by name, not page line number: take the three Rust sections through th
 * **D09** Use vetted providers behind narrow grants; verify conformance and failure propagation. No home-grown cryptography or deterministic fallback for entropy.
 * **D10** Check layout, calling convention, lifetime, ownership and errors per ABI. Refuse mismatched versions and callback after teardown.
 * **D11** Require a pinned feature profile, verified portable fallback and explicit transfers. Test denied features and incomplete device loans without hardware claims.
-* **D12** Validate event order, focus, layout constraints and resource retirement without image assertions. Keep visual review manual and platform-specific.
+* **D12** Check [event order, focus, geometry and retirement](application/README.md) without image assertions. Distinguish Tab stops from movement within a group. Keep visual review manual and platform-specific.
 * **D13** Reproduce a failing input from a saved seed, minimize it, then replay the fixed program. Test and profiler support stay out of deployment by default.
 * **D14** Expose only approved descriptors. Check malformed source, versions and stale metadata; do not turn inspection into evaluation or ambient imports.
-* **D15** Resolve a locked graph offline. Reject a missing digest, ambiguous provider, undeclared feature, unavailable notice or mismatched generated table.
+* **D15** Resolve [mandatory feature edges](packages/FEATURES.md) on a locked graph offline. Reject a missing digest, ambiguous provider, undeclared feature, unavailable notice or mismatched generated table.
 
 ## Separate tracks
 

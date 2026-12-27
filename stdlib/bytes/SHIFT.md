@@ -4,6 +4,8 @@
 
 Choose a width `m`. For each byte value `x` a mask gives the pattern positions accepting that byte: bit `j` is set if class `j` accepts `x`, positions numbered from **zero**. Ignore bits above the pattern. You can supply a mask per byte without a table or provide a read-only table of 256 masks. Use [direct entry selection](../SELECTION.md) to omit an unused builder or scanner.
 
+For several patterns in one table, see [simultaneous matches](MULTIMATCH.md).
+
 ## Optional range builder
 
 `match_masks(lo,hi,m,table,cap) → s`. Read `m` inclusive bounds from each of the initialized byte arrays. They may coincide; pass the same bytes twice for a literal. For a wildcard use bounds 0 and 255. Write exactly 256 aligned `u64` words to the disjoint readable and writable destination. No prior initialization needed. Higher bits are zero.

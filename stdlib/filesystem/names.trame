@@ -1,0 +1,131 @@
+!s1 (name PathNames entry path_names decls [
+  [import copy_bytes procedure copy_bytes_contract]
+  [import path_split procedure path_split_contract]
+  [import path_read procedure path_read_contract]
+  [import path_label procedure path_label_contract]
+  [import path_forbidden procedure path_forbidden_contract]
+  [import path_sep procedure path_sep_contract]
+  [fn path_names [ptr u64 bool] [u16 u64 u64 u64 u64 u64] path_names_contract [
+    [entry [[p ptr] [n u64] [windows bool]] [
+      [split [[s u16] [parent u64] [leaf u64] [dot u64] [end u64]] [call path_split] [p n windows]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [prepare [p leaf dot end]] [refuse [s]]]]
+    [prepare [[p ptr] [leaf u64] [dot u64] [end u64]] [
+      [has_suffix [[known bool]] [lt] [dot end]]
+      [start [[at u64]] [select] [known leaf end]]
+      [initial [[seed u64]] [select] [known [u64 '1'] [u64 '0']]]
+    ] [to_prepare go [scan [p leaf dot end at [bool -] dot seed]]]]
+    [scan [[p ptr] [leaf u64] [dot u64] [end u64] [i u64] [seen bool] [first u64] [count u64]] [
+      [remaining [[more bool]] [lt] [i dot]]
+    ] [check_scan if more [byte [p leaf dot end i seen first count]] [done [leaf first dot end count]]]]
+    [byte [[p ptr] [leaf u64] [dot u64] [end u64] [i u64] [seen bool] [first u64] [count u64]] [
+      [read [[x u8]] [call path_read] [p i]]
+      [point [[mark bool]] [eq] [x [u8 '46']]]
+      [boundary [[suffix bool]] [and] [mark seen]]
+      [none [[empty bool]] [eq] [first dot]]
+      [new_head [[earliest bool]] [and] [suffix empty]]
+      [remember [[start u64]] [select] [earliest i first]]
+      [non_dot [[plain bool]] [inv] [mark]]
+      [update [[next bool]] [or] [seen plain]]
+      [increment [[step u64]] [select] [suffix [u64 '1'] [u64 '0']]]
+      [total [[amount u64]] [add] [count step]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_byte go [scan [p leaf dot end j next start amount]]]]
+    [done [[leaf u64] [first u64] [last u64] [end u64] [count u64]] [] [return_done ret [[u16 '0'] leaf first last end count]]]
+    [refuse [[s u16]] [] [return_refuse ret [s [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn pn_special [ptr u64 u64] [bool] pn_special_contract [
+    [entry [[p ptr] [start u64] [end u64]] [
+      [classify [[tag u8]] [call path_label] [p start end]]
+      [self [[one bool]] [eq] [tag [u8 '1']]]
+      [parent [[two bool]] [eq] [tag [u8 '2']]]
+      [special [[yes bool]] [or] [one two]]
+    ] [return_entry ret [yes]]]
+  ]]
+  [fn pn_replacement [ptr u64 bool u8] [bool] pn_replacement_contract [
+    [entry [[q ptr] [m u64] [windows bool] [mode u8]] [
+      [some [[nonempty bool]] [lt] [[u64 '0'] m]]
+    ] [check_entry if nonempty [shape [q m windows mode]] [remove [mode]]]]
+    [remove [[mode u8]] [
+      [last [[one bool]] [eq] [mode [u8 '2']]]
+      [all [[chain bool]] [eq] [mode [u8 '3']]]
+      [allow [[ok bool]] [or] [one chain]]
+    ] [return_remove ret [ok]]]
+    [shape [[q ptr] [m u64] [windows bool] [mode u8]] [
+      [suffix [[ext bool]] [le] [[u8 '2'] mode]]
+    ] [check_shape if ext [period [q m windows]] [name [q m windows]]]]
+    [period [[q ptr] [m u64] [windows bool]] [
+      [first [[x u8]] [call path_read] [q [u64 '0']]]
+      [dot [[marked bool]] [eq] [x [u8 '46']]]
+    ] [check_period if marked [loop [q m windows [u64 '1']]] [invalid []]]]
+    [name [[q ptr] [m u64] [windows bool]] [
+      [reserved [[bad bool]] [call pn_special] [q [u64 '0'] m]]
+    ] [check_name if bad [invalid []] [loop [q m windows [u64 '0']]]]]
+    [loop [[q ptr] [m u64] [windows bool] [i u64]] [
+      [bounds [[live bool]] [lt] [i m]]
+    ] [check_loop if live [byte [q m windows i]] [valid []]]]
+    [byte [[q ptr] [m u64] [windows bool] [i u64]] [
+      [letter [[x u8]] [call path_read] [q i]]
+      [delimiter [[sep bool]] [call path_sep] [x windows]]
+      [nul [[zero bool]] [eq] [x [u8 '0']]]
+      [colon [[stream bool]] [eq] [x [u8 '58']]]
+      [extra [[drive bool]] [and] [stream windows]]
+      [stop [[deny bool]] [or] [drive zero]]
+      [check [[forbidden bool]] [or] [deny sep]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_byte if forbidden [invalid []] [loop [q m windows j]]]]
+    [valid [] [] [return_valid ret [[bool +]]]]
+    [invalid [] [] [return_invalid ret [[bool -]]]]
+  ]]
+  [fn path_edit_plan [ptr u64 bool u8 ptr u64] [u16 u64 u64 u64] path_edit_plan_contract [
+    [entry [[p ptr] [n u64] [windows bool] [mode u8] [q ptr] [m u64]] [
+      [choice [[known bool]] [le] [mode [u8 '4']]]
+    ] [check_entry if known [prefix [p n windows mode q m]] [refuse [[u16 '3']]]]]
+    [prefix [[p ptr] [n u64] [windows bool] [mode u8] [q ptr] [m u64]] [
+      [parse [[s u16] [leaf u64] [first u64] [last u64] [end u64] [count u64]] [call path_names] [p n windows]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_prefix if ok [original [p n windows mode q m leaf first last end]] [refuse [s]]]]
+    [original [[p ptr] [n u64] [windows bool] [mode u8] [q ptr] [m u64] [leaf u64] [first u64] [last u64] [end u64]] [
+      [component [[special bool]] [call pn_special] [p leaf end]]
+      [forbidden [[nul bool]] [call path_forbidden] [p n [u64 '0'] [bool -]]]
+      [guard [[invalid bool]] [or] [special nul]]
+    ] [check_original if invalid [refuse [[u16 '4']]] [plan [n windows mode q m leaf first last end]]]]
+    [plan [[n u64] [windows bool] [mode u8] [q ptr] [m u64] [leaf u64] [first u64] [last u64] [end u64]] [
+      [stem [[base bool]] [eq] [mode [u8 '1']]]
+      [ends [[stop u64]] [select] [base last end]]
+      [extension [[ext bool]] [eq] [mode [u8 '2']]]
+      [suffixes [[chain bool]] [eq] [mode [u8 '3']]]
+      [insert [[append bool]] [eq] [mode [u8 '4']]]
+      [start [[candidate u64]] [select] [ext last leaf]]
+      [span [[beginning u64]] [select] [chain first candidate]]
+      [begin [[at u64]] [select] [append end beginning]]
+      [removed [[skip u64]] [sub] [stop at]]
+      [preserve [[kept u64]] [sub] [n skip]]
+      [available [[room u64]] [sub] [[u64 '18446744073709551615'] kept]]
+      [enough [[fits bool]] [le] [m room]]
+    ] [check_plan if fits [replacement [q m windows mode at stop kept]] [refuse [[u16 '3']]]]]
+    [replacement [[q ptr] [m u64] [windows bool] [mode u8] [at u64] [stop u64] [kept u64]] [
+      [name [[allowed bool]] [call pn_replacement] [q m windows mode]]
+      [length [[total u64]] [add] [kept m]]
+    ] [check_replacement if allowed [done [at stop total]] [refuse [[u16 '4']]]]]
+    [done [[at u64] [stop u64] [total u64]] [] [return_done ret [[u16 '0'] at stop total]]]
+    [refuse [[s u16]] [] [return_refuse ret [s [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn path_edit [ptr u64 bool u8 ptr u64 ptr u64] [u16 u64] path_edit_contract [
+    [entry [[p ptr] [n u64] [windows bool] [mode u8] [q ptr] [m u64] [dst ptr] [cap u64]] [
+      [plan [[s u16] [at u64] [end u64] [needed u64]] [call path_edit_plan] [p n windows mode q m]]
+      [accepted [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [size [p n q m dst cap at end needed]] [refuse [s [u64 '0']]]]]
+    [size [[p ptr] [n u64] [q ptr] [m u64] [dst ptr] [cap u64] [at u64] [end u64] [needed u64]] [
+      [fits [[room bool]] [le] [needed cap]]
+    ] [check_size if room [write [p n q m dst cap at end needed]] [refuse [[u16 '2'] needed]]]]
+    [write [[p ptr] [n u64] [q ptr] [m u64] [dst ptr] [cap u64] [at u64] [end u64] [needed u64]] [
+      [prefix [[x u16]] [call copy_bytes] [dst cap [u64 '0'] p n [u64 '0'] at]]
+      [replacement [[y u16]] [call copy_bytes] [dst cap at q m [u64 '0'] m]]
+      [next [[i u64]] [add] [at m]]
+      [trailing [[len u64]] [sub] [n end]]
+      [tail [[z u16]] [call copy_bytes] [dst cap i p n end len]]
+    ] [return_write ret [[u16 '0'] needed]]]
+    [refuse [[s u16] [needed u64]] [] [return_refuse ret [s needed]]]
+  ]]
+])

@@ -13,6 +13,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Base32 and chunked codecs](binary/BASE32.md) | Strict Base32 and Base32hex, integral chunk planning for three radices | [Base32](binary/base32.trame) |
 | [Text-safe bytes](binary/ARMOUR.md) | Strict hexadecimal, padded and unpadded Base64 and Base64url, ASCII classes, case and trimming | [hex](binary/hex.trame), [Base64](binary/base64.trame), [ASCII](text/ascii.trame) |
 | [Byte glob](bytes/GLOB.md) | Validated wildcard and class matching, slash policy, literal quoting, explicit work budget | [glob](bytes/glob.trame) |
+| [Multiple byte patterns](bytes/MULTIMATCH.md) | Report all patterns ending together across chunk boundaries | [multimatch](bytes/multimatch.trame) |
 | [Byte classes](bytes/SHIFT.md) | Carry a 64-bit prefix mask across chunks with overlapping or greedy hits | [shift](bytes/shift.trame) |
 | [Repeat and join](bytes/PIECES.md) | Size exactly, then copy repeated bytes or join selected spans with separators | [pieces](bytes/pieces.trame) |
 | [Literal patterns and fields](bytes/PATTERN.md) | Linear matching, sized literal replacement, forward/reverse fields, borrowed words and lines | [pattern](bytes/pattern.trame), [cursors](bytes/fields.trame) |
@@ -72,6 +73,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Procedure signatures](interfaces/SIGNATURE.md) | Inspect scalar types and named imports without loading code | [signature](interfaces/signature.trame) |
 | [Machine records](records/COMPACT_SCAN.md) | Bounded inspection of canonical compact values, fields and array children | [compact scanner](records/compact_scan.trame) |
 | [Compact text](records/COMPACT_TEXT.md) | Text tokens, canonical emission and decoded key comparison | [compact text](records/compact_text.trame) |
+| [Path names](filesystem/NAMES.md) | Borrow suffix boundaries, plan a stem or suffix edit and preserve untouched bytes | [names](filesystem/names.trame) |
 | [Relative paths](filesystem/BETWEEN.md) | Common directory prefixes, parent climbs and exact output sizing | [between](filesystem/between.trame) |
 | [File planning](filesystem/FILES.md) | Mode parsing, required grants, transfer ranges and conditional publication decisions, no OS access | [files](filesystem/files.trame) |
 | [Floating-point storage](numbers/WIDTHS.md) | Direct binary64 ↔ binary16/32 and bfloat16 ↔ binary32 bit conversions | [widths](numbers/widths.trame) |
@@ -91,13 +93,16 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Thresholded edit distance](algorithms/BAND.md) | Exact cost within k edits using a compact band and an exact cell budget | [band](algorithms/band.trame) |
 | [Scoped polling](tasks/SCOPE.md) | Explicit wake and cancellation, bounded dispatch, pending, fail-fast and retirement | [scope](tasks/scope.trame) |
 | [Work planning](algorithms/WORK.md) | Balanced and cyclic partitions, fixed reduction trees and compatible task masks | [work](algorithms/work.trame) |
+| [Layout and navigation](application/README.md) | Weighted integer geometry, group and Tab stops, ordered press/release/cancel/retire decisions | [layout](application/geometry.trame), [navigation](application/navigation.trame) |
 | [Diagnostics](diagnostics/README.md) | UTF-8/16 and scalar positions, threshold and redaction, bounded JSON event lines | [coordinates](diagnostics/source.trame), [events](diagnostics/event.trame) |
 | [Bounded pair scans](algorithms/PAIRS.md) | Zip, unzip and filter by selector, with resumable item budgets | [pairs](algorithms/pairs.trame) |
 | [Combination ranks](algorithms/CHOICES.md) | Jump to or rank a choice, with or without replacement, even for wide counts | [choices](algorithms/choices.trame) |
 | [Positional permutations](algorithms/PERMUTE.md) | Direct placement, ranking, lexicographic advance and bit packing | [masks](numbers/mask.trame), [permutations](algorithms/permute.trame) |
 | [Scatter and gather](io/VECTORS.md) | Validate, locate and transfer logical byte ranges without hidden storage | [vectors](io/vectors.trame) |
 | [Span and scratch planning](memory/ARENA.md) | Split, disjointness and initialization checks, two-ended reservations, checked rewind | [arena](memory/arena.trame) |
+| [Feature sets](packages/FEATURES.md) | Find the least required set for one build, denied bits, shortest reasons, conflicts and ready waves | [features](packages/features.trame) |
 | [Offline versions](packages/README.md) | SemVer parts and ordering, bounded list selection with explicit prerelease and tie handling | [versions](packages/versions.trame) |
+| [Message catalogs](locale/README.md) | Validate revision-zero MO bytes under row and length quotas, then borrow translations by key and form | [binary fields](locale/mo.trame), [lookup](locale/translations.trame) |
 | [Decimal grouping](text/GROUPING.md) | Explicit primary, repeated and minimum group sizes, UTF-8 separator, canonical read/write | [grouping](text/grouping.trame) |
 | [Exact variance and frequencies](algorithms/MOMENTS.md) | Merge u32 moments, return sample or population variance as a fraction, count modes and histogram bins | [moments](algorithms/moments.trame) |
 | [Order statistics](algorithms/STATISTICS.md) | Nth selection, smallest k, exact quantiles, median, mean and checked product/dot | [select](algorithms/select.trame), [fold](algorithms/fold.trame) |

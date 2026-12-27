@@ -1,5 +1,7 @@
 # Offline version inspection
 
+Once candidates and identities are fixed, [plan the required features for one build](FEATURES.md).
+
 [versions.trame](versions.trame) parses [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) and ranks a caller-supplied list. No registry access, solving a dependency graph, installation or execution. This is **not** [Cargo requirement syntax](https://doc.rust-lang.org/cargo/reference/specifying-dependencies.html) or the [Python packaging version scheme](https://packaging.python.org/en/latest/specifications/version-specifiers/).
 
 Use read-only byte spans; shared input is fine. All offsets are zero-based, lengths and numeric results `u64` except status `s:u16` and comparison `order:i64`. Memory faults remain faults. There is no conversion of version components to machine integers.

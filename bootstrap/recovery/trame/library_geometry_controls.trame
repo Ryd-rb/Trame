@@ -1,0 +1,136 @@
+!s2 (name RecoveryLibraryGeometryControls decls [
+ [fn r_geo_fraction u64 [extent part total] [
+  [let quotient 0] [let residue 0]
+  [for bit 0 64 [
+   [let carry 0] [let complement [sub total residue]]
+   [if [ge residue complement] [[set residue [sub residue complement]] [set carry 1]] [[set residue [add residue residue]]]]
+   [set quotient [add [mul quotient 2] carry]]
+   [if [ne [and [lsr extent [sub 63 bit]] 1] 0] [
+    [set complement [sub total part]]
+    [if [ge residue complement] [[set residue [sub residue complement]] [set quotient [add quotient 1]]] [[set residue [add residue part]]]]
+   ]]
+  ]] [return quotient]
+ ]]
+ [fn r_geo_axis v [minimum maximum preferred mode model:m] [
+  [r_t_result model 3 0 0] [if [either [gt minimum maximum] [gt mode 3]] [[ret]]]
+  [let size [select [eq mode 3] maximum [r_min maximum [r_max minimum preferred]]]]
+  [let slack [sub maximum size]] [let start [select [eq mode 1] [div slack 2] [select [eq mode 2] slack 0]]]
+  [r_t_result model 0 start size] [ret]
+ ]]
+ [fn r_geo_axis_case v [s:m p minimum maximum preferred mode model:m] [
+  [r_geo_axis minimum maximum preferred mode model] [r_library_codec_load s p nil 0 - -]
+  [r_l_in s 'layout_axis' 'uuu8' minimum maximum preferred mode 0 0 0 0]
+  [r_t_expect s 'suu' [get64 model 0] [get64 model 8] [get64 model 16] 0 nil p 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_geo_inset_case v [s:m p extent before after] [
+  [let status 2] [let start 0] [let size 0]
+  [if [le before extent] [[if [le after [sub extent before]] [[set status 0] [set start before] [set size [sub [sub extent before] after]]]]]]
+  [r_library_codec_load s p nil 0 - -] [r_l_in s 'layout_inset' 'uuu' extent before after 0 0 0 0 0]
+  [r_t_expect s 'suu' status start size 0 nil p 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_geo_share_case v [s:m p extent total prior weight model:m] [
+  [r_t_result model 3 0 0]
+  [if [both [ne total 0] [le prior total]] [
+   [if [le weight [sub total prior]] [
+    [let start [r_geo_fraction extent prior total]] [let end [r_geo_fraction extent [add prior weight] total]]
+    [r_t_result model 0 start [sub end start]]
+   ]]
+  ]]
+  [r_library_codec_load s p nil 0 - -] [r_l_in s 'layout_share' 'uuuu' extent total prior weight 0 0 0 0]
+  [r_t_expect s 'suu' [get64 model 0] [get64 model 8] [get64 model 16] 0 nil p 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_geo_contains b [x y width height px py] [
+  [if [either [lt px x] [lt py y]] [[return -]]]
+  [return [both [lt [sub px x] width] [lt [sub py y] height]]]
+ ]]
+ [fn r_geo_contains_case v [s:m p x y width height px py] [
+  [r_library_codec_load s p nil 0 - -] [r_l_in s 'layout_contains' 'uuuuuu' x y width height px py 0 0]
+  [r_t_expect s 'b' [r_l_b [r_geo_contains x y width height px py]] 0 0 0 nil p 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_geo_anchor v [c:m] [
+  [r_need c [eq [r_geo_fraction r_none r_none r_none] r_none] r_internal 0 0 'independent fractional accumulator lost the full-width endpoint']
+  [r_need c [eq [r_geo_fraction r_none 1 3] 6148914691236517205] r_internal 0 0 'independent fractional accumulator thirds anchor differs']
+  [r_need c [eq [r_geo_fraction r_none 2 3] 12297829382473034410] r_internal 0 0 'independent fractional accumulator two-thirds anchor differs']
+  [r_need c [eq [r_geo_fraction r_none [sub r_none 1] r_none] [sub r_none 1]] r_internal 0 0 'independent fractional accumulator high-product anchor differs']
+  [r_need c [both [r_geo_contains r_none r_none 1 1 r_none r_none] [not [r_geo_contains r_none r_none r_none r_none 0 0]]] r_internal 0 0 'independent mathematical rectangle does not handle ends above MAX'] [ret]
+ ]]
+ [fn r_geo_axes v [s:m p values:m model:m] [
+  [for minimum 0 7 [[for maximum 0 7 [[for preferred 0 7 [[for mode 0 6 [[r_geo_axis_case s p minimum maximum preferred mode model]]]]]]]]]
+  [for vi 0 [div [len values] 8] [
+   [let maximum [r_l_at values vi]]
+   [for low_case 0 3 [[for pref_case 0 4 [[for mode_case 0 6 [
+    [let minimum [select [eq low_case 0] 0 [select [eq low_case 1] maximum [div maximum 2]]]]
+    [let preferred [select [eq pref_case 0] 0 [select [eq pref_case 1] minimum [select [eq pref_case 2] maximum r_none]]]]
+    [r_geo_axis_case s p minimum maximum preferred [select [eq mode_case 5] 255 mode_case] model]
+   ]]]]]]
+   [if [ne maximum r_none] [[r_geo_axis_case s p [add maximum 1] maximum 0 0 model]]]
+  ]] [ret]
+ ]]
+ [fn r_geo_insets v [s:m p values:m] [
+  [for extent 0 9 [[for before 0 11 [[for after 0 11 [[r_geo_inset_case s p extent before after]]]]]]]
+  [for vi 0 [div [len values] 8] [
+   [let extent [r_l_at values vi]]
+   [for bi 0 4 [[for ai 0 4 [
+    [let before [select [eq bi 0] 0 [select [eq bi 1] extent [select [eq bi 2] [select [eq extent 0] 0 [sub extent 1]] r_none]]]]
+    [let after [select [eq ai 0] 0 [select [eq ai 1] extent [select [eq ai 2] [select [eq extent 0] 0 [sub extent 1]] r_none]]]]
+    [r_geo_inset_case s p extent before after]
+   ]]]]
+  ]] [ret]
+ ]]
+ [fn r_geo_shares v [s:m p values:m model:m] [
+  [for extent 0 9 [[for total 0 7 [[for prior 0 9 [[for weight 0 9 [[r_geo_share_case s p extent total prior weight model]]]]]]]]]
+  [for ei 0 [div [len values] 8] [[for ti 0 [div [len values] 8] [
+   [let extent [r_l_at values ei]] [let total [r_l_at values ti]]
+   [if [ne total 0] [
+    [for pi 0 5 [
+     [let prior [select [eq pi 0] 0 [select [eq pi 1] 1 [select [eq pi 2] [div total 2] [select [eq pi 3] [sub total 1] total]]]]]
+     [r_geo_share_case s p extent total prior 0 model]
+     [r_geo_share_case s p extent total prior [sub total prior] model]
+     [r_geo_share_case s p extent total prior 1 model]
+     [r_geo_share_case s p extent total prior r_none model]
+    ]]
+    [let first [div total 3]] [let second [div [sub total first] 2]] [let third [sub [sub total first] second]]
+    [r_geo_share_case s p extent total 0 first model] [let join [add [get64 model 8] [get64 model 16]]]
+    [r_geo_share_case s p extent total first second model]
+    [r_l_need s [eq [get64 model 8] join] ei 'independent partition endpoints have a gap']
+    [set join [add [get64 model 8] [get64 model 16]]]
+    [r_geo_share_case s p extent total [add first second] third model]
+    [r_l_need s [both [eq [get64 model 8] join] [eq [add [get64 model 8] [get64 model 16]] extent]] ei 'independent final partition endpoint differs from extent']
+    [if [ne total r_none] [[r_geo_share_case s p extent total [add total 1] 0 model]]]
+   ] [[r_geo_share_case s p extent 0 0 0 model]]]
+  ]]]] [ret]
+ ]]
+ [fn r_geo_rectangles v [s:m p values:m] [
+  [for oi 0 [div [len values] 8] [[for wi 0 [div [len values] 8] [
+   [let origin [r_l_at values oi]] [let width [r_l_at values wi]]
+   [for point_case 0 7 [
+    [let point 0]
+    [if [eq point_case 1] [[set point origin]]]
+    [if [eq point_case 2] [[set point [select [eq origin 0] 0 [sub origin 1]]]]]
+    [if [eq point_case 3] [[set point r_none]]]
+    [if [eq point_case 4] [[set point [select [eq origin r_none] 0 [add origin 1]]]]]
+    [if [eq point_case 5] [[set point [add origin [r_min width [sub r_none origin]]]]]]
+    [if [eq point_case 6] [[set point [add origin [div [r_min width [sub r_none origin]] 2]]]]]
+    [r_geo_contains_case s p origin 0 width 1 point 0]
+    [r_geo_contains_case s p 0 origin 1 width 0 point]
+    [r_geo_contains_case s p origin origin width width point point]
+    [r_geo_contains_case s p origin origin width 0 point point]
+   ]]
+  ]]]] [ret]
+ ]]
+ [fn r_geo_structure v [owner:m] [
+  [let c [getm owner 0]] [r_need c [eq [r_refvec_len [getm owner 1]] 1] r_divergence 0 0 'geometry must be standalone']
+  [let parser [getm [r_refvec_get c [getm owner 1] 0] 2]] [let row [r_node_get parser [r_field parser [r_root parser] 'decls'] 32]]
+  [while [ne row 0] [
+   [r_need c [r_bytes_equal [r_text parser [r_child parser row 0]] 'fn'] r_divergence 0 [r_node_get parser row 8] 'geometry contains an import or non-function declaration']
+   [set row [r_node_get parser row 56]]
+  ]] [ret]
+ ]]
+ [fn r_library_geometry v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'application/geometry.trame\']']] [r_t_contracts owner] [r_geo_structure owner]
+  [let s [r_t_session owner 'application/geometry.trame']] [let p [r_l_words s 1 - 0]] [let model [r_alloc c 24]]
+  [let values [r_l_list c '!1 [0 1 2 3 7 16 31 65537 4294967295 4294967296 9223372036854775808 18446744073709551614 18446744073709551615]']]
+  [r_geo_anchor c] [r_geo_axes s p values model] [r_geo_insets s p values] [r_geo_shares s p values model] [r_geo_rectangles s p values]
+  [r_t_report owner 'geometry-controls'] [drop values] [drop model] [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])
