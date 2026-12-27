@@ -52,6 +52,8 @@ Each call builds at most one prefix table. The writer reuses it after sizing. Re
 
 ## [Borrowed fields](fields.trame)
 
+To assemble selected spans or repeat data, see [repeat and join](PIECES.md).
+
 All cursors are allocation-free. The caller retains the original buffer and uses the returned indices. Forward cursors read only `[from,n)`, reverse only `[0,to)`, never writing. An offset greater than n returns status 3 with zeros and false. Otherwise status is 0. Each step is linear in bytes examined; empty ranges have no accesses.
 
 | Procedure | Output after status | Rule |

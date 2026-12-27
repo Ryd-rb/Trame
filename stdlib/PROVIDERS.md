@@ -75,6 +75,7 @@ By contrast, `json_pointer` resolves a path against a document. It needs all fiv
 | [text/grouping](text/grouping.trame) | `grouped_size_u64` `grouped_write_u64` | `text/integer` `text/utf8` |
 | [text/runes](text/runes.trame) | `unicode_space` | — |
 | [text/runes](text/runes.trame) | `utf8_field` `utf8_pad` `utf8_reverse` `utf8_slice` `utf8_trim` `utf8_word` | `text/utf8` |
+| [text/seek](text/seek.trame) | `utf8_bounds` `utf8_locate` `utf8_previous` `utf8_steps` | `text/utf8` |
 | [text/signed](text/signed.trame) | `format_i64` `i64_width` `parse_i64` | `text/integer` |
 | [text/transcode](text/transcode.trame) | `utf16_to_utf8` `utf8_to_utf16` | `text/utf16` `text/utf8` |
 | [time/stamp](time/stamp.trame) | `date_read` `date_write` | `time/civil` |

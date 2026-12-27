@@ -1,0 +1,304 @@
+!s2 (name RecoveryLibrarySeekControls decls [
+ [fn r_sk_result v [model:m status a b d lo hi] [
+  [put64 model 0 status] [put64 model 8 a] [put64 model 16 b] [put64 model 24 d] [put64 model 32 lo] [put64 model 40 hi] [ret]
+ ]]
+ [fn r_sk_cont b [byte] [[return [both [ge byte 128] [le byte 191]]]]]
+ [fn r_sk_decode v [input:m n i model:m] [
+  [r_sk_result model 1 0 0 0 0 0]
+  [if [gt i n] [[put64 model 0 3] [ret]]] [if [eq i n] [[ret]]]
+  [let first [get8 input i]] [put64 model 32 i] [put64 model 40 [add i 1]]
+  [if [lt first 128] [[r_sk_result model 0 first [add i 1] 0 i [add i 1]] [ret]]]
+  [let width [select [both [ge first 194] [le first 223]] 2 [select [both [ge first 224] [le first 239]] 3 [select [both [ge first 240] [le first 244]] 4 0]]]]
+  [if [eq width 0] [[put64 model 0 4] [ret]]]
+  [let value [rem first [select [eq width 2] 32 [select [eq width 3] 16 8]]]]
+  [for j 1 width [
+   [if [ge j [sub n i]] [[ret]]]
+   [let byte [get8 input [add i j]]] [put64 model 40 [add [add i j] 1]]
+   [if [not [r_sk_cont byte]] [[put64 model 0 4] [ret]]]
+   [if [eq j 1] [
+    [if [either [both [eq first 224] [lt byte 160]] [either [both [eq first 237] [ge byte 160]] [either [both [eq first 240] [lt byte 144]] [both [eq first 244] [ge byte 144]]]]] [[put64 model 0 4] [ret]]]
+   ]]
+   [set value [add [mul value 64] [sub byte 128]]]
+  ]]
+  [r_sk_result model 0 value [add i width] 0 i [add i width]] [ret]
+ ]]
+ [fn r_sk_locate v [input:m n i model:m scratch:m] [
+  [r_sk_result model 3 0 0 0 0 0]
+  [if [gt i n] [[ret]]] [if [eq i n] [[r_sk_result model 2 0 n n 0 0] [ret]]]
+  [let candidate i] [let found -] [let lo i] [let hi [add i 1]]
+  [for examined 0 4 [
+   [let byte [get8 input candidate]] [set lo candidate]
+   [if [not [r_sk_cont byte]] [[set found +] [break]]]
+   [if [eq candidate 0] [[break]]] [set candidate [sub candidate 1]]
+  ]]
+  [if [not found] [[r_sk_result model 4 0 0 0 lo hi] [ret]]]
+  [r_sk_decode input n candidate scratch]
+  [set hi [r_max hi [get64 scratch 40]]]
+  [let status [get64 scratch 0]]
+  [if [ne status 0] [[r_sk_result model status 0 0 0 lo hi] [ret]]]
+  [if [le [get64 scratch 16] i] [[r_sk_result model 4 0 0 0 lo hi] [ret]]]
+  [r_sk_result model 0 [get64 scratch 8] candidate [get64 scratch 16] lo hi] [ret]
+ ]]
+ [fn r_sk_previous v [input:m n i model:m scratch:m] [
+  [r_sk_result model 3 0 0 0 0 0]
+  [if [gt i n] [[ret]]] [if [eq i 0] [[r_sk_result model 2 0 0 0 0 0] [ret]]]
+  [r_sk_locate input i [sub i 1] model scratch] [put64 model 24 0] [ret]
+ ]]
+ [fn r_sk_model v [input:m n i count backward:b op model:m scratch:m scalar:m] [
+  [if [eq op 0] [[r_sk_locate input n i model scratch] [ret]]]
+  [if [eq op 1] [
+   [if [eq i n] [[r_sk_result model 0 n n 0 0 0] [ret]]]
+   [r_sk_locate input n i model scratch]
+   [if [eq [get64 model 0] 0] [
+    [let start [get64 model 16]] [let end [get64 model 24]]
+    [put64 model 8 start] [put64 model 16 [select [eq start i] i end]] [put64 model 24 0]
+   ]] [ret]
+  ]]
+  [if [eq op 2] [[r_sk_previous input n i model scratch] [ret]]]
+  [r_sk_result model 3 0 0 0 0 0] [if [gt i n] [[ret]]]
+  [let at i] [let taken 0] [let lo 0] [let hi 0]
+  [while [lt taken count] [
+   [if [select backward [eq at 0] [eq at n]] [[r_sk_result model 2 at taken 0 lo hi] [ret]]]
+   [if backward [[r_sk_previous input n at scratch scalar]] [[r_sk_decode input n at scratch]]]
+   [if [ne [get64 scratch 40] 0] [
+    [set lo [select [eq hi 0] [get64 scratch 32] [r_min lo [get64 scratch 32]]]]
+    [set hi [r_max hi [get64 scratch 40]]]
+   ]]
+   [if [ne [get64 scratch 0] 0] [[r_sk_result model [get64 scratch 0] at taken 0 lo hi] [ret]]]
+   [set at [get64 scratch 16]] [set taken [add taken 1]]
+  ]]
+  [r_sk_result model 0 at taken 0 lo hi] [ret]
+ ]]
+ [fn r_sk_args v [s:m p op n i count backward:b] [
+  [r_l_in s [select [eq op 0] 'utf8_locate' [select [eq op 1] 'utf8_bounds' [select [eq op 2] 'utf8_previous' 'utf8_steps']]] [select [eq op 3] 'puuub' 'puu'] p n i count [r_l_b backward] 0 0 0]
+  [put64 [getm s 4] 0 9] [ret]
+ ]]
+ [fn r_sk_observe v [s:m op model:m] [
+  [let before [r_l_snapshot s]] [r_l_run s]
+  [r_l_tuple s [select [eq op 0] 's4uu' [select [eq op 2] 's4u' 'suu']] [get64 model 0] [get64 model 8] [get64 model 16] [get64 model 24] 0 0]
+  [r_l_need s [eq [get64 [getm s 3] 40] 0] 0 'UTF-8 seek performed a caller-memory store']
+  [r_l_unchanged s before] [r_l_snapshot_drop before] [ret]
+ ]]
+ [fn r_sk_case v [s:m p input:m n i count backward:b op model:m scratch:m scalar:m] [
+  [r_sk_model input n i count backward op model scratch scalar]
+  [let lo [get64 model 32]] [let hi [get64 model 40]] [let reads [ne hi 0]]
+  [r_library_armour_load s p input n 1 reads -]
+  [r_library_range_grant s p [select reads [add lo 1] 0] [select reads [add hi 1] 0] reads -]
+  [r_sk_args s p op n i count backward]
+  [let caught [r_refs [getm [getm s 0] 0] 1]] [attempt [r_sk_observe s op model] caught]
+  [if [ne [getm caught 0] nil] [[r_library_codec_diagnostic s] [let problem [getm caught 0]] [drop caught] [raise problem]]] [drop caught]
+  [if [not reads] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_sk_positions v [s:m p input:m n model:m scratch:m scalar:m] [
+  [for i 0 [add n 2] [
+   [for op 0 3 [[r_sk_case s p input n i 0 - op model scratch scalar]]]
+   [for direction 0 2 [[for quota 0 4 [
+    [let count [select [eq quota 0] 0 [select [eq quota 1] 1 [select [eq quota 2] 2 r_none]]]]
+    [r_sk_case s p input n i count [ne direction 0] 3 model scratch scalar]
+   ]]]]
+  ]] [ret]
+ ]]
+
+ [fn r_sk_grammar v [s:m p input:m encoded:m model:m scratch:m scalar:m] [
+  [let c [getm [getm s 0] 0]] [let alphabet [r_l_list c '!1 [0 127 128 191 194 223 224 237 240 244 245 255]']] [let combinations 1]
+  [for n 0 3 [
+   [for code 0 combinations [
+    [let word code] [for at 0 n [[put8 input at [r_l_at alphabet [rem word 12]]] [set word [div word 12]]]]
+    [r_sk_positions s p input n model scratch scalar]
+   ]] [set combinations [mul combinations 12]]
+  ]] [drop alphabet]
+  [for byte 0 256 [
+   [put8 input 0 byte] [put8 input 1 128] [put8 input 2 128] [put8 input 3 128]
+   [r_sk_positions s p input 1 model scratch scalar] [r_sk_positions s p input 4 model scratch scalar]
+  ]]
+  [let leads [r_l_list c '!1 [194 223 224 237 240 244]']]
+  [for lead 0 6 [[for byte 0 256 [
+   [put8 input 0 [r_l_at leads lead]] [put8 input 1 byte] [put8 input 2 128] [put8 input 3 128]
+   [r_sk_case s p input 4 1 0 - 0 model scratch scalar] [r_sk_case s p input 4 1 0 - 1 model scratch scalar]
+   [r_sk_case s p input 4 2 0 - 2 model scratch scalar]
+   [r_sk_case s p input 4 0 1 - 3 model scratch scalar] [r_sk_case s p input 4 2 1 + 3 model scratch scalar]
+  ]]]] [drop leads]
+  [for form 0 2 [[for byte 0 256 [
+   [let n [select [eq form 0] 3 4]]
+   [put8 input 0 [select [eq form 0] 224 240]] [put8 input 1 [select [eq form 0] 160 144]] [put8 input 2 128] [put8 input [sub n 1] byte]
+   [r_sk_case s p input n [sub n 1] 0 - 0 model scratch scalar]
+   [r_sk_case s p input n 1 0 - 1 model scratch scalar] [r_sk_case s p input n n 0 - 2 model scratch scalar]
+   [r_sk_case s p input n 0 1 - 3 model scratch scalar] [r_sk_case s p input n n 1 + 3 model scratch scalar]
+  ]]]]
+  [let values [r_l_list c '!1 [0 1 127 128 2047 2048 55295 57344 65535 65536 1114111]']] [let extent 0]
+  [for vi 0 11 [
+   [let width [r_library_codec_utf8_reference encoded [r_l_at values vi]]]
+   [put8 input 0 255] [copy input 1 encoded 0 width] [put8 input [add width 1] 255]
+   [r_sk_positions s p input [add width 2] model scratch scalar]
+   [for cut 0 [add width 1] [[r_sk_positions s p input [add cut 1] model scratch scalar]]]
+  ]]
+  [for vi 0 11 [[let width [r_library_codec_utf8_reference encoded [r_l_at values vi]]] [copy input extent encoded 0 width] [set extent [add extent width]]]]
+  [r_sk_positions s p input extent model scratch scalar] [drop values] [ret]
+ ]]
+ [fn r_sk_samples v [s:m p input:m model:m scratch:m scalar:m] [
+  [let c [getm [getm s 0] 0]]
+
+  [let sample_0 [r_l_list c '!1 [128 128 128 128 128 128]']]
+  [for at 0 6 [[put8 input at [r_l_at sample_0 at]]]]
+  [for end 0 7 [[r_sk_positions s p input end model scratch scalar]]]
+  [drop sample_0]
+
+  [let sample_1 [r_l_list c '!1 [65 128 128 128 128 66]']]
+  [for at 0 6 [[put8 input at [r_l_at sample_1 at]]]]
+  [for end 0 7 [[r_sk_positions s p input end model scratch scalar]]]
+  [drop sample_1]
+
+  [let sample_2 [r_l_list c '!1 [255 65 255]']]
+  [for at 0 3 [[put8 input at [r_l_at sample_2 at]]]]
+  [for end 0 4 [[r_sk_positions s p input end model scratch scalar]]]
+  [drop sample_2]
+
+  [let sample_3 [r_l_list c '!1 [240 144 128 128 255 194 128 255]']]
+  [for at 0 8 [[put8 input at [r_l_at sample_3 at]]]]
+  [for end 0 9 [[r_sk_positions s p input end model scratch scalar]]]
+  [drop sample_3]
+
+  [let sample_4 [r_l_list c '!1 [224 160 128 194 128 65 240 144 128 128]']]
+  [for at 0 10 [[put8 input at [r_l_at sample_4 at]]]]
+  [for end 0 11 [[r_sk_positions s p input end model scratch scalar]]]
+  [drop sample_4]
+
+  [let sample_5 [r_l_list c '!1 [194 128 128 65]']]
+  [for at 0 4 [[put8 input at [r_l_at sample_5 at]]]]
+  [for end 0 5 [[r_sk_positions s p input end model scratch scalar]]]
+  [drop sample_5]
+
+  [let sample_6 [r_l_list c '!1 [240 144 128 194]']]
+  [for at 0 4 [[put8 input at [r_l_at sample_6 at]]]]
+  [for end 0 5 [[r_sk_positions s p input end model scratch scalar]]]
+  [drop sample_6]
+
+  [let sample_7 [r_l_list c '!1 [226 40 161]']]
+  [for at 0 3 [[put8 input at [r_l_at sample_7 at]]]]
+  [for end 0 4 [[r_sk_positions s p input end model scratch scalar]]]
+  [drop sample_7]
+
+  [let sample_8 [r_l_list c '!1 [226 130 65]']]
+  [for at 0 3 [[put8 input at [r_l_at sample_8 at]]]]
+  [for end 0 4 [[r_sk_positions s p input end model scratch scalar]]]
+  [drop sample_8]
+
+  [let sample_9 [r_l_list c '!1 [240 159 65 128]']]
+  [for at 0 4 [[put8 input at [r_l_at sample_9 at]]]]
+  [for end 0 5 [[r_sk_positions s p input end model scratch scalar]]]
+  [drop sample_9]
+
+  [let sample_10 [r_l_list c '!1 [240 159 146 65]']]
+  [for at 0 4 [[put8 input at [r_l_at sample_10 at]]]]
+  [for end 0 5 [[r_sk_positions s p input end model scratch scalar]]]
+  [drop sample_10]
+
+  [let sample_11 [r_l_list c '!1 [240 159 146]']]
+  [for at 0 3 [[put8 input at [r_l_at sample_11 at]]]]
+  [for end 0 4 [[r_sk_positions s p input end model scratch scalar]]]
+  [drop sample_11]
+
+  [let sample_12 [r_l_list c '!1 [237 160 128]']]
+  [for at 0 3 [[put8 input at [r_l_at sample_12 at]]]]
+  [for end 0 4 [[r_sk_positions s p input end model scratch scalar]]]
+  [drop sample_12]
+
+  [let sample_13 [r_l_list c '!1 [244 144 128 128]']]
+  [for at 0 4 [[put8 input at [r_l_at sample_13 at]]]]
+  [for end 0 5 [[r_sk_positions s p input end model scratch scalar]]]
+  [drop sample_13]
+
+  [let sample_14 [r_l_list c '!1 [192 128]']]
+  [for at 0 2 [[put8 input at [r_l_at sample_14 at]]]]
+  [for end 0 3 [[r_sk_positions s p input end model scratch scalar]]]
+  [drop sample_14]
+
+  [let sample_15 [r_l_list c '!1 [193 191]']]
+  [for at 0 2 [[put8 input at [r_l_at sample_15 at]]]]
+  [for end 0 3 [[r_sk_positions s p input end model scratch scalar]]]
+  [drop sample_15]
+
+  [let sample_16 [r_l_list c '!1 [245 128 128 128]']]
+  [for at 0 4 [[put8 input at [r_l_at sample_16 at]]]]
+  [for end 0 5 [[r_sk_positions s p input end model scratch scalar]]]
+  [drop sample_16]
+
+  [let sample_17 [r_l_list c '!1 [255 128 128 128 128 65]']]
+  [for at 0 6 [[put8 input at [r_l_at sample_17 at]]]]
+  [for end 0 7 [[r_sk_positions s p input end model scratch scalar]]]
+  [drop sample_17]
+
+  [let sample_18 [r_l_list c '!1 [128 240 144 128 128 128 255]']]
+  [for at 0 7 [[put8 input at [r_l_at sample_18 at]]]]
+  [for end 0 8 [[r_sk_positions s p input end model scratch scalar]]]
+  [drop sample_18]
+
+  [let sample_19 [r_l_list c '!1 [240 144 128 128 240 144 128 128]']]
+  [for at 0 8 [[put8 input at [r_l_at sample_19 at]]]]
+  [for end 0 9 [[r_sk_positions s p input end model scratch scalar]]]
+  [drop sample_19]
+ [ret]
+ ]]
+
+ [fn r_sk_meta_case v [s:m p n i count backward:b op model:m scratch:m scalar:m] [
+  [r_sk_model nil n i count backward op model scratch scalar]
+  [r_l_need s [eq [get64 model 40] 0] 0 'UTF-8 seek metadata control unexpectedly needs bytes']
+  [r_library_codec_load s p nil 0 - -] [r_sk_args s p op n i count backward]
+  [r_sk_observe s op model] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_sk_metadata v [s:m p model:m scratch:m scalar:m] [
+  [let c [getm [getm s 0] 0]] [let values [r_l_list c '!1 [0 1 18446744073709551614 18446744073709551615]']]
+  [for ni 0 4 [[for choice 0 3 [[for quota 0 3 [[for direction 0 2 [[for op 0 4 [
+   [let n [r_l_at values ni]] [let i [select [eq choice 0] 0 [select [eq choice 1] n [select [eq n r_none] n [add n 1]]]]]
+   [let count [select [eq quota 0] 0 [select [eq quota 1] 1 r_none]]] [let backward [ne direction 0]] [let reads -]
+   [if [le i n] [
+    [if [lt op 2] [[set reads [lt i n]]]]
+    [if [eq op 2] [[set reads [ne i 0]]]]
+    [if [eq op 3] [[set reads [both [ne count 0] [select backward [ne i 0] [lt i n]]]]]]
+   ]]
+   [if [not reads] [[r_sk_meta_case s p n i count backward op model scratch scalar]]]
+  ]]]]]]]]]] [drop values] [ret]
+ ]]
+ [fn r_sk_faults v [s:m p input:m] [
+  [put8 input 0 65]
+  [for op 0 4 [[for direction 0 2 [[for denial 0 3 [
+   [r_library_armour_load s p input 1 1 + -]
+   [if [eq denial 0] [[r_l_access s p - -]]] [if [eq denial 1] [[put8 [getm [r_l_region s p] 1] 9 0]]] [if [eq denial 2] [[r_library_range_grant s p 0 0 + -]]]
+   [let i [select [either [eq op 2] [both [eq op 3] [ne direction 0]]] 1 0]]
+   [r_sk_args s p op 1 i 1 [ne direction 0]] [r_library_range_fault s]
+  ]]]]]]
+  [put8 input 0 240] [put8 input 1 144] [put8 input 2 128] [put8 input 3 128]
+  [for op 0 3 [
+   [r_library_armour_load s p input 4 1 + -] [put8 [getm [r_l_region s p] 1] 9 0]
+   [r_sk_args s p op 4 [select [eq op 2] 4 3] 0 -] [r_library_range_fault s]
+  ]] [ret]
+ ]]
+ [fn r_sk_structure v [owner:m] [
+  [let c [getm owner 0]] [let roots 0]
+  [for index 0 [r_refvec_len [getm owner 1]] [
+   [let part [r_refvec_get c [getm owner 1] index]]
+   [if [r_bytes_equal [getm part 0] 'text/seek.trame'] [
+    [set roots [add roots 1]] [let parser [getm part 2]] [let imports 0] [let row [r_node_get parser [r_field parser [r_root parser] 'decls'] 32]]
+    [while [ne row 0] [
+     [let tag [r_text parser [r_child parser row 0]]]
+     [r_need c [either [r_bytes_equal tag 'fn'] [r_bytes_equal tag 'import']] r_divergence index [r_node_get parser row 8] 'UTF-8 seek declaration is not a procedure or import']
+     [if [r_bytes_equal tag 'import'] [
+      [r_need c [both [r_bytes_equal [r_name parser [r_child parser row 1]] 'utf8_next'] [both [r_bytes_equal [r_text parser [r_child parser row 2]] 'procedure'] [r_bytes_equal [r_name parser [r_child parser row 3]] 'utf8_next_contract']]] r_divergence index [r_node_get parser row 8] 'UTF-8 seek imports an unexpected operation or contract']
+      [set imports [add imports 1]]
+     ]] [set row [r_node_get parser row 56]]
+    ]] [r_need c [eq imports 1] r_divergence index 0 'UTF-8 seek must import exactly utf8_next']
+   ]]
+  ]] [r_need c [eq roots 1] r_divergence roots 0 'UTF-8 seek source is absent or duplicated'] [ret]
+ ]]
+ [fn r_library_seek v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'text/utf8.trame\' \'text/seek.trame\']']] [r_t_contracts owner] [r_sk_structure owner]
+  [let s [r_t_session owner 'text/seek.trame']] [let p [r_l_words s 64 + 0]]
+  [let input [r_alloc c 512]] [let encoded [r_alloc c 256]] [let model [r_alloc c 48]] [let scratch [r_alloc c 48]] [let scalar [r_alloc c 48]]
+  [r_sk_grammar s p input encoded model scratch scalar] [r_sk_samples s p input model scratch scalar]
+  [r_sk_metadata s p model scratch scalar] [r_sk_faults s p input]
+  [r_library_codec_utf8 s p encoded input]
+  [let utf8 [r_l_session owner 'text/utf8.trame']] [let up [r_l_words utf8 64 + 0]] [r_library_codec_utf8 utf8 up encoded input] [r_l_drop utf8]
+  [r_t_report owner 'seek-controls']
+  [drop input] [drop encoded] [drop model] [drop scratch] [drop scalar] [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])
