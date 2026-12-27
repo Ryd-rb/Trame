@@ -2,6 +2,8 @@
 
 Use the [byte cursor contract](../binary/README.md#byte-cursor-contract-also-used-by-text). Dependencies are explicit: signed integers use unsigned integers, and transcoding uses the two scalar codecs. No tables, allocator, host text runtime or locale. For example, [choose](../SELECTION.md) `validate_utf8` to exclude the encoder and all integer conversions. See the [combined client](../../bootstrap/verify/cases/codecs.trame).
 
+[Port text operations](PORTING.md) · [Round a cut or step backwards](SEEK.md)
+
 ## [Strict UTF-8](utf8.trame)
 
 * `utf8_width(x:u32) → u64` gives 1–4, or 0 for a non-scalar.

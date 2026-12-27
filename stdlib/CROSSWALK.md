@@ -2,7 +2,7 @@
 
 Use the ID to find the [Trame implementation, gap and delivery order](ROADMAP.md#capability-matrix-and-task-list). Below, a name gets **one primary home** so omissions are visible. Search for a spelling here, then look up its job in the capability matrix. For example, `algorithm` is filed under A14, but its work spans lookup (A12), reordering (A13) and sequence algebra (A16) too. A blank home does **not** imply a language lacks the feature. Rust slice sorting belongs to A14 even though the `slice` module is filed once under A05.
 
-For a second level of detail see the [integer porting map](numbers/PORTING.md). Its per-method comparison is separate from the six indexes below.
+For a second level of detail see the [integer](numbers/PORTING.md), [iterator](algorithms/PORTING.md) and [text](text/PORTING.md) porting maps. Their per-method comparisons are separate from the six indexes below.
 
 ## What was counted
 

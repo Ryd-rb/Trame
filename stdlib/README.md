@@ -14,7 +14,8 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Text-safe bytes](binary/ARMOUR.md) | Strict hexadecimal, padded and unpadded Base64 and Base64url, ASCII classes, case and trimming | [hex](binary/hex.trame), [Base64](binary/base64.trame), [ASCII](text/ascii.trame) |
 | [Byte glob](bytes/GLOB.md) | Validated wildcard and class matching, slash policy, literal quoting, explicit work budget | [glob](bytes/glob.trame) |
 | [Byte classes](bytes/SHIFT.md) | Carry a 64-bit prefix mask across chunks with overlapping or greedy hits | [shift](bytes/shift.trame) |
-| [Literal patterns and fields](bytes/PATTERN.md) | Linear matching with an explicit overlap policy, forward/reverse fields, borrowed words and lines | [pattern](bytes/pattern.trame), [cursors](bytes/fields.trame) |
+| [Repeat and join](bytes/PIECES.md) | Size exactly, then copy repeated bytes or join selected spans with separators | [pieces](bytes/pieces.trame) |
+| [Literal patterns and fields](bytes/PATTERN.md) | Linear matching, sized literal replacement, forward/reverse fields, borrowed words and lines | [pattern](bytes/pattern.trame), [cursors](bytes/fields.trame) |
 | [URI references](identifiers/URI.md) | Borrowed components, checked authorities, port conversion, query fields and reference resolution | [URI](identifiers/uri.trame), [resolve](identifiers/resolve.trame) |
 | [Address values](identifiers/ADDRESS.md) | Strict IPv4 and IPv6, compressed and mapped text, network ranges and common prefixes | [IPv4](identifiers/ipv4.trame), [IPv6](identifiers/ipv6.trame), [prefixes](identifiers/network.trame) |
 | [Identifiers and URI bytes](identifiers/README.md) | UUID text and layout, strict byte escapes and optional plus policy | [UUID](identifiers/uuid.trame), [percent](identifiers/percent.trame) |
@@ -31,6 +32,8 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [JSON pointers](records/POINTER.md) | Encode one pointer token or select an exact borrowed value span after whole-document checks | [pointer](records/pointer.trame) |
 | [JSON key policy](records/JSONKEYS.md) | Reject repeated decoded names per object with both original offsets | [jsonkeys](records/jsonkeys.trame) |
 | [JSON](records/JSON.md) | Strict strings, exact token spans, nonrecursive document grammar with caller stack | [string](records/string.trame), [token](records/token.trame), [document](records/json.trame) |
+| [UTF-8 cursors](text/SEEK.md) | Local byte cuts, reverse decoding and bounded scalar steps · [text porting map](text/PORTING.md) | [seek](text/seek.trame) |
+| [Chunked CSV](records/CSVSTREAM.md) | Count rows or decode fields across fragments, with byte and column limits | [CSV stream](records/csvstream.trame) |
 | [CSV fields](records/README.md) | Borrowed field scan, CRLF boundaries, doubled quotes, exact sizing, encode and decode | [CSV](records/csv.trame) |
 | [Scalar spans](text/RUNES.md) | UTF-8 fields, whitespace, slicing, trimming, padding and scalar reversal | [runes](text/runes.trame) |
 | [Text](text/README.md) | Strict UTF-8 and UTF-16, resumable conversion, signed and unsigned integers in bases 2–36 | [UTF-8](text/utf8.trame), [UTF-16](text/utf16.trame), [convert](text/transcode.trame), [unsigned](text/integer.trame), [signed](text/signed.trame) |

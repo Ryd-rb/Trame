@@ -98,4 +98,130 @@
     [short [] [] [small ret [[u16 '2'] [u64 '0'] [u64 '0'] [u64 '0']]]]
     [overflow [] [] [large ret [[u16 '4'] [u64 '0'] [u64 '0'] [u64 '0']]]]
   ]]
+  [fn pat_next [ptr u64 u64 ptr u64 ptr] [u64] pat_next_contract [
+    [entry [[p ptr] [n u64] [from u64] [needle ptr] [m u64] [work ptr]] [
+      [remaining [[left u64]] [sub] [n from]]
+      [compare [[short bool]] [lt] [left m]]
+    ] [check_entry if short [none [n]] [loop [p n from needle m work [u64 '0']]]]]
+    [loop [[p ptr] [n u64] [i u64] [needle ptr] [m u64] [work ptr] [k u64]] [
+      [read [[x u8]] [call pat_octet] [p i]]
+      [scan [[v u64]] [call pat_extend] [needle work k x]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [complete [[hit bool]] [eq] [v m]]
+    ] [check_loop if hit [found [j m]] [advance [p n j needle m work v]]]]
+    [advance [[p ptr] [n u64] [j u64] [needle ptr] [m u64] [work ptr] [v u64]] [
+      [end [[all bool]] [eq] [j n]]
+    ] [check_advance if all [none [n]] [loop [p n j needle m work v]]]]
+    [found [[j u64] [m u64]] [
+      [start [[at u64]] [sub] [j m]]
+    ] [return_found ret [at]]]
+    [none [[n u64]] [] [return_none ret [n]]]
+  ]]
+  [fn pat_replacements [ptr u64 ptr u64 u64 ptr] [u64] pat_replacements_contract [
+    [entry [[p ptr] [n u64] [needle ptr] [m u64] [limit u64] [work ptr]] [
+      [table [[border u64]] [call pat_table] [needle m work]]
+    ] [to_entry go [loop [p n needle m limit work [u64 '0'] [u64 '0']]]]]
+    [loop [[p ptr] [n u64] [needle ptr] [m u64] [limit u64] [work ptr] [i u64] [count u64]] [
+      [first [[at u64]] [call pat_next] [p n i needle m work]]
+      [finished [[miss bool]] [eq] [at n]]
+    ] [check_loop if miss [done [count]] [hit [p n needle m limit work at count]]]]
+    [hit [[p ptr] [n u64] [needle ptr] [m u64] [limit u64] [work ptr] [at u64] [count u64]] [
+      [consume [[next u64]] [add] [at m]]
+      [record [[found u64]] [add] [count [u64 '1']]]
+      [full [[stop bool]] [eq] [found limit]]
+    ] [check_hit if stop [done [found]] [loop [p n needle m limit work next found]]]]
+    [done [[count u64]] [] [return_done ret [count]]]
+  ]]
+  [fn replace_bytes_size [ptr u64 ptr u64 u64 u64 ptr u64] [u16 u64 u64] replace_bytes_size_contract [
+    [entry [[p ptr] [n u64] [needle ptr] [m u64] [k u64] [limit u64] [work ptr] [c u64]] [
+      [capacity [[ok bool]] [le] [c [u64 '2305843009213693951']]]
+    ] [check_entry if ok [shape [p n needle m k limit work c]] [bad []]]]
+    [shape [[p ptr] [n u64] [needle ptr] [m u64] [k u64] [limit u64] [work ptr] [c u64]] [
+      [long [[absent bool]] [lt] [n m]]
+      [disabled [[zero bool]] [eq] [limit [u64 '0']]]
+      [copy [[unchanged bool]] [or] [absent zero]]
+    ] [check_shape if unchanged [original [n]] [pattern [p n needle m k limit work c]]]]
+    [pattern [[p ptr] [n u64] [needle ptr] [m u64] [k u64] [limit u64] [work ptr] [c u64]] [
+      [empty [[boundary bool]] [eq] [m [u64 '0']]]
+    ] [check_pattern if boundary [points [n k limit]] [check [p n needle m k limit work c]]]]
+    [points [[n u64] [k u64] [limit u64]] [
+      [all [[more bool]] [lt] [n limit]]
+    ] [check_points if more [edges [n k]] [amount [n [u64 '0'] k limit]]]]
+    [edges [[n u64] [k u64]] [
+      [plus [[count u64]] [add] [n [u64 '1']]]
+    ] [to_edges go [amount [n [u64 '0'] k count]]]]
+    [check [[p ptr] [n u64] [needle ptr] [m u64] [k u64] [limit u64] [work ptr] [c u64]] [
+      [size [[enough bool]] [le] [m c]]
+    ] [check_check if enough [count [p n needle m k limit work]] [short []]]]
+    [count [[p ptr] [n u64] [needle ptr] [m u64] [k u64] [limit u64] [work ptr]] [
+      [occurrences [[hits u64]] [call pat_replacements] [p n needle m limit work]]
+    ] [to_count go [amount [n m k hits]]]]
+    [amount [[n u64] [m u64] [k u64] [hits u64]] [
+      [removed [[gone u64]] [mul] [hits m]]
+      [keep [[kept u64]] [sub] [n gone]]
+      [base [[rest u128]] [cast u128] [kept]]
+      [width [[bytes u128]] [cast u128] [k]]
+      [times [[multiple u128]] [cast u128] [hits]]
+      [growth [[inserted u128]] [mul] [bytes multiple]]
+      [result [[length u128]] [add] [rest inserted]]
+      [bound [[fits bool]] [le] [length [u128 '18446744073709551615']]]
+    ] [check_amount if fits [report [length hits]] [overflow []]]]
+    [report [[length u128] [hits u64]] [
+      [narrow [[result u64]] [cast u64] [length]]
+    ] [return_report ret [[u16 '0'] result hits]]]
+    [original [[n u64]] [] [return_original ret [[u16 '0'] n [u64 '0']]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+    [short [] [] [return_short ret [[u16 '2'] [u64 '0'] [u64 '0']]]]
+    [overflow [] [] [return_overflow ret [[u16 '4'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn pat_copy [ptr u64 u64 ptr u64] [u64] pat_copy_contract [
+    [entry [[p ptr] [i u64] [end u64] [dst ptr] [offset u64]] [] [to_entry go [loop [p i end dst offset]]]]
+    [loop [[p ptr] [i u64] [end u64] [dst ptr] [offset u64]] [
+      [test [[more bool]] [lt] [i end]]
+    ] [check_loop if more [step [p i end dst offset]] [done [offset]]]]
+    [step [[p ptr] [i u64] [end u64] [dst ptr] [offset u64]] [
+      [get [[b u8]] [call pat_octet] [p i]]
+      [subscript [[pos i128]] [cast i128] [offset]]
+      [address [[at ptr]] [off] [dst pos]]
+      [set [] [store u8] [at b]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [written [[after u64]] [add] [offset [u64 '1']]]
+    ] [to_step go [loop [p j end dst after]]]]
+    [done [[offset u64]] [] [return_done ret [offset]]]
+  ]]
+  [fn pat_rewrite [ptr u64 ptr u64 ptr u64 ptr ptr u64] [u64] pat_rewrite_contract [
+    [entry [[p ptr] [n u64] [needle ptr] [m u64] [repl ptr] [k u64] [work ptr] [dst ptr] [hits u64]] [] [to_entry go [loop [p n needle m repl k work dst hits [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [loop [[p ptr] [n u64] [needle ptr] [m u64] [repl ptr] [k u64] [work ptr] [dst ptr] [hits u64] [t u64] [i u64] [offset u64]] [
+      [test [[more bool]] [lt] [t hits]]
+    ] [check_loop if more [next [p n needle m repl k work dst hits t i offset]] [tail [p n i dst offset]]]]
+    [next [[p ptr] [n u64] [needle ptr] [m u64] [repl ptr] [k u64] [work ptr] [dst ptr] [hits u64] [t u64] [i u64] [offset u64]] [
+      [empty [[boundary bool]] [eq] [m [u64 '0']]]
+    ] [check_next if boundary [emit [p n needle m repl k work dst hits t i offset t]] [find [p n needle m repl k work dst hits t i offset]]]]
+    [find [[p ptr] [n u64] [needle ptr] [m u64] [repl ptr] [k u64] [work ptr] [dst ptr] [hits u64] [t u64] [i u64] [offset u64]] [
+      [search [[at u64]] [call pat_next] [p n i needle m work]]
+    ] [to_find go [emit [p n needle m repl k work dst hits t i offset at]]]]
+    [emit [[p ptr] [n u64] [needle ptr] [m u64] [repl ptr] [k u64] [work ptr] [dst ptr] [hits u64] [t u64] [i u64] [offset u64] [at u64]] [
+      [copy [[gap u64]] [call pat_copy] [p i at dst offset]]
+      [put [[written u64]] [call pat_copy] [repl [u64 '0'] k dst gap]]
+      [advance [[j u64]] [add] [at m]]
+      [record [[done u64]] [add] [t [u64 '1']]]
+    ] [to_emit go [loop [p n needle m repl k work dst hits done j written]]]]
+    [tail [[p ptr] [n u64] [i u64] [dst ptr] [offset u64]] [
+      [finish [[length u64]] [call pat_copy] [p i n dst offset]]
+    ] [return_tail ret [length]]]
+  ]]
+  [fn replace_bytes [ptr u64 ptr u64 ptr u64 u64 ptr u64 ptr u64] [u16 u64 u64] replace_bytes_contract [
+    [entry [[p ptr] [n u64] [needle ptr] [m u64] [repl ptr] [k u64] [limit u64] [work ptr] [c u64] [dst ptr] [cap u64]] [
+      [measure [[s u16] [length u64] [hits u64]] [call replace_bytes_size] [p n needle m k limit work c]]
+      [check [[valid bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if valid [space [p n needle m repl k work dst cap length hits]] [refused [s]]]]
+    [space [[p ptr] [n u64] [needle ptr] [m u64] [repl ptr] [k u64] [work ptr] [dst ptr] [cap u64] [length u64] [hits u64]] [
+      [room [[fit bool]] [le] [length cap]]
+    ] [check_space if fit [rewrite [p n needle m repl k work dst hits]] [short [length hits]]]]
+    [rewrite [[p ptr] [n u64] [needle ptr] [m u64] [repl ptr] [k u64] [work ptr] [dst ptr] [hits u64]] [
+      [fill [[written u64]] [call pat_rewrite] [p n needle m repl k work dst hits]]
+    ] [return_rewrite ret [[u16 '0'] written hits]]]
+    [short [[length u64] [hits u64]] [] [return_short ret [[u16 '1'] length hits]]]
+    [refused [[s u16]] [] [return_refused ret [s [u64 '0'] [u64 '0']]]]
+  ]]
 ])

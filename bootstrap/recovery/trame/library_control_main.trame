@@ -1755,6 +1755,7 @@
   [let p [r_l_words matcher 32 + 0]] [let q [r_l_words matcher 32 + 0]] [let scratch [r_l_words matcher 128 - 0]] [let fp [r_l_words fields 32 + 0]]
   [let hay [r_alloc c 256]] [let needle [r_alloc c 256]] [let scratch_model [r_alloc c 1024]] [let model [r_alloc c 32]]
   [r_library_pattern_matches matcher p q scratch hay needle scratch_model model] [r_library_pattern_fields fields fp hay model] [r_library_pattern_rights matcher p q scratch fields fp hay needle scratch_model]
+  [r_library_replace c owner]
   [let totals [getm owner 3]] [r_write_text c 1 'pattern-controls completed-source-calls '] [r_write_nat c 1 [get64 totals 8]] [r_write_text c 1 ' source-ticks '] [r_write_nat c 1 [get64 totals 0]] [r_write_text c 1 ' expected-memory-faults '] [r_write_nat c 1 [get64 [getm owner 5] 0]]
   [r_write_text c 1 ' conditionals '] [r_write_nat c 1 [get64 totals 16]] [r_write_text c 1 ' observed-outcomes '] [r_write_nat c 1 [get64 totals 24]] [r_write_text c 1 ' source-binding '] [r_write_text c 1 [getm owner 4]] [r_write_text c 1 '\n']
   [for index 0 2 [[r_write_text c 1 [getm [r_refvec_get c [getm owner 1] index] 0]] [r_a_missing owner index] [r_write_text c 1 '\n']]]
@@ -1853,6 +1854,9 @@
   [if [r_bytes_equal command 'library-pairs'] [[set known +] [attempt [r_library_pairs c [os_arg 2]] caught]]]
   [if [r_bytes_equal command 'library-radix'] [[set known +] [attempt [r_library_radix_order c [os_arg 2]] caught]]]
   [if [r_bytes_equal command 'library-order-work'] [[set known +] [attempt [r_library_order_work c [os_arg 2]] caught]]]
+  [if [r_bytes_equal command 'library-csvstream'] [[set known +] [attempt [r_library_csvstream c [os_arg 2]] caught]]]
+  [if [r_bytes_equal command 'library-seek'] [[set known +] [attempt [r_library_seek c [os_arg 2]] caught]]]
+  [if [r_bytes_equal command 'library-pieces'] [[set known +] [attempt [r_library_pieces c [os_arg 2]] caught]]]
   [if [not known] [[drop caught] [return 4]]]
   [if [ne [getm caught 0] nil] [
    [r_write_text c 2 [getm [getm caught 0] 1]] [r_write_text c 2 ': '] [r_write_text c 2 [getm [getm caught 0] 2]]
