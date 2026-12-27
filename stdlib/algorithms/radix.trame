@@ -1,0 +1,219 @@
+!s1 (name Radix entry radix_order_u64 decls [
+  [fn rd_at [ptr u64] [ptr] rd_at_contract [
+    [entry [[p ptr] [i u64]] [
+      [scale [[bytes u64]] [shl] [i [u8 '3']]]
+      [extend [[offset i128]] [cast i128] [bytes]]
+      [address [[at ptr]] [off] [p offset]]
+    ] [return_entry ret [at]]]
+  ]]
+  [fn rd_read [ptr u64] [u64] rd_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [locate [[addr ptr]] [call rd_at] [p i]]
+      [read [[value u64]] [load u64] [addr]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn rd_write [ptr u64 u64] [] rd_write_contract [
+    [entry [[p ptr] [i u64] [value u64]] [
+      [locate [[addr ptr]] [call rd_at] [p i]]
+      [set [] [store u64] [addr value]]
+    ] [return_entry ret []]]
+  ]]
+  [fn rd_key [ptr u64 u64 u64] [u64] rd_key_contract [
+    [entry [[p ptr] [stride u64] [key u64] [i u64]] [
+      [base [[first u64]] [mul] [i stride]]
+      [position [[at u64]] [add] [first key]]
+      [read [[value u64]] [call rd_read] [p at]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn rd_shape [u64 u64 u64 u64 u64 u64] [bool] rd_shape_contract [
+    [entry [[c u64] [n u64] [stride u64] [key u64] [d u64] [w u64]] [
+      [data [[columns bool]] [le] [c [u64 '2305843009213693951']]]
+      [indices [[rows bool]] [le] [d [u64 '2305843009213693951']]]
+      [scratch [[room bool]] [le] [w [u64 '2305843009213693951']]]
+      [column [[offset bool]] [lt] [key stride]]
+      [limits [[lengths bool]] [and] [columns rows]]
+      [bounds [[rest bool]] [and] [room offset]]
+      [meta [[valid bool]] [and] [lengths rest]]
+      [empty [[zero bool]] [eq] [n [u64 '0']]]
+    ] [check_entry if zero [done [valid]] [check [c n stride key valid]]]]
+    [check [[c u64] [n u64] [stride u64] [key u64] [valid bool]] [
+      [last [[i u64]] [sub] [n [u64 '1']]]
+      [index [[row u128]] [cast u128] [i]]
+      [step [[span u128]] [cast u128] [stride]]
+      [begin [[column u128]] [cast u128] [key]]
+      [cap [[words u128]] [cast u128] [c]]
+      [base [[position u128]] [mul] [row span]]
+      [final [[at u128]] [add] [position column]]
+      [compare [[inside bool]] [lt] [at words]]
+      [extent [[ok bool]] [and] [valid inside]]
+    ] [to_check go [done [ok]]]]
+    [done [[ok bool]] [] [return_done ret [ok]]]
+  ]]
+  [fn rd_space [u64 u64] [bool] rd_space_contract [
+    [entry [[n u64] [w u64]] [
+      [small [[trivial bool]] [lt] [n [u64 '2']]]
+      [required [[need u64]] [add] [n [u64 '256']]]
+      [fits [[enough bool]] [le] [need w]]
+      [admit [[allowed bool]] [or] [trivial enough]]
+    ] [return_entry ret [allowed]]]
+  ]]
+  [fn rd_valid [ptr u64 u64] [bool] rd_valid_contract [
+    [entry [[q ptr] [k u64] [n u64]] [] [to_entry go [loop [q k n [u64 '0']]]]]
+    [loop [[q ptr] [k u64] [n u64] [i u64]] [
+      [pending [[more bool]] [lt] [i k]]
+    ] [check_loop if more [step [q k n i]] [yes []]]]
+    [step [[q ptr] [k u64] [n u64] [i u64]] [
+      [read [[row u64]] [call rd_read] [q i]]
+      [range [[valid bool]] [lt] [row n]]
+      [increment [[j u64]] [add] [i [u64 '1']]]
+    ] [check_step if valid [loop [q k n j]] [no []]]]
+    [yes [] [] [return_yes ret [[bool +]]]]
+    [no [] [] [return_no ret [[bool -]]]]
+  ]]
+  [fn rd_identity [ptr u64] [] rd_identity_contract [
+    [entry [[q ptr] [n u64]] [] [to_entry go [loop [q n [u64 '0']]]]]
+    [loop [[q ptr] [n u64] [i u64]] [
+      [pending [[more bool]] [lt] [i n]]
+    ] [check_loop if more [step [q n i]] [done []]]]
+    [step [[q ptr] [n u64] [i u64]] [
+      [save [] [call rd_write] [q i i]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_step go [loop [q n j]]]]
+    [done [] [] [return_done ret []]]
+  ]]
+  [fn rd_changes [ptr u64 u64 ptr u64] [u64] rd_changes_contract [
+    [entry [[p ptr] [stride u64] [key u64] [q ptr] [k u64]] [
+      [first [[i u64]] [call rd_read] [q [u64 '0']]]
+      [sample [[base u64]] [call rd_key] [p stride key i]]
+    ] [to_entry go [loop [p stride key q k base [u64 '1'] [u64 '0']]]]]
+    [loop [[p ptr] [stride u64] [key u64] [q ptr] [k u64] [base u64] [at u64] [mask u64]] [
+      [pending [[more bool]] [lt] [at k]]
+    ] [check_loop if more [step [p stride key q k base at mask]] [done [mask]]]]
+    [step [[p ptr] [stride u64] [key u64] [q ptr] [k u64] [base u64] [at u64] [mask u64]] [
+      [read [[row u64]] [call rd_read] [q at]]
+      [lookup [[value u64]] [call rd_key] [p stride key row]]
+      [differ [[bits u64]] [xor] [base value]]
+      [merge [[changed u64]] [or] [mask bits]]
+      [advance [[next u64]] [add] [at [u64 '1']]]
+    ] [to_step go [loop [p stride key q k base next changed]]]]
+    [done [[mask u64]] [] [return_done ret [mask]]]
+  ]]
+  [fn rd_digit [ptr u64 u64 u64 u8 u64] [u64] rd_digit_contract [
+    [entry [[p ptr] [stride u64] [key u64] [row u64] [shift u8] [flip u64]] [
+      [read [[value u64]] [call rd_key] [p stride key row]]
+      [extract [[high u64]] [lsr] [value shift]]
+      [isolate [[byte u64]] [and] [high [u64 '255']]]
+      [order [[index u64]] [xor] [byte flip]]
+    ] [return_entry ret [index]]]
+  ]]
+  [fn rd_count [ptr u64 u64 ptr u64 u8 u64 ptr] [] rd_count_contract [
+    [entry [[p ptr] [stride u64] [key u64] [src ptr] [k u64] [shift u8] [flip u64] [hist ptr]] [] [to_entry go [clear [p stride key src k shift flip hist [u64 '0']]]]]
+    [clear [[p ptr] [stride u64] [key u64] [src ptr] [k u64] [shift u8] [flip u64] [hist ptr] [i u64]] [
+      [reset [] [call rd_write] [hist i [u64 '0']]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [another [[more bool]] [lt] [j [u64 '256']]]
+    ] [check_clear if more [clear [p stride key src k shift flip hist j]] [scan [p stride key src k shift flip hist [u64 '0']]]]]
+    [scan [[p ptr] [stride u64] [key u64] [src ptr] [k u64] [shift u8] [flip u64] [hist ptr] [i u64]] [
+      [row [[index u64]] [call rd_read] [src i]]
+      [part [[digit u64]] [call rd_digit] [p stride key index shift flip]]
+      [slot [[addr ptr]] [call rd_at] [hist digit]]
+      [read [[old u64]] [load u64] [addr]]
+      [increment [[count u64]] [add] [old [u64 '1']]]
+      [save [] [store u64] [addr count]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [pending [[again bool]] [lt] [j k]]
+    ] [check_scan if again [scan [p stride key src k shift flip hist j]] [start [hist [u64 '0'] [u64 '0']]]]]
+    [start [[hist ptr] [i u64] [total u64]] [
+      [position [[addr ptr]] [call rd_at] [hist i]]
+      [load [[size u64]] [load u64] [addr]]
+      [write [] [store u64] [addr total]]
+      [increase [[sum u64]] [add] [total size]]
+      [succeed [[j u64]] [add] [i [u64 '1']]]
+      [repeat [[rest bool]] [lt] [j [u64 '256']]]
+    ] [check_start if rest [start [hist j sum]] [done []]]]
+    [done [] [] [return_done ret []]]
+  ]]
+  [fn rd_scatter [ptr u64 u64 ptr u64 u8 u64 ptr ptr] [] rd_scatter_contract [
+    [entry [[p ptr] [stride u64] [key u64] [src ptr] [k u64] [shift u8] [flip u64] [hist ptr] [dst ptr]] [] [to_entry go [loop [p stride key src k shift flip hist dst [u64 '0']]]]]
+    [loop [[p ptr] [stride u64] [key u64] [src ptr] [k u64] [shift u8] [flip u64] [hist ptr] [dst ptr] [i u64]] [
+      [row [[index u64]] [call rd_read] [src i]]
+      [part [[digit u64]] [call rd_digit] [p stride key index shift flip]]
+      [slot [[addr ptr]] [call rd_at] [hist digit]]
+      [read [[pos u64]] [load u64] [addr]]
+      [emit [] [call rd_write] [dst pos index]]
+      [increment [[after u64]] [add] [pos [u64 '1']]]
+      [save [] [store u64] [addr after]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [another [[again bool]] [lt] [j k]]
+    ] [check_loop if again [loop [p stride key src k shift flip hist dst j]] [done []]]]
+    [done [] [] [return_done ret []]]
+  ]]
+  [fn rd_sort [ptr u64 u64 bool ptr u64 ptr] [u8] rd_sort_contract [
+    [entry [[p ptr] [stride u64] [key u64] [desc bool] [q ptr] [k u64] [work ptr]] [
+      [small [[trivial bool]] [lt] [k [u64 '2']]]
+    ] [check_entry if trivial [done [[u8 '0']]] [init [p stride key desc q k work]]]]
+    [init [[p ptr] [stride u64] [key u64] [desc bool] [q ptr] [k u64] [work ptr]] [
+      [variation [[mask u64]] [call rd_changes] [p stride key q k]]
+      [order [[flip u64]] [select] [desc [u64 '255'] [u64 '0']]]
+      [table [[hist ptr]] [call rd_at] [work k]]
+    ] [to_init go [loop [p stride key flip q work k hist mask [u8 '0'] [u8 '0']]]]]
+    [loop [[p ptr] [stride u64] [key u64] [flip u64] [src ptr] [dst ptr] [k u64] [hist ptr] [mask u64] [shift u8] [passes u8]] [
+      [exhausted [[complete bool]] [eq] [mask [u64 '0']]]
+    ] [check_loop if complete [finish [src dst k passes]] [digit [p stride key flip src dst k hist mask shift passes]]]]
+    [digit [[p ptr] [stride u64] [key u64] [flip u64] [src ptr] [dst ptr] [k u64] [hist ptr] [mask u64] [shift u8] [passes u8]] [
+      [isolate [[byte u64]] [and] [mask [u64 '255']]]
+      [constant [[same bool]] [eq] [byte [u64 '0']]]
+      [rest [[tail u64]] [lsr] [mask [u8 '8']]]
+      [advance [[next u8]] [add] [shift [u8 '8']]]
+    ] [check_digit if same [loop [p stride key flip src dst k hist tail next passes]] [run [p stride key flip src dst k hist tail shift next passes]]]]
+    [run [[p ptr] [stride u64] [key u64] [flip u64] [src ptr] [dst ptr] [k u64] [hist ptr] [tail u64] [shift u8] [next u8] [passes u8]] [
+      [distribution [] [call rd_count] [p stride key src k shift flip hist]]
+      [place [] [call rd_scatter] [p stride key src k shift flip hist dst]]
+      [increment [[total u8]] [add] [passes [u8 '1']]]
+    ] [to_run go [loop [p stride key flip dst src k hist tail next total]]]]
+    [finish [[src ptr] [dst ptr] [k u64] [passes u8]] [
+      [parity [[bit u8]] [and] [passes [u8 '1']]]
+      [copy [[odd bool]] [eq] [bit [u8 '1']]]
+    ] [check_finish if odd [move [src dst k passes [u64 '0']]] [done [passes]]]]
+    [move [[src ptr] [dst ptr] [k u64] [passes u8] [i u64]] [
+      [read [[row u64]] [call rd_read] [src i]]
+      [save [] [call rd_write] [dst i row]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [pending [[more bool]] [lt] [j k]]
+    ] [check_move if more [move [src dst k passes j]] [done [passes]]]]
+    [done [[passes u8]] [] [return_done ret [passes]]]
+  ]]
+  [fn radix_order_u64 [ptr u64 u64 u64 u64 bool ptr u64 ptr u64] [u16 u8] radix_order_u64_contract [
+    [entry [[p ptr] [c u64] [n u64] [stride u64] [key u64] [desc bool] [q ptr] [d u64] [work ptr] [w u64]] [
+      [shape [[valid bool]] [call rd_shape] [c n stride key d w]]
+    ] [check_entry if valid [space [p n stride key desc q d work w]] [error [[u16 '3']]]]]
+    [space [[p ptr] [n u64] [stride u64] [key u64] [desc bool] [q ptr] [d u64] [work ptr] [w u64]] [
+      [indices [[fits bool]] [le] [n d]]
+      [scratch [[room bool]] [call rd_space] [n w]]
+      [bounds [[enough bool]] [and] [fits room]]
+    ] [check_space if enough [order [p n stride key desc q work]] [error [[u16 '2']]]]]
+    [order [[p ptr] [n u64] [stride u64] [key u64] [desc bool] [q ptr] [work ptr]] [
+      [populate [] [call rd_identity] [q n]]
+      [sort [[passes u8]] [call rd_sort] [p stride key desc q n work]]
+    ] [return_order ret [[u16 '0'] passes]]]
+    [error [[s u16]] [] [return_error ret [s [u8 '0']]]]
+  ]]
+  [fn radix_refine_u64 [ptr u64 u64 u64 u64 bool ptr u64 ptr u64] [u16 u8] radix_refine_u64_contract [
+    [entry [[p ptr] [c u64] [n u64] [stride u64] [key u64] [desc bool] [q ptr] [k u64] [work ptr] [w u64]] [
+      [shape [[valid bool]] [call rd_shape] [c n stride key k w]]
+    ] [check_entry if valid [count [p n stride key desc q k work w]] [error [[u16 '3']]]]]
+    [count [[p ptr] [n u64] [stride u64] [key u64] [desc bool] [q ptr] [k u64] [work ptr] [w u64]] [
+      [subset [[fits bool]] [le] [k n]]
+    ] [check_count if fits [space [p n stride key desc q k work w]] [error [[u16 '1']]]]]
+    [space [[p ptr] [n u64] [stride u64] [key u64] [desc bool] [q ptr] [k u64] [work ptr] [w u64]] [
+      [scratch [[room bool]] [call rd_space] [k w]]
+    ] [check_space if room [check [p n stride key desc q k work]] [error [[u16 '2']]]]]
+    [check [[p ptr] [n u64] [stride u64] [key u64] [desc bool] [q ptr] [k u64] [work ptr]] [
+      [indices [[safe bool]] [call rd_valid] [q k n]]
+    ] [check_check if safe [order [p stride key desc q k work]] [error [[u16 '4']]]]]
+    [order [[p ptr] [stride u64] [key u64] [desc bool] [q ptr] [k u64] [work ptr]] [
+      [sort [[passes u8]] [call rd_sort] [p stride key desc q k work]]
+    ] [return_order ret [[u16 '0'] passes]]]
+    [error [[s u16]] [] [return_error ret [s [u8 '0']]]]
+  ]]
+])

@@ -1,0 +1,116 @@
+!s2 (name RecoveryLibraryArenaControls decls [
+ [fn r_ar_zero v [model:m status] [[for at 0 4 [[put64 model [mul at 8] 0]]] [put64 model 0 status] [ret]]]
+ [fn r_ar_split v [n at length k model:m] [
+  [r_ar_zero model 3] [if [gt at n] [[ret]]] [put64 model 0 2] [if [gt length [sub n at]] [[ret]]]
+  [put64 model 0 1] [if [gt k length] [[ret]]] [r_t_result model 0 [add at k] [add at length]] [ret]
+ ]]
+ [fn r_ar_pair v [n a x b y model:m] [
+  [r_ar_zero model 3] [if [either [gt a n] [gt b n]] [[ret]]]
+  [put64 model 0 2] [if [either [gt x [sub n a]] [gt y [sub n b]]] [[ret]]]
+  [let end_x [add a x]] [let end_y [add b y]] [put64 model 0 4]
+  [if [both [both [ne x 0] [ne y 0]] [both [lt a end_y] [lt b end_x]]] [[ret]]]
+  [r_t_result model 0 end_x end_y] [ret]
+ ]]
+ [fn r_ar_prefix v [n used at size write:b model:m] [
+  [r_ar_zero model 3] [if [either [gt used n] [gt at n]] [[ret]]]
+  [put64 model 0 2] [if [gt size [sub n at]] [[ret]]] [let end [add at size]]
+  [if [eq size 0] [[r_t_result model 0 end used] [ret]]]
+  [put64 model 0 1]
+  [if write [[if [gt at used] [[ret]]] [r_t_result model 0 end [select [gt end used] end used]]] [[if [gt end used] [[ret]]] [r_t_result model 0 end used]]]
+  [ret]
+ ]]
+ [fn r_ar_residue u64 [base at align] [[let mask [sub align 1]] [return [and [add [and base mask] [and at mask]] mask]]]]
+ [fn r_ar_plan v [capacity lo hi base size align tail:b model:m] [
+  [r_ar_zero model 3]
+  [if [either [either [gt lo hi] [gt hi capacity]] [either [eq align 0] [ne [and align [sub align 1]] 0]]] [[ret]]]
+  [put64 model 0 2] [if [gt size [sub hi lo]] [[ret]]] [let start lo]
+  [if tail [
+   [let latest [sub hi size]] [let back [r_ar_residue base latest align]]
+   [if [gt back [sub latest lo]] [[ret]]] [set start [sub latest back]]
+  ] [
+   [let residue [r_ar_residue base lo align]] [let pad [select [eq residue 0] 0 [sub align residue]]]
+   [if [gt pad [sub [sub hi lo] size]] [[ret]]] [set start [add lo pad]]
+  ]]
+  [put64 model 0 0] [put64 model 8 start] [put64 model 16 [select tail lo [add start size]]] [put64 model 24 [select tail start hi]] [ret]
+ ]]
+ [fn r_ar_restore v [capacity lo hi seen_lo seen_hi old_lo old_hi model:m] [
+  [r_ar_zero model 3]
+  [if [either [either [gt lo hi] [gt hi capacity]] [either [either [gt old_lo seen_lo] [gt seen_lo seen_hi]] [either [gt seen_hi old_hi] [gt old_hi capacity]]]] [[ret]]]
+  [put64 model 0 1] [if [either [ne lo seen_lo] [ne hi seen_hi]] [[ret]]]
+  [r_t_result model 0 old_lo old_hi] [ret]
+ ]]
+ [fn r_ar_split_case v [s:m n at length k model:m] [
+  [r_ar_split n at length k model] [r_l_in s 'span_split' 'uuuu' n at length k 0 0 0 0]
+  [r_t_expect s 'suu' [get64 model 0] [get64 model 8] [get64 model 16] 0 nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_ar_pair_case v [s:m n a x b y model:m] [
+  [r_ar_pair n a x b y model] [r_l_in s 'span_pair' 'uuuuu' n a x b y 0 0 0]
+  [r_t_expect s 'suu' [get64 model 0] [get64 model 8] [get64 model 16] 0 nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_ar_prefix_case v [s:m n used at size write:b model:m] [
+  [r_ar_prefix n used at size write model] [r_l_in s 'span_prefix' 'uuuub' n used at size [r_l_b write] 0 0 0]
+  [r_t_expect s 'suu' [get64 model 0] [get64 model 8] [get64 model 16] 0 nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_ar_plan_case v [s:m capacity lo hi base size align tail:b model:m] [
+  [r_ar_plan capacity lo hi base size align tail model] [r_l_in s 'arena_plan' 'uuuuuub' capacity lo hi base size align [r_l_b tail] 0]
+  [r_t_expect s 'suuu' [get64 model 0] [get64 model 8] [get64 model 16] [get64 model 24] nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_ar_restore_case v [s:m capacity lo hi seen_lo seen_hi old_lo old_hi model:m] [
+  [r_ar_restore capacity lo hi seen_lo seen_hi old_lo old_hi model] [r_l_in s 'arena_restore' 'uuuuuuu' capacity lo hi seen_lo seen_hi old_lo old_hi 0]
+  [r_t_expect s 'suu' [get64 model 0] [get64 model 8] [get64 model 16] 0 nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_ar_small v [s:m model:m] [
+  [for n 0 3 [[for at 0 [add n 2] [[for length 0 [add n 2] [[for k 0 [add n 2] [[r_ar_split_case s n at length k model]]]]]]]]]
+  [for n 0 3 [[for a 0 [add n 2] [[for x 0 [add n 2] [[for b 0 [add n 2] [[for y 0 [add n 2] [[r_ar_pair_case s n a x b y model]]]]]]]]]]]
+  [for n 0 3 [[for used 0 [add n 2] [[for at 0 [add n 2] [[for size 0 [add n 2] [[for write 0 2 [[r_ar_prefix_case s n used at size [ne write 0] model]]]]]]]]]]]
+  [for capacity 0 3 [[for lo 0 [add capacity 2] [[for hi 0 [add capacity 2] [[for base 0 2 [[for size 0 [add capacity 2] [[for align 0 5 [[for tail 0 2 [
+   [r_ar_plan_case s capacity lo hi base size align [ne tail 0] model]
+  ]]]]]]]]]]]]]]
+  [for capacity 0 2 [[for lo 0 [add capacity 2] [[for hi 0 [add capacity 2] [[for sl 0 [add capacity 2] [[for sh 0 [add capacity 2] [[for ol 0 [add capacity 2] [[for oh 0 [add capacity 2] [
+   [r_ar_restore_case s capacity lo hi sl sh ol oh model]
+  ]]]]]]]]]]]]]]
+  [ret]
+ ]]
+ [fn r_ar_extremes v [s:m model:m] [
+  [let c [getm [getm s 0] 0]] [let limits [r_l_list c '!1 [0 1 7 8 9223372036854775807 9223372036854775808 18446744073709551614 18446744073709551615]']]
+  [let aligns [r_l_list c '!1 [0 1 2 3 8 9223372036854775808 18446744073709551615]']]
+  [for at 0 8 [
+   [let n [r_l_at limits at]]
+   [r_ar_split_case s n n 0 0 model] [r_ar_split_case s n n 1 0 model] [r_ar_split_case s n 0 n n model] [r_ar_split_case s n r_none r_none r_none model]
+   [r_ar_pair_case s n 0 n n 0 model] [r_ar_pair_case s n n 0 n 0 model] [r_ar_pair_case s n 0 n 0 n model] [r_ar_pair_case s n n r_none 0 0 model]
+   [r_ar_prefix_case s n 0 n 0 + model] [r_ar_prefix_case s n 0 n 0 - model]
+   [r_ar_prefix_case s n 0 0 n + model] [r_ar_prefix_case s n 0 0 n - model]
+   [r_ar_prefix_case s n n 0 n - model] [r_ar_prefix_case s n n n 1 + model]
+   [for ai 0 7 [[for tail 0 2 [
+    [let align [r_l_at aligns ai]]
+    [r_ar_plan_case s n 0 n r_none 0 align [ne tail 0] model]
+    [r_ar_plan_case s n 0 n 9223372036854775808 n align [ne tail 0] model]
+    [r_ar_plan_case s n n n r_none 0 align [ne tail 0] model]
+    [r_ar_plan_case s n n 0 r_none r_none align [ne tail 0] model]
+   ]]]]
+   [r_ar_restore_case s n 0 n 0 n 0 n model]
+   [r_ar_restore_case s n n n 0 n 0 n model]
+   [r_ar_restore_case s n 0 n 0 n n 0 model]
+  ]] [drop limits] [drop aligns] [ret]
+ ]]
+ [fn r_ar_nested v [s:m model:m] [
+  [for base 0 4 [[for first 0 4 [[for second 0 4 [
+   [r_ar_plan_case s 32 0 32 base first 4 - model] [let child_lo [get64 model 16]] [let child_hi [get64 model 24]]
+   [r_ar_plan_case s 32 child_lo child_hi base second 8 + model] [let last_lo [get64 model 16]] [let last_hi [get64 model 24]]
+   [r_ar_restore_case s 32 last_lo last_hi last_lo last_hi child_lo child_hi model]
+   [r_ar_restore_case s 32 child_lo child_hi child_lo child_hi 0 32 model]
+   [r_ar_restore_case s 32 last_lo last_hi child_lo child_hi 0 32 model]
+  ]]]]]] [ret]
+ ]]
+ [fn r_ar_model_controls v [c:m model:m] [
+  [r_ar_plan r_none [sub r_none 1] r_none r_none 0 2 - model]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 8] r_none] [eq [get64 model 16] r_none]]] r_internal 0 0 'independent overflow-free address residue anchor differs']
+  [r_ar_prefix 9 2 9 0 - model] [r_need c [both [eq [get64 model 0] 0] [eq [get64 model 16] 2]] r_internal 0 0 'independent empty span beyond initialized prefix anchor differs'] [ret]
+ ]]
+ [fn r_library_arena v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'memory/arena.trame\']']] [r_t_contracts owner] [r_a_standalone owner]
+  [let s [r_t_session owner 'memory/arena.trame']] [let model [r_alloc c 32]]
+  [r_ar_model_controls c model] [r_ar_small s model] [r_ar_extremes s model] [r_ar_nested s model]
+  [r_t_report owner 'arena-controls'] [drop model] [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

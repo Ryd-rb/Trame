@@ -1,0 +1,184 @@
+!s1 (name EditBand entry edit_within_u64 decls [
+  [fn bd_min [u64 u64] [u64] bd_min_contract [
+    [entry [[a u64] [b u64]] [
+      [smaller [[left bool]] [lt] [a b]]
+      [minimum [[v u64]] [select] [left a b]]
+    ] [return_entry ret [v]]]
+  ]]
+  [fn bd_above [u64 u64] [u64] bd_above_contract [
+    [entry [[a u64] [b u64]] [
+      [base [[lo u64]] [call bd_min] [a b]]
+      [difference [[delta u64]] [sub] [a lo]]
+    ] [return_entry ret [delta]]]
+  ]]
+  [fn bd_corner [u64 u64] [u128] bd_corner_contract [
+    [entry [[n u64] [k u64]] [
+      [leg [[span u64]] [call bd_above] [n k]]
+      [widen [[a u128]] [cast u128] [span]]
+      [square [[twice u128]] [mul] [a a]]
+      [remove [[raw u128]] [sub] [twice a]]
+      [half [[triangle u128]] [lsr] [raw [u8 '1']]]
+    ] [return_entry ret [triangle]]]
+  ]]
+  [fn bd_plan [u64 u64 u64 u64 u64] [u16 u64 u64] bd_plan_contract [
+    [entry [[n u64] [m u64] [k u64] [d u64] [limit u64]] [
+      [rows [[a bool]] [le] [n [u64 '2305843009213693951']]]
+      [cols [[b bool]] [le] [m [u64 '2305843009213693951']]]
+      [shape [[valid bool]] [and] [a b]]
+    ] [check_entry if valid [bounds [n m k d limit]] [refuse [[u16 '3']]]]]
+    [bounds [[n u64] [m u64] [k u64] [d u64] [limit u64]] [
+      [larger [[left bool]] [lt] [m n]]
+      [height [[hi u64]] [select] [left n m]]
+      [width [[lo u64]] [select] [left m n]]
+      [difference [[gap u64]] [sub] [hi lo]]
+      [possible [[inside bool]] [le] [gap k]]
+    ] [check_bounds if inside [storage [hi lo k d limit]] [refuse [[u16 '1']]]]]
+    [storage [[n u64] [m u64] [k u64] [d u64] [limit u64]] [
+      [radius [[r u64]] [call bd_min] [n k]]
+      [maxwidth [[extent u64]] [add] [m [u64 '1']]]
+      [double [[side u64]] [add] [r r]]
+      [band [[slots u64]] [add] [side [u64 '1']]]
+      [bound [[available u64]] [call bd_min] [slots extent]]
+      [empty [[none bool]] [eq] [m [u64 '0']]]
+      [required [[words u64]] [select] [none [u64 '0'] available]]
+      [capacity [[fits bool]] [le] [words d]]
+    ] [check_storage if fits [area [n m r words limit]] [refuse [[u16 '2']]]]]
+    [area [[n u64] [m u64] [r u64] [words u64] [limit u64]] [
+      [height_wide [[nx u128]] [cast u128] [n]]
+      [width_wide [[mx u128]] [cast u128] [m]]
+      [volume [[full u128]] [mul] [nx mx]]
+      [lower [[left u128]] [call bd_corner] [n r]]
+      [upper [[right u128]] [call bd_corner] [m r]]
+      [omit [[exc u128]] [add] [left right]]
+      [strip [[cells u128]] [sub] [full exc]]
+      [budget [[cap u128]] [cast u128] [limit]]
+      [check [[enough bool]] [le] [cells cap]]
+    ] [check_area if enough [measured [words cells]] [refuse [[u16 '5']]]]]
+    [measured [[words u64] [cells u128]] [
+      [narrow [[count u64]] [cast u64] [cells]]
+    ] [return_measured ret [[u16 '0'] words count]]]
+    [refuse [[s u16]] [] [return_refuse ret [s [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn edit_band_plan [u64 u64 u64] [u16 u64 u64] edit_band_plan_contract [
+    [entry [[n u64] [m u64] [k u64]] [
+      [cost [[s u16] [words u64] [cells u64]] [call bd_plan] [n m k [u64 '18446744073709551615'] [u64 '18446744073709551615']]]
+    ] [return_entry ret [s words cells]]]
+  ]]
+  [fn bd_cell [ptr u64] [ptr] bd_cell_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[index i128]] [cast i128] [i]]
+      [scale [[offset i128]] [mul] [index [i128 '8']]]
+      [locate [[addr ptr]] [off] [p offset]]
+    ] [return_entry ret [addr]]]
+  ]]
+  [fn bd_get [ptr u64] [u64] bd_get_contract [
+    [entry [[p ptr] [i u64]] [
+      [address [[addr ptr]] [call bd_cell] [p i]]
+      [read [[value u64]] [load u64] [addr]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn bd_put [ptr u64 u64] [] bd_put_contract [
+    [entry [[p ptr] [i u64] [value u64]] [
+      [address [[addr ptr]] [call bd_cell] [p i]]
+      [write [] [store u64] [addr value]]
+    ] [return_entry ret []]]
+  ]]
+  [fn bd_update [ptr u64 u64 u64 u64 u64 u64 u64] [u64] bd_update_contract [
+    [entry [[b ptr] [j u64] [i u64] [x u64] [diag u64] [left u64] [above u64] [inf u64]] [
+      [base [[zero bool]] [eq] [j [u64 '0']]]
+    ] [check_entry if zero [boundary [i]] [interior [b j x diag left above inf]]]]
+    [boundary [[i u64]] [] [return_boundary ret [i]]]
+    [interior [[b ptr] [j u64] [x u64] [diag u64] [left u64] [above u64] [inf u64]] [
+      [column [[index u64]] [sub] [j [u64 '1']]]
+      [read [[y u64]] [call bd_get] [b index]]
+      [match [[same bool]] [eq] [x y]]
+      [cost [[penalty u64]] [select] [same [u64 '0'] [u64 '1']]]
+      [change [[replace u64]] [add] [diag penalty]]
+      [better [[side u64]] [call bd_min] [left above]]
+      [extend [[move u64]] [add] [side [u64 '1']]]
+      [best [[score u64]] [call bd_min] [replace move]]
+      [saturate [[cell u64]] [call bd_min] [score inf]]
+    ] [return_interior ret [cell]]]
+  ]]
+  [fn bd_row [ptr u64 ptr u64 u64 u64 u64 u64 u64] [] bd_row_contract [
+    [entry [[b ptr] [x u64] [q ptr] [i u64] [lo u64] [hi u64] [base u64] [prev u64] [inf u64]] [
+      [start [[a u64]] [call bd_get] [q [u64 '0']]]
+    ] [to_entry go [band [b x q i lo hi base prev inf lo a inf]]]]
+    [band [[b ptr] [x u64] [q ptr] [i u64] [lo u64] [hi u64] [base u64] [prev u64] [inf u64] [j u64] [diag u64] [left u64]] [
+      [pending [[next bool]] [le] [j hi]]
+    ] [check_band if next [cell [b x q i lo hi base prev inf j diag left]] [done []]]]
+    [cell [[b ptr] [x u64] [q ptr] [i u64] [lo u64] [hi u64] [base u64] [prev u64] [inf u64] [j u64] [diag u64] [left u64]] [
+      [in_row [[read bool]] [le] [j prev]]
+    ] [check_cell if read [prior [b x q i lo hi base prev inf j diag left]] [update [b x q i lo hi base prev inf j diag left inf]]]]
+    [prior [[b ptr] [x u64] [q ptr] [i u64] [lo u64] [hi u64] [base u64] [prev u64] [inf u64] [j u64] [diag u64] [left u64]] [
+      [position [[at u64]] [sub] [j base]]
+      [above [[v u64]] [call bd_get] [q at]]
+    ] [to_prior go [update [b x q i lo hi base prev inf j diag left v]]]]
+    [update [[b ptr] [x u64] [q ptr] [i u64] [lo u64] [hi u64] [base u64] [prev u64] [inf u64] [j u64] [diag u64] [left u64] [up u64]] [
+      [result [[value u64]] [call bd_update] [b j i x diag left up inf]]
+      [offset [[index u64]] [sub] [j lo]]
+      [put [] [call bd_put] [q index value]]
+      [advance [[k u64]] [add] [j [u64 '1']]]
+    ] [to_update go [band [b x q i lo hi base prev inf k up value]]]]
+    [done [] [] [return_done ret []]]
+  ]]
+  [fn bd_initial [ptr u64] [] bd_initial_contract [
+    [entry [[q ptr] [hi u64]] [] [to_entry go [step [q hi [u64 '0']]]]]
+    [step [[q ptr] [hi u64] [j u64]] [
+      [pending [[more bool]] [le] [j hi]]
+    ] [check_step if more [fill [q hi j]] [done []]]]
+    [fill [[q ptr] [hi u64] [j u64]] [
+      [write [] [call bd_put] [q j j]]
+      [advance [[k u64]] [add] [j [u64 '1']]]
+    ] [to_fill go [step [q hi k]]]]
+    [done [] [] [return_done ret []]]
+  ]]
+  [fn bd_grid [ptr u64 ptr u64 ptr u64] [u64] bd_grid_contract [
+    [entry [[p ptr] [n u64] [b ptr] [m u64] [q ptr] [k u64]] [
+      [radius [[r u64]] [call bd_min] [n k]]
+      [outside [[inf u64]] [add] [r [u64 '1']]]
+      [start [[hi u64]] [call bd_min] [m r]]
+      [init [] [call bd_initial] [q hi]]
+    ] [to_entry go [loop [p n b m q r inf [u64 '1'] [u64 '0'] hi]]]]
+    [loop [[p ptr] [n u64] [b ptr] [m u64] [q ptr] [r u64] [inf u64] [i u64] [base u64] [prev u64]] [
+      [pending [[more bool]] [le] [i n]]
+    ] [check_loop if more [step [p n b m q r inf i base prev]] [done [q m base]]]]
+    [step [[p ptr] [n u64] [b ptr] [m u64] [q ptr] [r u64] [inf u64] [i u64] [base u64] [prev u64]] [
+      [index [[row u64]] [sub] [i [u64 '1']]]
+      [sample [[x u64]] [call bd_get] [p row]]
+      [left [[lo u64]] [call bd_above] [i r]]
+      [right [[end u64]] [add] [i r]]
+      [bound [[hi u64]] [call bd_min] [m end]]
+      [fill [] [call bd_row] [b x q i lo hi base prev inf]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_step go [loop [p n b m q r inf j lo hi]]]]
+    [done [[q ptr] [m u64] [base u64]] [
+      [position [[j u64]] [sub] [m base]]
+      [value [[distance u64]] [call bd_get] [q j]]
+    ] [return_done ret [distance]]]
+  ]]
+  [fn edit_within_u64 [ptr u64 ptr u64 ptr u64 u64 u64] [u16 u64] edit_within_u64_contract [
+    [entry [[p ptr] [n u64] [b ptr] [m u64] [q ptr] [d u64] [k u64] [limit u64]] [
+      [capacity [[valid bool]] [le] [d [u64 '2305843009213693951']]]
+    ] [check_entry if valid [plan [p n b m q d k limit]] [refuse [[u16 '3']]]]]
+    [plan [[p ptr] [n u64] [b ptr] [m u64] [q ptr] [d u64] [k u64] [limit u64]] [
+      [budget [[s u16] [words u64] [cells u64]] [call bd_plan] [n m k d limit]]
+      [approved [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_plan if ok [data [p n b m q k words]] [refuse [s]]]]
+    [data [[p ptr] [n u64] [b ptr] [m u64] [q ptr] [k u64] [words u64]] [
+      [empty [[none bool]] [eq] [words [u64 '0']]]
+    ] [check_data if none [base [n m]] [order [p n b m q k]]]]
+    [base [[n u64] [m u64]] [
+      [length [[distance u64]] [add] [n m]]
+    ] [return_base ret [[u16 '0'] distance]]]
+    [order [[p ptr] [n u64] [b ptr] [m u64] [q ptr] [k u64]] [
+      [shorter [[swap bool]] [lt] [n m]]
+    ] [check_order if swap [run [b m p n q k]] [run [p n b m q k]]]]
+    [run [[p ptr] [n u64] [b ptr] [m u64] [q ptr] [k u64]] [
+      [calculate [[dist u64]] [call bd_grid] [p n b m q k]]
+      [test [[close bool]] [le] [dist k]]
+    ] [check_run if close [found [dist]] [refuse [[u16 '1']]]]]
+    [found [[dist u64]] [] [return_found ret [[u16 '0'] dist]]]
+    [refuse [[s u16]] [] [return_refuse ret [s [u64 '0']]]]
+  ]]
+])

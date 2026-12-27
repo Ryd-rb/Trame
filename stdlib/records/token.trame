@@ -1,0 +1,175 @@
+!s1 (name JsonToken entry json_token decls [
+  [import json_string procedure json_string_contract]
+  [fn jt_read [ptr u64] [u8] jt_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [extend [[offset i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p offset]]
+      [read [[value u8]] [load u8] [q]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn jt_peek [ptr u64 u64] [u8] jt_peek_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [available [[more bool]] [lt] [i n]]
+    ] [check_entry if more [byte [p i]] [end []]]]
+    [byte [[p ptr] [i u64]] [
+      [read [[x u8]] [call jt_read] [p i]]
+    ] [return_byte ret [x]]]
+    [end [] [] [return_end ret [[u8 '0']]]]
+  ]]
+  [fn jt_punct [u8] [u8] jt_punct_contract [
+    [entry [[x u8]] [
+      [match_44 [[yes44 bool]] [eq] [x [u8 '44']]]
+      [choose_44 [[out44 u8]] [select] [yes44 [u8 '6'] [u8 '0']]]
+      [match_58 [[yes58 bool]] [eq] [x [u8 '58']]]
+      [choose_58 [[out58 u8]] [select] [yes58 [u8 '5'] out44]]
+      [match_91 [[yes91 bool]] [eq] [x [u8 '91']]]
+      [choose_91 [[out91 u8]] [select] [yes91 [u8 '1'] out58]]
+      [match_93 [[yes93 bool]] [eq] [x [u8 '93']]]
+      [choose_93 [[out93 u8]] [select] [yes93 [u8 '2'] out91]]
+      [match_123 [[yes123 bool]] [eq] [x [u8 '123']]]
+      [choose_123 [[out123 u8]] [select] [yes123 [u8 '3'] out93]]
+      [match_125 [[yes125 bool]] [eq] [x [u8 '125']]]
+      [choose_125 [[out125 u8]] [select] [yes125 [u8 '4'] out123]]
+    ] [return_entry ret [out125]]]
+  ]]
+  [fn jt_space [u8] [bool] jt_space_contract [
+    [entry [[x u8]] [
+      [tab [[a bool]] [eq] [x [u8 '9']]]
+      [line [[b bool]] [eq] [x [u8 '10']]]
+      [cr [[c bool]] [eq] [x [u8 '13']]]
+      [space [[d bool]] [eq] [x [u8 '32']]]
+      [horizontal [[h bool]] [or] [a d]]
+      [vertical [[v bool]] [or] [b c]]
+      [whitespace [[yes bool]] [or] [h v]]
+    ] [return_entry ret [yes]]]
+  ]]
+  [fn jt_digits [ptr u64 u64] [bool u64] jt_digits_contract [
+    [entry [[p ptr] [n u64] [start u64]] [] [to_entry go [loop [p n start start]]]]
+    [loop [[p ptr] [n u64] [start u64] [i u64]] [
+      [read [[x u8]] [call jt_peek] [p n i]]
+      [digit [[v u8]] [subw] [x [u8 '48']]]
+      [range [[valid bool]] [lt] [v [u8 '10']]]
+    ] [check_loop if valid [next [p n start i]] [finish [start i]]]]
+    [next [[p ptr] [n u64] [start u64] [i u64]] [
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_next go [loop [p n start j]]]]
+    [finish [[start u64] [i u64]] [
+      [nonempty [[any bool]] [lt] [start i]]
+    ] [return_finish ret [any i]]]
+  ]]
+  [fn jt_number [ptr u64 u64 u8] [bool u64] jt_number_contract [
+    [entry [[p ptr] [n u64] [start u64] [ch u8]] [
+      [negative [[minus bool]] [eq] [ch [u8 '45']]]
+      [sign [[extra u64]] [select] [minus [u64 '1'] [u64 '0']]]
+      [offset [[i u64]] [add] [start extra]]
+      [read [[first u8]] [call jt_peek] [p n i]]
+      [zero [[single bool]] [eq] [first [u8 '48']]]
+    ] [check_entry if single [leading_zero [p n i]] [integer [p n i]]]]
+    [leading_zero [[p ptr] [n u64] [i u64]] [
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_leading_zero go [fraction [p n j]]]]
+    [integer [[p ptr] [n u64] [i u64]] [
+      [whole [[ok bool] [end u64]] [call jt_digits] [p n i]]
+    ] [check_integer if ok [fraction [p n end]] [fail [i]]]]
+    [fraction [[p ptr] [n u64] [i u64]] [
+      [point [[c u8]] [call jt_peek] [p n i]]
+      [dot [[yes bool]] [eq] [c [u8 '46']]]
+    ] [check_fraction if yes [decimal [p n i]] [exponent [p n i]]]]
+    [decimal [[p ptr] [n u64] [i u64]] [
+      [after [[j u64]] [add] [i [u64 '1']]]
+      [tail [[has bool] [stop u64]] [call jt_digits] [p n j]]
+    ] [check_decimal if has [exponent [p n stop]] [fail [j]]]]
+    [exponent [[p ptr] [n u64] [i u64]] [
+      [letter [[e u8]] [call jt_peek] [p n i]]
+      [lower [[folded u8]] [or] [e [u8 '32']]]
+      [marker [[present bool]] [eq] [folded [u8 '101']]]
+    ] [check_exponent if present [power [p n i]] [done [i]]]]
+    [power [[p ptr] [n u64] [i u64]] [
+      [skip [[j u64]] [add] [i [u64 '1']]]
+      [check [[maybe u8]] [call jt_peek] [p n j]]
+      [positive [[plus bool]] [eq] [maybe [u8 '43']]]
+      [negate [[neg bool]] [eq] [maybe [u8 '45']]]
+      [signed [[signed bool]] [or] [plus neg]]
+      [size [[k u64]] [select] [signed [u64 '1'] [u64 '0']]]
+      [digits [[at u64]] [add] [j k]]
+      [count [[valid bool] [next u64]] [call jt_digits] [p n at]]
+    ] [return_power ret [valid next]]]
+    [done [[i u64]] [] [return_done ret [[bool +] i]]]
+    [fail [[i u64]] [] [return_fail ret [[bool -] i]]]
+  ]]
+  [fn jt_literal [ptr u64 u64 u64] [bool u64] jt_literal_contract [
+    [loop [[p ptr] [n u64] [i u64] [word u64]] [
+      [read [[x u8]] [call jt_peek] [p n i]]
+      [mask [[value u64]] [and] [word [u64 '255']]]
+      [expected [[y u8]] [cast u8] [value]]
+      [same [[equal bool]] [eq] [x y]]
+    ] [check_loop if equal [advance [p n i word]] [fail [i]]]]
+    [advance [[p ptr] [n u64] [i u64] [word u64]] [
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [shift [[rest u64]] [lsr] [word [u8 '8']]]
+      [remaining [[more bool]] [lt] [[u64 '0'] rest]]
+    ] [check_advance if more [loop [p n j rest]] [done [j]]]]
+    [done [[j u64]] [] [return_done ret [[bool +] j]]]
+    [fail [[i u64]] [] [return_fail ret [[bool -] i]]]
+  ]]
+  [fn jt_value [ptr u64 u64 u8] [bool u8 u64] jt_value_contract [
+    [entry [[p ptr] [n u64] [i u64] [x u8]] [
+      [quote [[string bool]] [eq] [x [u8 '34']]]
+    ] [check_entry if string [text [p n i]] [test [p n i x]]]]
+    [text [[p ptr] [n u64] [i u64]] [
+      [decode [[s u16] [next u64] [bytes u64]] [call json_string] [p n i]]
+      [valid [[valid bool]] [eq] [s [u16 '0']]]
+    ] [return_text ret [valid [u8 '7'] next]]]
+    [test [[p ptr] [n u64] [i u64] [x u8]] [
+      [true_value [[t bool]] [eq] [x [u8 '116']]]
+      [false_value [[f bool]] [eq] [x [u8 '102']]]
+      [null_value [[z bool]] [eq] [x [u8 '110']]]
+      [boolean [[flag bool]] [or] [t f]]
+      [literal [[word bool]] [or] [flag z]]
+    ] [check_test if word [keyword [p n i t f]] [numeric [p n i x]]]]
+    [keyword [[p ptr] [n u64] [i u64] [t bool] [f bool]] [
+      [tag [[no u8]] [select] [f [u8 '10'] [u8 '11']]]
+      [kind [[id u8]] [select] [t [u8 '9'] no]]
+      [other [[a u64]] [select] [f [u64 '435728179558'] [u64 '1819047278']]]
+      [pattern [[expected u64]] [select] [t [u64 '1702195828'] a]]
+      [compare [[match bool] [end u64]] [call jt_literal] [p n i expected]]
+    ] [return_keyword ret [match id end]]]
+    [numeric [[p ptr] [n u64] [i u64] [x u8]] [
+      [number [[ok bool] [after u64]] [call jt_number] [p n i x]]
+    ] [return_numeric ret [ok [u8 '8'] after]]]
+  ]]
+  [fn json_token [ptr u64 u64] [u16 u8 u64 u64] json_token_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [position [[valid bool]] [le] [i n]]
+    ] [check_entry if valid [scan [p n i]] [bad []]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u8 '0'] [u64 '0'] [u64 '0']]]]
+    [scan [[p ptr] [n u64] [i u64]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [check_scan if more [classify [p n i]] [empty [n]]]]
+    [empty [[n u64]] [] [return_empty ret [[u16 '1'] [u8 '0'] n n]]]
+    [classify [[p ptr] [n u64] [i u64]] [
+      [read [[x u8]] [call jt_read] [p i]]
+      [whitespace [[skip bool]] [call jt_space] [x]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_classify if skip [scan [p n j]] [begin [p n i j x]]]]
+    [begin [[p ptr] [n u64] [i u64] [j u64] [x u8]] [
+      [punct [[tag u8]] [call jt_punct] [x]]
+      [structural [[single bool]] [lt] [[u8 '0'] tag]]
+    ] [check_begin if single [done [tag i j]] [value [p n i x]]]]
+    [value [[p ptr] [n u64] [i u64] [x u8]] [
+      [parse [[ok bool] [kind u8] [end u64]] [call jt_value] [p n i x]]
+    ] [check_value if ok [boundary [p n i kind end]] [fail [i end]]]]
+    [boundary [[p ptr] [n u64] [i u64] [kind u8] [end u64]] [
+      [final [[finished bool]] [eq] [end n]]
+    ] [check_boundary if finished [done [kind i end]] [check [p i kind end]]]]
+    [check [[p ptr] [i u64] [kind u8] [end u64]] [
+      [next [[c u8]] [call jt_read] [p end]]
+      [blank [[white bool]] [call jt_space] [c]]
+      [delimiter [[mark u8]] [call jt_punct] [c]]
+      [separator [[recognized bool]] [lt] [[u8 '0'] mark]]
+      [accept [[allowed bool]] [or] [white recognized]]
+    ] [check_check if allowed [done [kind i end]] [fail [i end]]]]
+    [done [[kind u8] [i u64] [end u64]] [] [return_done ret [[u16 '0'] kind i end]]]
+    [fail [[i u64] [error u64]] [] [return_fail ret [[u16 '4'] [u8 '0'] i error]]]
+  ]]
+])

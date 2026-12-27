@@ -1,0 +1,43 @@
+!s1 (name MemoryPort entry pull_bytes decls [
+  [import copy_bytes procedure copy_bytes_contract]
+  [fn mp_window [u64 u64 u64 u64] [u64 u16] mp_window_contract [
+    [entry [[extent u64] [pos u64] [want u64] [limit u64]] [
+      [position [[valid bool]] [le] [pos extent]]
+    ] [check_entry if valid [request [extent pos want limit]] [fail [[u16 '5']]]]]
+    [request [[extent u64] [pos u64] [want u64] [limit u64]] [
+      [empty [[none bool]] [eq] [want [u64 '0']]]
+    ] [check_request if none [fail [[u16 '0']]] [check [extent pos want limit]]]]
+    [check [[extent u64] [pos u64] [want u64] [limit u64]] [
+      [available [[remain u64]] [sub] [extent pos]]
+      [short [[tail bool]] [lt] [remain want]]
+      [fit [[take u64]] [select] [tail remain want]]
+      [limited [[few bool]] [lt] [limit take]]
+      [amount [[count u64]] [select] [few limit take]]
+      [boundary [[last bool]] [eq] [count remain]]
+      [paused [[blocked bool]] [eq] [limit [u64 '0']]]
+      [pending [[event u16]] [select] [blocked [u16 '3'] [u16 '0']]]
+      [status [[outcome u16]] [select] [last [u16 '1'] event]]
+    ] [return_check ret [count outcome]]]
+    [fail [[detail u16]] [] [return_fail ret [[u64 '0'] detail]]]
+  ]]
+  [fn pull_bytes [ptr u64 u64 ptr u64 u64] [u64 u16] pull_bytes_contract [
+    [entry [[port ptr] [extent u64] [pos u64] [data ptr] [want u64] [limit u64]] [
+      [window [[count u64] [event u16]] [call mp_window] [extent pos want limit]]
+      [transfer [[some bool]] [lt] [[u64 '0'] count]]
+    ] [check_entry if some [copy [port extent pos data count event]] [done [count event]]]]
+    [copy [[port ptr] [extent u64] [pos u64] [data ptr] [count u64] [event u16]] [
+      [move [[s u16]] [call copy_bytes] [data count [u64 '0'] port extent pos count]]
+    ] [to_copy go [done [count event]]]]
+    [done [[count u64] [event u16]] [] [return_done ret [count event]]]
+  ]]
+  [fn push_bytes [ptr u64 u64 ptr u64 u64] [u64 u16] push_bytes_contract [
+    [entry [[port ptr] [extent u64] [pos u64] [data ptr] [want u64] [limit u64]] [
+      [window [[count u64] [event u16]] [call mp_window] [extent pos want limit]]
+      [transfer [[some bool]] [lt] [[u64 '0'] count]]
+    ] [check_entry if some [copy [port extent pos data count event]] [done [count event]]]]
+    [copy [[port ptr] [extent u64] [pos u64] [data ptr] [count u64] [event u16]] [
+      [move [[s u16]] [call copy_bytes] [port extent pos data count [u64 '0'] count]]
+    ] [to_copy go [done [count event]]]]
+    [done [[count u64] [event u16]] [] [return_done ret [count event]]]
+  ]]
+])

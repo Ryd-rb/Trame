@@ -1,0 +1,244 @@
+!s1 (name Ini entry ini_field decls [
+  [fn ini_byte [ptr u64] [u8] ini_byte_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[d i128]] [cast i128] [i]]
+      [locate [[src ptr]] [off] [p d]]
+      [read [[x u8]] [load u8] [src]]
+    ] [return_entry ret [x]]]
+  ]]
+  [fn ini_ident [ptr u64 u64] [bool] ini_ident_contract [
+    [entry [[p ptr] [i u64] [end u64]] [
+      [shape [[some bool]] [lt] [i end]]
+    ] [check_entry if some [scan [p i end]] [invalid []]]]
+    [scan [[p ptr] [i u64] [end u64]] [
+      [read [[b u8]] [call ini_byte] [p i]]
+      [d0 [[digit_low bool]] [le] [[u8 '48'] b]]
+      [d1 [[digit_high bool]] [le] [b [u8 '57']]]
+      [decimal [[digit bool]] [and] [digit_low digit_high]]
+      [fold [[a u8]] [or] [b [u8 '32']]]
+      [a0 [[alpha_low bool]] [le] [[u8 '97'] a]]
+      [a1 [[alpha_high bool]] [le] [a [u8 '122']]]
+      [letter [[alpha bool]] [and] [alpha_low alpha_high]]
+      [period [[dot bool]] [eq] [b [u8 '46']]]
+      [underscore [[line bool]] [eq] [b [u8 '95']]]
+      [hyphen [[dash bool]] [eq] [b [u8 '45']]]
+      [separator [[rule bool]] [or] [line dash]]
+      [extra [[mark bool]] [or] [rule dot]]
+      [alphanumeric [[normal bool]] [or] [alpha digit]]
+      [allowed [[ok bool]] [or] [normal mark]]
+    ] [check_scan if ok [advance [p i end]] [invalid []]]]
+    [advance [[p ptr] [i u64] [end u64]] [
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [remain [[more bool]] [lt] [j end]]
+    ] [check_advance if more [scan [p j end]] [done []]]]
+    [invalid [] [] [return_invalid ret [[bool -]]]]
+    [done [] [] [return_done ret [[bool +]]]]
+  ]]
+  [fn ini_name [ptr u64] [bool] ini_name_contract [
+    [entry [[p ptr] [n u64]] [
+      [valid [[ok bool]] [call ini_ident] [p [u64 '0'] n]]
+    ] [return_entry ret [ok]]]
+  ]]
+  [fn ini_bounds [ptr u64 u64] [bool u64 u64] ini_bounds_contract [
+    [scan [[p ptr] [n u64] [i u64]] [
+      [read [[b u8]] [call ini_byte] [p i]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [feed [[lf bool]] [eq] [b [u8 '10']]]
+    ] [check_scan if lf [done [i j]] [check [p n i j b]]]]
+    [check [[p ptr] [n u64] [i u64] [j u64] [b u8]] [
+      [carriage [[cr bool]] [eq] [b [u8 '13']]]
+    ] [check_check if cr [pair [p n i j]] [ordinary [p n j b]]]]
+    [pair [[p ptr] [n u64] [i u64] [j u64]] [
+      [another [[more bool]] [lt] [j n]]
+    ] [check_pair if more [check_lf [p i j]] [invalid []]]]
+    [check_lf [[p ptr] [i u64] [j u64]] [
+      [next_byte [[b u8]] [call ini_byte] [p j]]
+      [accepted [[lf bool]] [eq] [b [u8 '10']]]
+      [after [[k u64]] [add] [j [u64 '1']]]
+    ] [check_check_lf if lf [done [i k]] [invalid []]]]
+    [ordinary [[p ptr] [n u64] [j u64] [b u8]] [
+      [lower [[printable bool]] [le] [[u8 '32'] b]]
+      [tab [[ht bool]] [eq] [b [u8 '9']]]
+      [allowed [[text bool]] [or] [printable ht]]
+      [delete [[del bool]] [eq] [b [u8 '127']]]
+      [retain [[kept bool]] [eq] [del [bool -]]]
+      [valid [[legal bool]] [and] [text kept]]
+    ] [check_ordinary if legal [next [p n j]] [invalid []]]]
+    [next [[p ptr] [n u64] [j u64]] [
+      [remain [[more bool]] [lt] [j n]]
+    ] [check_next if more [scan [p n j]] [done [n n]]]]
+    [done [[end u64] [next u64]] [] [return_done ret [[bool +] end next]]]
+    [invalid [] [] [return_invalid ret [[bool -] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn ini_strip [ptr u64 u64] [u64 u64] ini_strip_contract [
+    [entry [[p ptr] [i u64] [end u64]] [] [to_entry go [loop [p i end end end]]]]
+    [loop [[p ptr] [i u64] [end u64] [first u64] [stop u64]] [
+      [remaining [[more bool]] [lt] [i end]]
+    ] [check_loop if more [check [p i end first stop]] [done [first stop]]]]
+    [check [[p ptr] [i u64] [end u64] [first u64] [stop u64]] [
+      [read [[b u8]] [call ini_byte] [p i]]
+      [space [[sp bool]] [eq] [b [u8 '32']]]
+      [tab [[ht bool]] [eq] [b [u8 '9']]]
+      [ignore [[pad bool]] [or] [sp ht]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [initial [[pending bool]] [eq] [first end]]
+      [mark [[begin u64]] [select] [pending i first]]
+      [left [[start u64]] [select] [pad first begin]]
+      [right [[finish u64]] [select] [pad stop j]]
+    ] [to_check go [loop [p j end start finish]]]]
+    [done [[first u64] [stop u64]] [] [return_done ret [first stop]]]
+  ]]
+  [fn ini_record [ptr u64 u64] [u16 u8 u64 u64 u64 u64 u64] ini_record_contract [
+    [entry [[p ptr] [n u64] [at u64]] [
+      [line [[ok bool] [end u64] [next u64]] [call ini_bounds] [p n at]]
+    ] [check_entry if ok [edges [p at end next]] [fail [at]]]]
+    [edges [[p ptr] [at u64] [end u64] [next u64]] [
+      [trim [[i u64] [j u64]] [call ini_strip] [p at end]]
+      [empty [[blank bool]] [eq] [i j]]
+    ] [check_edges if blank [skip [at next]] [head [p at i j end next]]]]
+    [head [[p ptr] [at u64] [i u64] [j u64] [end u64] [next u64]] [
+      [read [[b u8]] [call ini_byte] [p i]]
+      [hash [[a bool]] [eq] [b [u8 '35']]]
+      [semicolon [[z bool]] [eq] [b [u8 '59']]]
+      [comment [[hidden bool]] [or] [a z]]
+    ] [check_head if hidden [skip [at next]] [kind [p at i j end next b]]]]
+    [kind [[p ptr] [at u64] [i u64] [j u64] [end u64] [next u64] [b u8]] [
+      [bracket [[section bool]] [eq] [b [u8 '91']]]
+    ] [check_kind if section [group [p at i j next]] [find [p at i j end next i]]]]
+    [group [[p ptr] [at u64] [i u64] [j u64] [next u64]] [
+      [last [[k u64]] [sub] [j [u64 '1']]]
+      [peek [[b u8]] [call ini_byte] [p k]]
+      [close [[full bool]] [eq] [b [u8 '93']]]
+    ] [check_group if full [inside [p at i k next]] [fail [at]]]]
+    [inside [[p ptr] [at u64] [i u64] [k u64] [next u64]] [
+      [after [[start u64]] [add] [i [u64 '1']]]
+      [name [[first u64] [stop u64]] [call ini_strip] [p start k]]
+      [validate [[valid bool]] [call ini_ident] [p first stop]]
+    ] [check_inside if valid [section [at first stop next]] [fail [at]]]]
+    [section [[at u64] [first u64] [stop u64] [next u64]] [] [return_section ret [[u16 '0'] [u8 '1'] first stop at at next]]]
+    [find [[p ptr] [at u64] [i u64] [j u64] [end u64] [next u64] [cursor u64]] [
+      [current [[b u8]] [call ini_byte] [p cursor]]
+      [equals [[sep bool]] [eq] [b [u8 '61']]]
+      [advance [[k u64]] [add] [cursor [u64 '1']]]
+    ] [check_find if sep [pair [p at i cursor k end next]] [more [p at i j end next k]]]]
+    [more [[p ptr] [at u64] [i u64] [j u64] [end u64] [next u64] [k u64]] [
+      [remaining [[rest bool]] [lt] [k j]]
+    ] [check_more if rest [find [p at i j end next k]] [fail [at]]]]
+    [pair [[p ptr] [at u64] [i u64] [cursor u64] [k u64] [end u64] [next u64]] [
+      [key [[first u64] [stop u64]] [call ini_strip] [p i cursor]]
+      [legal [[valid bool]] [call ini_ident] [p first stop]]
+    ] [check_pair if valid [value [p first stop k end next]] [fail [at]]]]
+    [value [[p ptr] [first u64] [stop u64] [k u64] [end u64] [next u64]] [
+      [body [[start u64] [last u64]] [call ini_strip] [p k end]]
+    ] [return_value ret [[u16 '0'] [u8 '2'] first stop start last next]]]
+    [skip [[at u64] [next u64]] [] [return_skip ret [[u16 '0'] [u8 '0'] at at at at next]]]
+    [fail [[at u64]] [] [return_fail ret [[u16 '4'] [u8 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] at]]]
+  ]]
+  [fn ini_field [ptr u64 u64 bool] [u16 u8 u64 u64 u64] ini_field_contract [
+    [entry [[p ptr] [n u64] [at u64] [value bool]] [
+      [position [[legal bool]] [le] [at n]]
+    ] [check_entry if legal [check [p n at value]] [bad []]]]
+    [check [[p ptr] [n u64] [at u64] [value bool]] [
+      [remaining [[more bool]] [lt] [at n]]
+    ] [check_check if more [read [p n at value]] [done [n]]]]
+    [read [[p ptr] [n u64] [at u64] [value bool]] [
+      [record [[s u16] [kind u8] [i u64] [j u64] [first u64] [stop u64] [next u64]] [call ini_record] [p n at]]
+      [left [[start u64]] [select] [value first i]]
+      [right [[end u64]] [select] [value stop j]]
+    ] [return_read ret [s kind start end next]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u8 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [done [[n u64]] [] [return_done ret [[u16 '1'] [u8 '0'] [u64 '0'] [u64 '0'] n]]]
+  ]]
+  [fn ini_check [ptr u64] [u16 u64 u64 u64] ini_check_contract [
+    [entry [[p ptr] [n u64]] [] [to_entry go [scan [p n [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [scan [[p ptr] [n u64] [i u64] [sections u64] [pairs u64]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [check_scan if more [read [p n i sections pairs]] [finish [[u16 '0'] i sections pairs]]]]
+    [read [[p ptr] [n u64] [i u64] [sections u64] [pairs u64]] [
+      [record [[s u16] [kind u8] [a u64] [b u64] [c u64] [d u64] [next u64]] [call ini_record] [p n i]]
+      [valid [[good bool]] [eq] [s [u16 '0']]]
+    ] [check_read if good [count [p n next sections pairs kind]] [finish [s i sections pairs]]]]
+    [count [[p ptr] [n u64] [next u64] [sections u64] [pairs u64] [kind u8]] [
+      [section [[group bool]] [eq] [kind [u8 '1']]]
+      [assignment [[pair bool]] [eq] [kind [u8 '2']]]
+      [first [[x u64]] [select] [group [u64 '1'] [u64 '0']]]
+      [second [[y u64]] [select] [pair [u64 '1'] [u64 '0']]]
+      [groups [[s u64]] [add] [sections x]]
+      [items [[k u64]] [add] [pairs y]]
+    ] [to_count go [scan [p n next s k]]]]
+    [finish [[s u16] [i u64] [sections u64] [pairs u64]] [] [return_finish ret [s i sections pairs]]]
+  ]]
+  [fn ini_equal [ptr u64 u64 ptr u64] [bool] ini_equal_contract [
+    [entry [[p ptr] [i u64] [end u64] [q ptr] [n u64]] [
+      [length [[size u64]] [sub] [end i]]
+      [same [[match bool]] [eq] [size n]]
+    ] [check_entry if match [loop [p i q n [u64 '0']]] [miss []]]]
+    [loop [[p ptr] [i u64] [q ptr] [n u64] [k u64]] [
+      [left [[a u8]] [call ini_byte] [p i]]
+      [right [[b u8]] [call ini_byte] [q k]]
+      [equals [[ok bool]] [eq] [a b]]
+    ] [check_loop if ok [advance [p i q n k]] [miss []]]]
+    [advance [[p ptr] [i u64] [q ptr] [n u64] [k u64]] [
+      [step [[j u64]] [add] [i [u64 '1']]]
+      [next [[x u64]] [add] [k [u64 '1']]]
+      [pending [[more bool]] [lt] [x n]]
+    ] [check_advance if more [loop [p j q n x]] [hit []]]]
+    [hit [] [] [return_hit ret [[bool +]]]]
+    [miss [] [] [return_miss ret [[bool -]]]]
+  ]]
+  [fn ini_find [ptr u64 ptr u64 ptr u64 u8] [u16 u64 u64 u64] ini_find_contract [
+    [entry [[p ptr] [n u64] [section ptr] [slen u64] [key ptr] [klen u64] [mode u8]] [
+      [policy [[valid bool]] [le] [mode [u8 '2']]]
+      [key_size [[nonempty bool]] [lt] [[u64 '0'] klen]]
+      [ready [[legal bool]] [and] [valid nonempty]]
+    ] [check_entry if legal [check [p n section slen key klen mode]] [invalid [[u16 '3']]]]]
+    [check [[p ptr] [n u64] [section ptr] [slen u64] [key ptr] [klen u64] [mode u8]] [
+      [sectionless [[root bool]] [eq] [slen [u64 '0']]]
+    ] [check_check if root [name [p n section slen key klen mode [bool +]]] [group [p n section slen key klen mode]]]]
+    [group [[p ptr] [n u64] [section ptr] [slen u64] [key ptr] [klen u64] [mode u8]] [
+      [section_name [[ok bool]] [call ini_name] [section slen]]
+    ] [check_group if ok [name [p n section slen key klen mode [bool -]]] [invalid [[u16 '3']]]]]
+    [name [[p ptr] [n u64] [section ptr] [slen u64] [key ptr] [klen u64] [mode u8] [root bool]] [
+      [key_name [[ok bool]] [call ini_name] [key klen]]
+    ] [check_name if ok [loop [p n section slen key klen mode [u64 '0'] root [u64 '0'] [u64 '0'] [u64 '0']]] [invalid [[u16 '3']]]]]
+    [loop [[p ptr] [n u64] [section ptr] [slen u64] [key ptr] [klen u64] [mode u8] [i u64] [active bool] [hits u64] [start u64] [end u64]] [
+      [pending [[more bool]] [lt] [i n]]
+    ] [check_loop if more [read [p n section slen key klen mode i active hits start end]] [finish [mode hits start end]]]]
+    [read [[p ptr] [n u64] [section ptr] [slen u64] [key ptr] [klen u64] [mode u8] [i u64] [active bool] [hits u64] [start u64] [end u64]] [
+      [record [[s u16] [kind u8] [a u64] [b u64] [c u64] [d u64] [next u64]] [call ini_record] [p n i]]
+      [valid [[good bool]] [eq] [s [u16 '0']]]
+    ] [check_read if good [route [p n section slen key klen mode next active hits start end kind a b c d]] [invalid [[u16 '4']]]]]
+    [route [[p ptr] [n u64] [section ptr] [slen u64] [key ptr] [klen u64] [mode u8] [next u64] [active bool] [hits u64] [start u64] [end u64] [kind u8] [a u64] [b u64] [c u64] [d u64]] [
+      [header [[switch bool]] [eq] [kind [u8 '1']]]
+    ] [check_route if switch [change [p n section slen key klen mode next hits start end a b]] [item [p n section slen key klen mode next active hits start end kind a b c d]]]]
+    [change [[p ptr] [n u64] [section ptr] [slen u64] [key ptr] [klen u64] [mode u8] [next u64] [hits u64] [start u64] [end u64] [a u64] [b u64]] [
+      [matches [[selected bool]] [call ini_equal] [p a b section slen]]
+    ] [to_change go [loop [p n section slen key klen mode next selected hits start end]]]]
+    [item [[p ptr] [n u64] [section ptr] [slen u64] [key ptr] [klen u64] [mode u8] [next u64] [active bool] [hits u64] [start u64] [end u64] [kind u8] [a u64] [b u64] [c u64] [d u64]] [
+      [assignment [[pair bool]] [eq] [kind [u8 '2']]]
+      [visit [[candidate bool]] [and] [active pair]]
+    ] [check_item if candidate [compare [p n section slen key klen mode next hits start end a b c d]] [loop [p n section slen key klen mode next active hits start end]]]]
+    [compare [[p ptr] [n u64] [section ptr] [slen u64] [key ptr] [klen u64] [mode u8] [next u64] [hits u64] [start u64] [end u64] [a u64] [b u64] [c u64] [d u64]] [
+      [match [[equal bool]] [call ini_equal] [p a b key klen]]
+      [first [[none bool]] [eq] [hits [u64 '0']]]
+      [last [[replace bool]] [eq] [mode [u8 '2']]]
+      [policy_choice [[use bool]] [or] [none replace]]
+      [accept [[store bool]] [and] [use equal]]
+      [left [[low u64]] [select] [store c start]]
+      [right [[high u64]] [select] [store d end]]
+      [extra [[delta u64]] [select] [equal [u64 '1'] [u64 '0']]]
+      [count [[total u64]] [add] [hits delta]]
+    ] [to_compare go [loop [p n section slen key klen mode next [bool +] total low high]]]]
+    [finish [[mode u8] [hits u64] [start u64] [end u64]] [
+      [absent [[missing bool]] [eq] [hits [u64 '0']]]
+    ] [check_finish if missing [invalid [[u16 '1']]] [unique [mode hits start end]]]]
+    [unique [[mode u8] [hits u64] [start u64] [end u64]] [
+      [reject [[strict bool]] [eq] [mode [u8 '0']]]
+      [duplicates [[many bool]] [lt] [[u64 '1'] hits]]
+      [ambiguous [[fail bool]] [and] [strict many]]
+    ] [check_unique if fail [conflict [hits]] [success [hits start end]]]]
+    [conflict [[hits u64]] [] [return_conflict ret [[u16 '5'] [u64 '0'] [u64 '0'] hits]]]
+    [success [[hits u64] [start u64] [end u64]] [] [return_success ret [[u16 '0'] start end hits]]]
+    [invalid [[s u16]] [] [return_invalid ret [s [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+])

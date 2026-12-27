@@ -1,0 +1,207 @@
+!s2 (name RecoveryLibraryNavigationControls decls [
+ [fn r_nv_candidate b [input:m mask:m i scope model:m] [
+  [put8 mask i 1] [put64 model 16 [r_min [get64 model 16] i]]
+  [put64 model 24 [r_max [get64 model 24] [add i 1]]] [put64 model 32 [add [get64 model 32] 1]]
+  [if [ne [and [get8 input i] [shl 1 scope]] 0] [[put64 model 0 0] [put64 model 8 i] [return +]]] [return -]
+ ]]
+ [fn r_nv_scan b [input:m mask:m first end scope backward:b model:m] [
+  [for step 0 [sub end first] [
+   [let i [select backward [sub [sub end 1] step] [add first step]]]
+   [if [r_nv_candidate input mask i scope model] [[return +]]]
+  ]] [return -]
+ ]]
+ [fn r_nv_focus_model v [input:m mask:m n current scope backward:b wrap:b model:m] [
+  [for j 0 5 [[put64 model [mul j 8] 0]]] [put64 model 0 3] [put64 model 8 n] [put64 model 16 n]
+  [for j 0 [r_min n 4096] [[put8 mask j 0]]]
+  [if [either [gt current n] [gt scope 1]] [[ret]]] [put64 model 0 1]
+  [if [eq current n] [[let hit [r_nv_scan input mask 0 n scope backward model]] [ret]]]
+  [if backward [
+   [if [r_nv_scan input mask 0 current scope + model] [[ret]]]
+   [if wrap [[let hit [r_nv_scan input mask current n scope + model]]]]
+  ] [
+   [if [r_nv_scan input mask [add current 1] n scope - model] [[ret]]]
+   [if wrap [[let hit [r_nv_scan input mask 0 [add current 1] scope - model]]]]
+  ]] [ret]
+ ]]
+ [fn r_nv_focus_prepare v [s:m p input:m mask:m model:m] [
+  [let end [get64 model 24]] [let reads [ne [get64 model 32] 0]]
+  [r_library_armour_load s p input end 1 reads -]
+  [for j 0 end [[put8 [getm [r_l_region s p] 1] [add j 9] [get8 mask j]]]]
+  [r_library_range_grant s p [select reads [add [get64 model 16] 1] 0] [select reads [add end 1] 0] reads -]
+  [ret]
+ ]]
+ [fn r_nv_focus_case v [s:m p input:m mask:m n current scope backward:b wrap:b model:m] [
+  [r_nv_focus_model input mask n current scope backward wrap model] [r_nv_focus_prepare s p input mask model]
+  [r_l_in s 'focus_step' 'puu8bb' p n current scope [r_l_b backward] [r_l_b wrap] 0 0] [put64 [getm s 4] 0 9]
+  [r_t_expect s 'su' [get64 model 0] [get64 model 8] 0 0 nil p 0 0]
+  [if [eq [get64 model 32] 0] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_nv_activation_model v [state owner seen seq event pointer inside:b model:m] [
+  [put64 model 0 3] [put64 model 8 state] [put64 model 16 owner] [put64 model 24 seen] [put64 model 32 0]
+  [if [either [gt state 2] [either [gt event 3] [both [ne state 1] [ne owner 0]]]] [[ret]]]
+  [if [eq state 2] [[put64 model 0 1] [ret]]]
+  [if [le seq seen] [[put64 model 0 4] [ret]]]
+  [put64 model 0 0] [put64 model 24 seq]
+  [if [eq event 3] [[put64 model 8 2] [put64 model 16 0] [ret]]]
+  [if [eq event 0] [
+   [if [both [eq state 0] inside] [[put64 model 8 1] [put64 model 16 pointer]]] [ret]
+  ]]
+  [if [both [eq state 1] [eq pointer owner]] [
+   [put64 model 8 0] [put64 model 16 0] [put64 model 32 [r_l_b [both [eq event 1] inside]]]
+  ]] [ret]
+ ]]
+ [fn r_nv_activation_case v [s:m p state owner seen seq event pointer inside:b model:m] [
+  [r_nv_activation_model state owner seen seq event pointer inside model]
+  [r_library_codec_load s p nil 0 - -]
+  [r_l_in s 'activation_step' '8uuu8ub' state owner seen seq event pointer [r_l_b inside] 0]
+  [r_p_expect s 's8uub' [get64 model 0] [get64 model 8] [get64 model 16] [get64 model 24] [get64 model 32]]
+  [r_t_noaccess s] [ret]
+ ]]
+ [fn r_nv_focus_small v [s:m p input:m mask:m model:m] [
+  [let combinations 1]
+  [for n 0 5 [
+   [for code 0 combinations [
+    [let word code] [for j 0 n [[put8 input j [add 252 [rem word 4]]] [set word [div word 4]]]]
+    [for current 0 [add n 1] [[for scope 0 2 [[for backward 0 2 [[for wrap 0 2 [
+     [r_nv_focus_case s p input mask n current scope [ne backward 0] [ne wrap 0] model]
+    ]]]]]]]]
+   ]] [set combinations [mul combinations 4]]
+  ]]
+  [for byte 0 256 [
+   [put8 input 0 byte]
+   [for current 0 2 [[for scope 0 2 [[for backward 0 2 [[for wrap 0 2 [
+    [r_nv_focus_case s p input mask 1 current scope [ne backward 0] [ne wrap 0] model]
+   ]]]]]]]]
+  ]] [ret]
+ ]]
+ [fn r_nv_focus_patterns v [s:m p input:m mask:m model:m] [
+  [for n 5 18 [[for pattern 0 8 [
+   [for j 0 n [
+    [let value 252]
+    [if [eq pattern 0] [[set value 255]]]
+    [if [both [eq pattern 1] [eq j 0]] [[set value 255]]]
+    [if [both [eq pattern 2] [eq j [sub n 1]]] [[set value 255]]]
+    [if [both [eq pattern 3] [eq j [div n 2]]] [[set value 255]]]
+    [if [eq pattern 4] [[set value [add 252 [rem j 4]]]]]
+    [if [eq pattern 5] [[set value [select [eq [rem j 2] 0] 253 254]]]]
+    [if [eq pattern 6] [[set value 128]]]
+    [if [eq pattern 7] [[set value [select [eq j 1] 1 [select [eq j [sub n 2]] 2 0]]]]]
+    [put8 input j value]
+   ]]
+   [for current 0 [add n 1] [[for scope 0 2 [[for backward 0 2 [[for wrap 0 2 [
+    [r_nv_focus_case s p input mask n current scope [ne backward 0] [ne wrap 0] model]
+   ]]]]]]]]
+  ]]]] [ret]
+ ]]
+ [fn r_nv_focus_metadata v [s:m p input:m mask:m model:m] [
+  [let c [getm [getm s 0] 0]] [let ns [r_l_list c '!1 [0 1 18446744073709551614 18446744073709551615]']]
+  [put8 input 0 3]
+  [for ni 0 4 [
+   [let n [r_l_at ns ni]]
+   [for scope 0 3 [
+    [r_nv_focus_case s p input mask n n scope - - model]
+    [r_nv_focus_case s p input mask n n scope - + model]
+    [r_nv_focus_case s p input mask n 0 scope + - model]
+    [if [ne n 0] [[r_nv_focus_case s p input mask n [sub n 1] scope - - model]]]
+    [if [ne n r_none] [[r_nv_focus_case s p input mask n [add n 1] scope - + model]]]
+   ]]
+   [r_nv_focus_case s p input mask n n 255 + + model]
+  ]] [drop ns] [ret]
+ ]]
+ [fn r_nv_interval_denial v [s:m expected_offset] [
+  [let owner [getm s 0]] [let c [getm owner 0]] [let totals [getm owner 3]] [let state [getm s 3]]
+  [let observed [getm [getm [getm owner 2] [get64 state 0]] 3]]
+  [let saved [r_alloc c [len observed]]] [copy saved 0 observed 0 [len observed]]
+  [let outcomes [get64 totals 24]] [let ticks [get64 totals 0]] [let calls [get64 totals 8]]
+  [let old_reads [get64 state 32]] [let old_writes [get64 state 40]] [let before [r_l_snapshot s]]
+  [let caught [r_refs c 1]] [attempt [r_l_run s] caught] [let problem [getm caught 0]]
+  [r_l_need s [both [ne problem nil] [both [r_bytes_equal [getm problem 1] 'library-divergence'] [r_bytes_equal [getm problem 2] 'source observation exceeds explicit caller read/write interval']]] expected_offset 'caller lower-interval denial has the wrong diagnostic']
+  [r_l_need s [both [eq [get64 [getm problem 0] 0] r_divergence] [both [eq [get64 [getm problem 0] 8] calls] [eq [get64 [getm problem 0] 16] expected_offset]]] expected_offset 'caller lower-interval denial has the wrong kind, call identity or observed offset']
+  [r_l_need s [both [eq [get64 totals 0] ticks] [eq [get64 totals 8] calls]] expected_offset 'audited rejected call was counted as completed work']
+  [r_l_need s [both [gt [get64 state 32] 0] [eq [get64 state 40] 0]] expected_offset 'reverse lower-interval probe did not first inspect an allowed byte without storing']
+  [r_l_unchanged s before] [r_l_snapshot_drop before]
+  [copy observed 0 saved 0 [len observed]] [put64 totals 24 outcomes]
+  [put64 state 32 old_reads] [put64 state 40 old_writes]
+  [drop saved] [drop [getm problem 0]] [drop problem] [drop caught] [ret]
+ ]]
+ [fn r_nv_focus_faults v [s:m p input:m mask:m model:m] [
+  [put8 input 0 0] [put8 input 1 3] [put8 input 2 0]
+  [for direction 0 2 [[for denial 0 3 [
+   [r_nv_focus_model input mask 3 3 0 [ne direction 0] - model] [r_nv_focus_prepare s p input mask model]
+   [if [eq denial 0] [[r_l_access s p - -]]]
+   [if [eq denial 1] [[put8 [getm [r_l_region s p] 1] [select [eq direction 0] 9 11] 0]]]
+   [if [eq denial 2] [[r_library_range_grant s p [select [eq direction 0] 1 3] [select [eq direction 0] 2 4] + -]]]
+   [r_l_in s 'focus_step' 'puu8bb' p 3 3 0 direction 0 0 0] [put64 [getm s 4] 0 9]
+   [if [both [eq direction 1] [eq denial 2]] [[r_nv_interval_denial s 10]] [[r_library_range_fault s]]]
+  ]]]]
+  [r_nv_focus_model input mask 3 3 0 + - model] [r_nv_focus_prepare s p input mask model]
+  [r_library_range_grant s p 1 2 + -]
+  [r_l_in s 'focus_step' 'puu8bb' p 3 3 0 1 0 0 0] [put64 [getm s 4] 0 9] [r_library_range_fault s]
+  [r_nv_focus_model input mask 3 3 0 + - model] [r_nv_focus_prepare s p input mask model]
+  [put8 [getm [r_l_region s p] 1] 10 0]
+  [r_l_in s 'focus_step' 'puu8bb' p 3 3 0 1 0 0 0] [put64 [getm s 4] 0 9] [r_library_range_fault s]
+  [r_write_text [getm [getm s 0] 0] 1 'navigation: one exact lower-interval audited denial; physical fault counts remain separate; rejected-call conditional observations restored.\n']
+  [ret]
+ ]]
+
+ [fn r_nv_activation_cases v [s:m p model:m] [
+  [let c [getm [getm s 0] 0]] [let owners [r_l_list c '!1 [0 7 18446744073709551615]']]
+  [let pointers [r_l_list c '!1 [0 7 8 18446744073709551615]']]
+  [let seen_values [r_l_list c '!1 [0 1 7 18446744073709551614 18446744073709551615]']]
+  [let seq_values [r_l_list c '!1 [0 1 2 8 18446744073709551614 18446744073709551615]']]
+  [for state 0 3 [[for oi 0 3 [[for si 0 5 [[for qi 0 6 [[for event 0 4 [[for pi 0 4 [[for inside 0 2 [
+   [r_nv_activation_case s p state [r_l_at owners oi] [r_l_at seen_values si] [r_l_at seq_values qi] event [r_l_at pointers pi] [ne inside 0] model]
+  ]]]]]]]]]]]]]]
+  [for byte 0 256 [
+   [r_nv_activation_case s p byte 0 7 8 0 0 + model]
+   [r_nv_activation_case s p byte 7 r_none 0 255 0 - model]
+   [for state 0 3 [[for inside 0 2 [
+    [r_nv_activation_case s p state [select [eq state 1] 7 0] 7 8 byte 7 [ne inside 0] model]
+   ]]]]
+  ]]
+  [drop owners] [drop pointers] [drop seen_values] [drop seq_values] [ret]
+ ]]
+ [fn r_nv_sequence v [s:m p model:m] [
+  [let c [getm [getm s 0] 0]]
+  [let events [r_l_list c '!1 [0 7 1 1 0 8 1 2 1 8 1 3 1 7 0 4 0 7 0 5 0 0 1 6 2 0 1 7 0 7 1 8 1 7 1 9 1 7 1 9 0 18446744073709551615 1 18446744073709551614 3 123 0 18446744073709551615 1 18446744073709551615 1 18446744073709551615 0 7 1 18446744073709551615]']]
+  [let state 0] [let owner 0] [let seen 0] [let invokes 0]
+  [for row 0 [div [len events] 32] [
+   [let at [mul row 4]]
+   [r_nv_activation_case s p state owner seen [r_l_at events [add at 3]] [r_l_at events at] [r_l_at events [add at 1]] [ne [r_l_at events [add at 2]] 0] model]
+   [set state [get64 model 8]] [set owner [get64 model 16]] [set seen [get64 model 24]] [set invokes [add invokes [get64 model 32]]]
+  ]]
+  [r_l_need s [both [both [eq state 2] [eq owner 0]] [both [eq seen r_none] [eq invokes 1]]] 0 'serialized activation cancellation/duplicate/retirement sequence anchor differs']
+  [drop events] [ret]
+ ]]
+ [fn r_nv_anchor v [c:m input:m mask:m model:m] [
+  [put8 input 0 1] [put8 input 1 0] [put8 input 2 2] [put8 input 3 3]
+  [r_nv_focus_model input mask 4 4 0 - - model]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 8] 0] [eq [get64 model 32] 1]]] r_internal 0 0 'independent sentinel focus traversal anchor differs']
+  [r_nv_focus_model input mask 4 0 0 - - model]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 8] 3] [eq [get64 model 32] 3]]] r_internal 0 0 'independent forward focus stopping-prefix anchor differs']
+  [r_nv_focus_model input mask 4 3 1 + - model]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 8] 2] [eq [get64 model 32] 1]]] r_internal 0 0 'independent backward focus stopping-suffix anchor differs']
+  [put8 input 0 0] [put8 input 3 0] [r_nv_focus_model input mask 4 2 1 - + model]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 8] 2] [eq [get64 model 32] 4]]] r_internal 0 0 'independent wrapped sole-focus retention anchor differs']
+  [r_nv_activation_model 1 0 7 8 1 0 + model]
+  [r_need c [both [both [eq [get64 model 0] 0] [eq [get64 model 8] 0]] [both [eq [get64 model 24] 8] [eq [get64 model 32] 1]]] r_internal 0 0 'independent zero-owner activation anchor differs']
+  [r_nv_activation_model 2 0 r_none 0 0 0 - model]
+  [r_need c [both [eq [get64 model 0] 1] [eq [get64 model 24] r_none]] r_internal 0 0 'independent retired-before-stale refusal anchor differs'] [ret]
+ ]]
+ [fn r_nv_structure v [owner:m] [
+  [let c [getm owner 0]] [r_need c [eq [r_refvec_len [getm owner 1]] 1] r_divergence 0 0 'navigation must be standalone']
+  [let parser [getm [r_refvec_get c [getm owner 1] 0] 2]] [let row [r_node_get parser [r_field parser [r_root parser] 'decls'] 32]]
+  [while [ne row 0] [
+   [r_need c [r_bytes_equal [r_text parser [r_child parser row 0]] 'fn'] r_divergence 0 [r_node_get parser row 8] 'navigation contains an import or non-function declaration']
+   [set row [r_node_get parser row 56]]
+  ]] [ret]
+ ]]
+ [fn r_library_navigation v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'application/navigation.trame\']']] [r_t_contracts owner] [r_nv_structure owner]
+  [let s [r_t_session owner 'application/navigation.trame']] [let p [r_l_words s 1024 + 0]] [let input [r_alloc c 4096]] [let mask [r_alloc c 4096]] [let model [r_alloc c 40]]
+  [r_nv_anchor c input mask model] [r_nv_focus_small s p input mask model] [r_nv_focus_patterns s p input mask model]
+  [r_nv_focus_metadata s p input mask model] [r_nv_focus_faults s p input mask model]
+  [r_nv_activation_cases s p model] [r_nv_sequence s p model]
+  [r_t_report owner 'navigation-controls'] [drop input] [drop mask] [drop model] [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

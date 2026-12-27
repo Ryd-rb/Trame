@@ -1,0 +1,170 @@
+!s1 (name Response entry http_response decls [
+  [import hp_line procedure hp_line_contract]
+  [import hp_word procedure hp_word_contract]
+  [import hp_kind procedure hp_kind_contract]
+  [import hp_length procedure hp_length_contract]
+  [import http_field procedure http_field_contract]
+  [import http_chunked procedure http_chunked_contract]
+  [fn http_status_line [ptr u64 u64 u64] [u16 u16 u64 u64 u64] http_status_line_contract [
+    [entry [[p ptr] [n u64] [i u64] [limit u64]] [
+      [line [[s u16] [end u64] [next u64]] [call hp_line] [p n i limit]]
+      [success [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [length [p i end next]] [error [s]]]]
+    [length [[p ptr] [i u64] [end u64] [next u64]] [
+      [room [[available u64]] [sub] [end i]]
+      [minimum [[fits bool]] [le] [[u64 '13'] available]]
+    ] [check_length if fits [syntax [p i end next]] [error [[u16 '4']]]]]
+    [syntax [[p ptr] [i u64] [end u64] [next u64]] [
+      [version [[version_text u64]] [call hp_word] [p i [u64 '8'] [bool -]]]
+      [protocol [[exact bool]] [eq] [version_text [u64 '5211883372140375601']]]
+      [position [[at u64]] [add] [i [u64 '8']]]
+      [code [[status_text u64]] [call hp_word] [p at [u64 '5'] [bool -]]]
+      [edges [[mask u64]] [and] [status_text [u64 '1095216660735']]]
+      [spaces [[between bool]] [eq] [mask [u64 '137438953504']]]
+      [first_letter [[a u64]] [lsr] [status_text [u8 '24']]]
+      [hundreds [[h u64]] [and] [a [u64 '255']]]
+      [second_letter [[b u64]] [lsr] [status_text [u8 '16']]]
+      [tens [[t u64]] [and] [b [u64 '255']]]
+      [third_letter [[c u64]] [lsr] [status_text [u8 '8']]]
+      [units [[u u64]] [and] [c [u64 '255']]]
+      [first_min [[low_h bool]] [le] [[u64 '49'] h]]
+      [first_max [[high_h bool]] [le] [h [u64 '53']]]
+      [first_digit [[good_h bool]] [and] [low_h high_h]]
+      [second_min [[low_t bool]] [le] [[u64 '48'] t]]
+      [second_max [[high_t bool]] [le] [t [u64 '57']]]
+      [second_digit [[good_t bool]] [and] [low_t high_t]]
+      [third_min [[low_u bool]] [le] [[u64 '48'] u]]
+      [third_max [[high_u bool]] [le] [u [u64 '57']]]
+      [third_digit [[good_u bool]] [and] [low_u high_u]]
+      [fixed [[syntax bool]] [and] [exact between]]
+      [hundred [[prefix bool]] [and] [syntax good_h]]
+      [decimal [[rest bool]] [and] [good_t good_u]]
+      [proper [[valid bool]] [and] [prefix rest]]
+    ] [check_syntax if valid [parse [h t u i end next]] [error [[u16 '4']]]]]
+    [parse [[h u64] [t u64] [u u64] [i u64] [end u64] [next u64]] [
+      [scale [[hundreds u64]] [mul] [h [u64 '100']]]
+      [decimal_place [[tens u64]] [mul] [t [u64 '10']]]
+      [merge [[value u64]] [add] [hundreds tens]]
+      [sum [[ascii u64]] [add] [value u]]
+      [convert [[number u64]] [sub] [ascii [u64 '5328']]]
+      [narrow [[code u16]] [cast u16] [number]]
+      [reason [[begin u64]] [add] [i [u64 '13']]]
+    ] [return_parse ret [[u16 '0'] code begin end next]]]
+    [error [[s u16]] [] [return_error ret [s [u16 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn hs_field [ptr u64 u64 u64 u64 bool u8 u64] [u16 u8 u64] hs_field_contract [
+    [entry [[p ptr] [i u64] [name_end u64] [begin u64] [end u64] [forbidden bool] [kind u8] [length u64]] [
+      [field [[which u8]] [call hp_kind] [p i name_end]]
+      [special [[framing bool]] [le] [[u8 '2'] which]]
+    ] [check_entry if framing [check [p begin end forbidden kind which]] [done [kind length]]]]
+    [check [[p ptr] [begin u64] [end u64] [forbidden bool] [kind u8] [which u8]] [
+      [duplicate [[present bool]] [lt] [[u8 '0'] kind]]
+      [rule [[refuse bool]] [or] [forbidden present]]
+    ] [check_check if refuse [error [[u16 '4']]] [parse [p begin end which]]]]
+    [parse [[p ptr] [begin u64] [end u64] [which u8]] [
+      [fixed [[size bool]] [eq] [which [u8 '2']]]
+    ] [check_parse if size [digits [p begin end]] [coding [p begin end]]]]
+    [digits [[p ptr] [begin u64] [end u64]] [
+      [read [[ok bool] [value u64]] [call hp_length] [p begin end]]
+    ] [check_digits if ok [done [[u8 '1'] value]] [error [[u16 '4']]]]]
+    [coding [[p ptr] [begin u64] [end u64]] [
+      [extent [[count u64]] [sub] [end begin]]
+      [width [[seven bool]] [eq] [count [u64 '7']]]
+    ] [check_coding if seven [token [p begin]] [error [[u16 '6']]]]]
+    [token [[p ptr] [begin u64]] [
+      [read_word [[folded u64]] [call hp_word] [p begin [u64 '7'] [bool +]]]
+      [chunked [[match bool]] [eq] [folded [u64 '27980876267349348']]]
+    ] [check_token if match [done [[u8 '2'] [u64 '0']]] [error [[u16 '6']]]]]
+    [done [[kind u8] [length u64]] [] [return_done ret [[u16 '0'] kind length]]]
+    [error [[s u16]] [] [return_error ret [s [u8 '0'] [u64 '0']]]]
+  ]]
+  [fn hs_fields [ptr u64 u64 u64 u64 bool bool] [u16 u64 u8 u64 u64] hs_fields_contract [
+    [entry [[p ptr] [n u64] [i u64] [limit u64] [fields u64] [forbidden bool] [none bool]] [] [to_entry go [loop [p n i limit fields forbidden none [u64 '0'] [u8 '0'] [u64 '0']]]]]
+    [loop [[p ptr] [n u64] [i u64] [limit u64] [fields u64] [forbidden bool] [none bool] [count u64] [kind u8] [length u64]] [
+      [field [[s u16] [name_end u64] [begin u64] [end u64] [next u64]] [call http_field] [p n i limit]]
+      [success [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_loop if ok [check [p n i limit fields forbidden none count kind length name_end begin end next]] [error [s]]]]
+    [check [[p ptr] [n u64] [i u64] [limit u64] [fields u64] [forbidden bool] [none bool] [count u64] [kind u8] [length u64] [name_end u64] [begin u64] [end u64] [next u64]] [
+      [final [[empty bool]] [eq] [name_end i]]
+    ] [check_check if empty [finish [next none count kind length]] [quota [p n i limit fields forbidden none count kind length name_end begin end next]]]]
+    [quota [[p ptr] [n u64] [i u64] [limit u64] [fields u64] [forbidden bool] [none bool] [count u64] [kind u8] [length u64] [name_end u64] [begin u64] [end u64] [next u64]] [
+      [maximum [[room bool]] [lt] [count fields]]
+    ] [check_quota if room [process [p n i limit fields forbidden none count kind length name_end begin end next]] [error [[u16 '5']]]]]
+    [process [[p ptr] [n u64] [i u64] [limit u64] [fields u64] [forbidden bool] [none bool] [count u64] [kind u8] [length u64] [name_end u64] [begin u64] [end u64] [next u64]] [
+      [interpret [[s u16] [seen u8] [value u64]] [call hs_field] [p i name_end begin end forbidden kind length]]
+      [accepted [[good bool]] [eq] [s [u16 '0']]]
+      [increment [[k u64]] [add] [count [u64 '1']]]
+    ] [check_process if good [loop [p n next limit fields forbidden none k seen value]] [error [s]]]]
+    [finish [[body u64] [none bool] [count u64] [kind u8] [length u64]] [
+      [declared [[found bool]] [lt] [[u8 '0'] kind]]
+      [allowed [[complete bool]] [or] [found none]]
+    ] [check_finish if complete [done [body none count kind length]] [error [[u16 '6']]]]]
+    [done [[body u64] [none bool] [count u64] [kind u8] [length u64]] [
+      [framing [[result u8]] [select] [none [u8 '0'] kind]]
+      [expected [[bytes u64]] [select] [none [u64 '0'] length]]
+    ] [return_done ret [[u16 '0'] body result bytes count]]]
+    [error [[s u16]] [] [return_error ret [s [u64 '0'] [u8 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn http_response_head [ptr u64 u64 u64 u64 u8] [u16 u16 u64 u8 u64 u64] http_response_head_contract [
+    [entry [[p ptr] [n u64] [i u64] [limit u64] [fields u64] [mode u8]] [
+      [policy [[valid bool]] [le] [mode [u8 '2']]]
+    ] [check_entry if valid [start [p n i limit fields mode]] [error [[u16 '3']]]]]
+    [start [[p ptr] [n u64] [i u64] [limit u64] [fields u64] [mode u8]] [
+      [status [[s u16] [code u16] [reason u64] [end u64] [next u64]] [call http_status_line] [p n i limit]]
+      [success [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_start if ok [check [p n next limit fields mode code]] [error [s]]]]
+    [check [[p ptr] [n u64] [i u64] [limit u64] [fields u64] [mode u8] [code u16]] [
+      [upgrade [[switching bool]] [eq] [code [u16 '101']]]
+      [connect [[tunnel bool]] [eq] [mode [u8 '2']]]
+      [lower [[lo bool]] [le] [[u16 '200'] code]]
+      [upper [[hi bool]] [lt] [code [u16 '300']]]
+      [accepted [[established bool]] [and] [lo hi]]
+      [new_protocol [[opens bool]] [and] [tunnel established]]
+      [refuse [[stop bool]] [or] [opens switching]]
+    ] [check_check if stop [error [[u16 '6']]] [parse [p n i limit fields mode code]]]]
+    [parse [[p ptr] [n u64] [i u64] [limit u64] [fields u64] [mode u8] [code u16]] [
+      [interim [[info bool]] [lt] [code [u16 '200']]]
+      [no_content [[empty bool]] [eq] [code [u16 '204']]]
+      [no_headers [[forbidden bool]] [or] [info empty]]
+      [head [[metadata bool]] [eq] [mode [u8 '1']]]
+      [not_modified [[unchanged bool]] [eq] [code [u16 '304']]]
+      [description [[hypothetical bool]] [or] [metadata unchanged]]
+      [no_body [[none bool]] [or] [forbidden hypothetical]]
+      [read [[s u16] [body u64] [kind u8] [length u64] [count u64]] [call hs_fields] [p n i limit fields forbidden none]]
+      [parsed [[s_zero bool]] [eq] [s [u16 '0']]]
+      [recover [[final u16]] [select] [s_zero code [u16 '0']]]
+    ] [return_parse ret [s final body kind length count]]]
+    [error [[s u16]] [] [return_error ret [s [u16 '0'] [u64 '0'] [u8 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn http_response [ptr u64 u64 u64 u64 u8 u64 u64 u64] [u16 u16 u64 u8 u64 u64 u64 u64] http_response_contract [
+    [entry [[p ptr] [n u64] [i u64] [limit u64] [fields u64] [mode u8] [cap u64] [wire u64] [frames u64]] [
+      [header [[s u16] [code u16] [body u64] [kind u8] [length u64] [count u64]] [call http_response_head] [p n i limit fields mode]]
+      [success [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [framing [p n cap wire frames code body kind length count]] [error [s]]]]
+    [framing [[p ptr] [n u64] [cap u64] [wire u64] [frames u64] [code u16] [body u64] [kind u8] [length u64] [count u64]] [
+      [coding [[chunked bool]] [eq] [kind [u8 '2']]]
+    ] [check_framing if chunked [chunks [p n cap wire frames code body count]] [fixed [n cap wire code body kind length count]]]]
+    [fixed [[n u64] [cap u64] [wire u64] [code u16] [body u64] [kind u8] [length u64] [count u64]] [
+      [payload [[decoded bool]] [le] [length cap]]
+      [grant [[encoded bool]] [le] [length wire]]
+      [both [[fits bool]] [and] [decoded encoded]]
+    ] [check_fixed if fits [available [n code body kind length count]] [error [[u16 '5']]]]]
+    [available [[n u64] [code u16] [body u64] [kind u8] [length u64] [count u64]] [
+      [remaining [[room u64]] [sub] [n body]]
+      [extent [[have bool]] [le] [length room]]
+    ] [check_available if have [finish [code body kind length count]] [error [[u16 '1']]]]]
+    [finish [[code u16] [body u64] [kind u8] [length u64] [count u64]] [
+      [after [[end u64]] [add] [body length]]
+    ] [return_finish ret [[u16 '0'] code body kind end length count [u64 '0']]]]
+    [chunks [[p ptr] [n u64] [cap u64] [wire u64] [frames u64] [code u16] [body u64] [count u64]] [
+      [tail [[room u64]] [sub] [[u64 '18446744073709551615'] body]]
+      [overflow [[small bool]] [lt] [room wire]]
+      [clamp [[bytes u64]] [select] [small room wire]]
+      [max [[at u64]] [add] [body bytes]]
+      [read [[s u16] [end u64] [total u64] [parts u64]] [call http_chunked] [p n body at cap frames]]
+      [accepted [[good bool]] [eq] [s [u16 '0']]]
+    ] [check_chunks if good [done [code body end total count parts]] [error [s]]]]
+    [done [[code u16] [body u64] [end u64] [total u64] [count u64] [parts u64]] [] [return_done ret [[u16 '0'] code body [u8 '2'] end total count parts]]]
+    [error [[s u16]] [] [return_error ret [s [u16 '0'] [u64 '0'] [u8 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+])

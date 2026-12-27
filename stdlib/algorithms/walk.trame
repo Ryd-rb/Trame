@@ -1,0 +1,91 @@
+!s1 (name Walk entry map_filter_u64 decls [
+  [import walk_project_u64 procedure walk_project_u64_contract]
+  [import walk_reduce_u64 procedure walk_reduce_u64_contract]
+  [fn walk_at [ptr u64] [ptr] walk_at_contract [
+    [entry [[p ptr] [i u64]] [
+      [scale [[bytes u64]] [shl] [i [u8 '3']]]
+      [extend [[d i128]] [cast i128] [bytes]]
+      [address [[q ptr]] [off] [p d]]
+    ] [return_entry ret [q]]]
+  ]]
+  [fn walk_shape [u64 u64] [bool] walk_shape_contract [
+    [entry [[n u64] [from u64]] [
+      [extent [[bounded bool]] [le] [n [u64 '2305843009213693951']]]
+      [cursor [[ready bool]] [le] [from n]]
+      [both [[ok bool]] [and] [bounded ready]]
+    ] [return_entry ret [ok]]]
+  ]]
+  [fn walk_end [u64 u64 u64] [u64] walk_end_contract [
+    [entry [[n u64] [from u64] [budget u64]] [
+      [left [[available u64]] [sub] [n from]]
+      [test [[limited bool]] [lt] [budget available]]
+      [amount [[take u64]] [select] [limited budget available]]
+      [last [[stop u64]] [add] [from take]]
+    ] [return_entry ret [stop]]]
+  ]]
+  [fn map_filter_u64 [ptr u64 u64 u64 ptr u64 ptr] [u16 u64 u64 u16] map_filter_u64_contract [
+    [entry [[p ptr] [n u64] [from u64] [budget u64] [q ptr] [c u64] [context ptr]] [
+      [input [[source bool]] [call walk_shape] [n from]]
+      [output [[dest bool]] [le] [c [u64 '2305843009213693951']]]
+      [shape [[valid bool]] [and] [source dest]]
+    ] [check_entry if valid [begin [p n from budget q c context]] [refuse []]]]
+    [refuse [] [] [return_refuse ret [[u16 '3'] [u64 '0'] [u64 '0'] [u16 '0']]]]
+    [begin [[p ptr] [n u64] [from u64] [budget u64] [q ptr] [c u64] [context ptr]] [
+      [last [[end u64]] [call walk_end] [n from budget]]
+    ] [to_begin go [loop [p n from end q c [u64 '0'] context]]]]
+    [loop [[p ptr] [n u64] [i u64] [end u64] [q ptr] [c u64] [used u64] [context ptr]] [
+      [pending [[more bool]] [lt] [i end]]
+    ] [check_loop if more [item [p n i end q c used context]] [done [n i used]]]]
+    [item [[p ptr] [n u64] [i u64] [end u64] [q ptr] [c u64] [used u64] [context ptr]] [
+      [source_at [[src ptr]] [call walk_at] [p i]]
+      [read [[x u64]] [load u64] [src]]
+      [policy [[s u16] [y u64] [keep bool]] [call walk_project_u64] [context i x]]
+      [accept [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_item if ok [choose [p n i end q c used context y keep]] [failed [i used s]]]]
+    [choose [[p ptr] [n u64] [i u64] [end u64] [q ptr] [c u64] [used u64] [context ptr] [y u64] [keep bool]] [] [check_choose if keep [space [p n i end q c used context y]] [next [p n i end q c used context]]]]
+    [space [[p ptr] [n u64] [i u64] [end u64] [q ptr] [c u64] [used u64] [context ptr] [y u64]] [
+      [capacity [[fits bool]] [lt] [used c]]
+    ] [check_space if fits [write [p n i end q c used context y]] [short [i used]]]]
+    [write [[p ptr] [n u64] [i u64] [end u64] [q ptr] [c u64] [used u64] [context ptr] [y u64]] [
+      [target [[dst ptr]] [call walk_at] [q used]]
+      [store [] [store u64] [dst y]]
+      [increase [[out u64]] [add] [used [u64 '1']]]
+    ] [to_write go [next [p n i end q c out context]]]]
+    [next [[p ptr] [n u64] [i u64] [end u64] [q ptr] [c u64] [used u64] [context ptr]] [
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_next go [loop [p n j end q c used context]]]]
+    [done [[n u64] [i u64] [used u64]] [
+      [complete [[all bool]] [eq] [i n]]
+      [status [[result u16]] [select] [all [u16 '0'] [u16 '1']]]
+    ] [return_done ret [result i used [u16 '0']]]]
+    [failed [[i u64] [used u64] [s u16]] [] [return_failed ret [[u16 '4'] i used s]]]
+    [short [[i u64] [used u64]] [] [return_short ret [[u16 '2'] i used [u16 '0']]]]
+  ]]
+  [fn fold_u64 [ptr u64 u64 u64 u64 ptr] [u16 u64 u64 u16] fold_u64_contract [
+    [entry [[p ptr] [n u64] [from u64] [budget u64] [seed u64] [context ptr]] [
+      [shape [[valid bool]] [call walk_shape] [n from]]
+    ] [check_entry if valid [begin [p n from budget seed context]] [refuse []]]]
+    [refuse [] [] [return_refuse ret [[u16 '3'] [u64 '0'] [u64 '0'] [u16 '0']]]]
+    [begin [[p ptr] [n u64] [from u64] [budget u64] [seed u64] [context ptr]] [
+      [last [[end u64]] [call walk_end] [n from budget]]
+    ] [to_begin go [loop [p n from end seed context]]]]
+    [loop [[p ptr] [n u64] [i u64] [end u64] [acc u64] [context ptr]] [
+      [pending [[more bool]] [lt] [i end]]
+    ] [check_loop if more [item [p n i end acc context]] [done [n i acc]]]]
+    [item [[p ptr] [n u64] [i u64] [end u64] [acc u64] [context ptr]] [
+      [source_at [[src ptr]] [call walk_at] [p i]]
+      [read [[x u64]] [load u64] [src]]
+      [policy [[s u16] [next u64] [again bool]] [call walk_reduce_u64] [context i x acc]]
+      [accept [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_item if ok [advance [p n i end next context again]] [failed [i acc s]]]]
+    [advance [[p ptr] [n u64] [i u64] [end u64] [next u64] [context ptr] [again bool]] [
+      [increment [[j u64]] [add] [i [u64 '1']]]
+    ] [check_advance if again [loop [p n j end next context]] [stop [j next]]]]
+    [done [[n u64] [i u64] [acc u64]] [
+      [complete [[all bool]] [eq] [i n]]
+      [status [[result u16]] [select] [all [u16 '0'] [u16 '1']]]
+    ] [return_done ret [result i acc [u16 '0']]]]
+    [failed [[i u64] [acc u64] [s u16]] [] [return_failed ret [[u16 '4'] i acc s]]]
+    [stop [[j u64] [next u64]] [] [return_stop ret [[u16 '5'] j next [u16 '0']]]]
+  ]]
+])

@@ -1,0 +1,90 @@
+!s2 (name RecoveryLibraryMixedControls decls [
+ [fn r_msd_magnitude u64 [delta] [[return [select [ge delta 9223372036854775808] [subw 0 delta] delta]]]]
+ [fn r_msd_model v [x delta subtract:b model:m] [
+  [let negative [ge delta 9223372036854775808]]
+  [let magnitude [r_msd_magnitude delta]] [let increasing [eq subtract negative]]
+  [let base 4294967296] [let xl [rem x base]] [let xh [div x base]]
+  [let dl [rem magnitude base]] [let dh [div magnitude base]] [let low 0] [let high 0] [let over -]
+  [if increasing [
+   [let sum [add xl dl]] [set low [rem sum base]]
+   [let upper [add [add xh dh] [div sum base]]] [set high [rem upper base]] [set over [ge upper base]]
+  ] [
+   [let borrow [lt xl dl]] [set low [sub [add xl [select borrow base 0]] dl]]
+   [let upper [add dh [r_l_b borrow]]] [set over [lt xh upper]]
+   [set high [sub [add xh [select over base 0]] upper]]
+  ]]
+  [put64 model 0 [add [mul high base] low]] [put64 model 8 [r_l_b over]] [put64 model 16 [r_l_b increasing]] [ret]
+ ]]
+ [fn r_msd_diff_model v [x y model:m] [
+  [let magnitude [select [ge x y] [subw x y] [subw y x]]]
+  [let negative [lt x y]] [let valid [le magnitude [select negative 9223372036854775808 9223372036854775807]]]
+  [put64 model 0 [select valid [select negative [subw 0 magnitude] magnitude] 0]] [put64 model 8 [r_l_b valid]] [ret]
+ ]]
+ [fn r_msd_case v [s:m x delta model:m] [
+  [for subtraction 0 2 [
+   [let subtract [ne subtraction 0]] [r_msd_model x delta subtract model]
+   [let low [get64 model 0]] [let over [get64 model 8]] [let increasing [get64 model 16]]
+   [r_l_in s [select subtract 'overflowing_sub_signed' 'overflowing_add_signed'] 'ui' x delta 0 0 0 0 0 0]
+   [r_t_expect s 'ub' low over 0 0 nil 0 0 0] [r_t_noaccess s]
+   [r_l_in s [select subtract 'checked_sub_signed' 'checked_add_signed'] 'ui' x delta 0 0 0 0 0 0]
+   [r_t_expect s 'ub' [select [eq over 0] low 0] [r_l_b [eq over 0]] 0 0 nil 0 0 0] [r_t_noaccess s]
+   [r_l_in s [select subtract 'saturating_sub_signed' 'saturating_add_signed'] 'ui' x delta 0 0 0 0 0 0]
+   [r_t_expect s 'u' [select [eq over 0] low [select [ne increasing 0] r_none 0]] 0 0 0 nil 0 0 0] [r_t_noaccess s]
+   [if [eq over 0] [
+    [r_l_in s [select subtract 'checked_add_signed' 'checked_sub_signed'] 'ui' low delta 0 0 0 0 0 0]
+    [r_t_expect s 'ub' x 1 0 0 nil 0 0 0] [r_t_noaccess s]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_msd_diff_case v [s:m x y model:m] [
+  [r_msd_diff_model x y model] [r_l_in s 'checked_signed_diff' 'uu' x y 0 0 0 0 0 0]
+  [r_t_expect s 'ib' [get64 model 0] [get64 model 8] 0 0 nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_msd_small v [s:m model:m] [
+  [for x 0 10 [[for amount 0 10 [
+   [r_msd_case s x amount model] [if [ne amount 0] [[r_msd_case s x [subw 0 amount] model]]]
+   [r_msd_diff_case s x amount model]
+  ]]]] [ret]
+ ]]
+ [fn r_msd_edges v [s:m model:m] [
+  [let c [getm [getm s 0] 0]]
+  [let values [r_l_list c '!1 [0 1 2 3 63 64 127 255 2147483648 4294967295 4294967296 9223372036854775806 9223372036854775807 9223372036854775808 9223372036854775809 18446744073709551613 18446744073709551614 18446744073709551615]']]
+  [let deltas [r_l_list c '!1 [0 1 2 63 64 127 255 2147483648 4294967296 9223372036854775807 9223372036854775808 9223372036854775809 18446744069414584320 18446744073709551361 18446744073709551488 18446744073709551551 18446744073709551552 18446744073709551553 18446744073709551614 18446744073709551615]']]
+  [for xi 0 18 [[for di 0 20 [[r_msd_case s [r_l_at values xi] [r_l_at deltas di] model]]]]]
+  [for xi 0 18 [[for yi 0 18 [[r_msd_diff_case s [r_l_at values xi] [r_l_at values yi] model]]]]]
+  [for di 0 20 [
+   [let delta [r_l_at deltas di]] [let magnitude [r_msd_magnitude delta]] [let upper [sub r_none magnitude]]
+   [r_msd_case s magnitude delta model] [r_msd_case s upper delta model]
+   [if [ne magnitude 0] [[r_msd_case s [sub magnitude 1] delta model] [r_msd_case s [add upper 1] delta model]]]
+   [if [ne magnitude r_none] [[r_msd_case s [add magnitude 1] delta model]]]
+   [if [ne upper 0] [[r_msd_case s [sub upper 1] delta model]]]
+  ]]
+  [for bit 0 64 [
+   [let word [shl 1 bit]]
+   [for di 0 8 [[r_msd_case s word [r_l_at deltas [rem [mul di 3] 20]] model]]]
+   [r_msd_diff_case s word 0 model] [r_msd_diff_case s 0 word model]
+   [r_msd_diff_case s r_none word model] [r_msd_diff_case s word r_none model]
+   [r_msd_diff_case s word word model]
+  ]] [drop values] [drop deltas] [ret]
+ ]]
+ [fn r_msd_model_controls v [c:m model:m] [
+  [r_msd_model 0 9223372036854775808 - model]
+  [r_need c [both [eq [get64 model 0] 9223372036854775808] [both [eq [get64 model 8] 1] [eq [get64 model 16] 0]]] r_internal 0 0 'independent unsigned plus signed minimum must underflow']
+  [r_msd_model r_none 9223372036854775808 + model]
+  [r_need c [both [eq [get64 model 0] 9223372036854775807] [both [eq [get64 model 8] 1] [eq [get64 model 16] 1]]] r_internal 0 0 'independent unsigned minus signed minimum must overflow']
+  [r_msd_model 4294967295 1 - model]
+  [r_need c [both [eq [get64 model 0] 4294967296] [eq [get64 model 8] 0]] r_internal 0 0 'independent mixed add low-half carry failed']
+  [r_msd_model 4294967296 1 + model]
+  [r_need c [both [eq [get64 model 0] 4294967295] [eq [get64 model 8] 0]] r_internal 0 0 'independent mixed subtract low-half borrow failed']
+  [r_msd_diff_model 0 9223372036854775808 model]
+  [r_need c [both [eq [get64 model 0] 9223372036854775808] [eq [get64 model 8] 1]] r_internal 0 0 'independent signed difference negative endpoint failed']
+  [r_msd_diff_model 9223372036854775808 0 model]
+  [r_need c [both [eq [get64 model 0] 0] [eq [get64 model 8] 0]] r_internal 0 0 'independent signed difference positive endpoint refusal failed'] [ret]
+ ]]
+ [fn r_library_mixed v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'numbers/mixed.trame\']']] [r_t_contracts owner] [r_a_standalone owner]
+  [let s [r_t_session owner 'numbers/mixed.trame']] [let model [r_alloc c 24]]
+  [r_msd_model_controls c model] [r_msd_small s model] [r_msd_edges s model]
+  [r_t_report owner 'mixed-controls'] [drop model] [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

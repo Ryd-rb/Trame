@@ -1,0 +1,143 @@
+!s2 (name RecoveryLibraryFloatingControls decls [
+ [fn r_fl_nan b [x] [[return [both [eq [and [lsr x 52] 2047] 2047] [ne [and x 4503599627370495] 0]]]]]
+ [fn r_fl_key u64 [x] [[return [select [ne [lsr x 63] 0] [xor x r_none] [or x 9223372036854775808]]]]]
+ [fn r_fl_index u64 [x] [[let key [r_fl_key x]] [return [select [eq [lsr x 63] 0] [sub key 1] key]]]]
+ [fn r_fl_distance u64 [x y] [[let a [r_fl_index x]] [let b [r_fl_index y]] [return [select [gt a b] [sub a b] [sub b a]]]]]
+ [fn r_fl_kind u64 [x] [
+  [let e [and [lsr x 52] 2047]] [let f [and x 4503599627370495]]
+  [if [eq e 0] [[return [select [eq f 0] 0 1]]]]
+  [if [eq e 2047] [[return [select [eq f 0] 3 [select [ne [and f 2251799813685248] 0] 5 4]]]]]
+  [return 2]
+ ]]
+ [fn r_fl_compare u64 [x y] [
+  [if [either [r_fl_nan x] [r_fl_nan y]] [[return 3]]]
+  [let a [r_fl_index x]] [let b [r_fl_index y]] [return [select [eq a b] 0 [select [lt a b] 1 2]]]
+ ]]
+ [fn r_fl_advance v [x y k model:m] [
+  [r_t_result model 4 0 0] [if [either [r_fl_nan x] [r_fl_nan y]] [[ret]]]
+  [r_t_result model 0 x 0] [if [eq k 0] [[ret]]] [let distance [r_fl_distance x y]]
+  [if [ge k distance] [[put64 model 8 y] [ret]]]
+  [let a [r_fl_index x]] [let b [r_fl_index y]] [let at [select [lt a b] [add a k] [sub a k]]]
+  [let bits [and x 9223372036854775808]]
+  [if [lt at 9223372036854775807] [[set bits [xor at r_none]]]]
+  [if [gt at 9223372036854775807] [[set bits [sub [add at 1] 9223372036854775808]]]]
+  [put64 model 8 bits] [ret]
+ ]]
+ [fn r_fl_scalar_case v [s:m x] [
+  [let negative [lsr x 63]] [let exponent [and [lsr x 52] 2047]] [let fraction [and x 4503599627370495]]
+  [r_l_in s 'f64_decode' 'u' x 0 0 0 0 0 0 0] [r_t_expect s 'bssu' negative [r_fl_kind x] exponent fraction nil 0 0 0] [r_t_noaccess s]
+  [let n [r_l_value s 0]] [let e [r_l_value s 2]] [let f [r_l_value s 3]]
+  [r_l_in s 'f64_pack' 'bsu' n e f 0 0 0 0 0] [r_t_expect s 'su' 0 x 0 0 nil 0 0 0] [r_t_noaccess s]
+  [r_l_in s 'f64_total_key' 'u' x 0 0 0 0 0 0 0] [r_t_expect s 'u' [r_fl_key x] 0 0 0 nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_fl_advance_case v [s:m x y k model:m] [
+  [r_fl_advance x y k model] [r_l_in s 'f64_advance' 'uuu' x y k 0 0 0 0 0]
+  [r_t_expect s 'su' [get64 model 0] [get64 model 8] 0 0 nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_fl_pair_case v [s:m x y model:m] [
+  [let bad [either [r_fl_nan x] [r_fl_nan y]]] [let distance 0] [if [not bad] [[set distance [r_fl_distance x y]]]]
+  [r_l_in s 'f64_compare' 'uu' x y 0 0 0 0 0 0] [r_t_expect s 's' [r_fl_compare x y] 0 0 0 nil 0 0 0] [r_t_noaccess s]
+  [r_l_in s 'f64_distance' 'uu' x y 0 0 0 0 0 0] [r_t_expect s 'su' [select bad 4 0] distance 0 0 nil 0 0 0] [r_t_noaccess s]
+  [r_fl_advance_case s x y 0 model] [r_fl_advance_case s x y 1 model] [r_fl_advance_case s x y r_none model]
+  [if [not bad] [
+   [r_fl_advance_case s x y distance model] [r_fl_advance_case s x y [add distance 1] model]
+   [if [ne distance 0] [[r_fl_advance_case s x y [sub distance 1] model]]]
+  ]] [ret]
+ ]]
+ [fn r_fl_f64 v [s:m model:m] [
+  [let c [getm [getm s 0] 0]] [let values [r_l_list c '!1 [0 9223372036854775808 1 9223372036854775809 2 9223372036854775810 4503599627370495 9227875636482146303 4503599627370496 9227875636482146304 4607182418800017408 13830554455654793216 9218868437227405311 18442240474082181119 9218868437227405312 18442240474082181120 9218868437227405313 9221120237041090560 9223372036854775807 18442240474082181121 18444492273895866368 18446744073709551615]']]
+  [for xi 0 22 [
+   [let x [r_l_at values xi]] [r_fl_scalar_case s x]
+   [for yi 0 22 [[r_fl_pair_case s x [r_l_at values yi] model]]]
+  ]]
+  [for bit 0 64 [[r_fl_scalar_case s [shl 1 bit]] [r_fl_scalar_case s [xor [shl 1 bit] r_none]]]]
+  [let exponents [r_l_list c '!1 [0 1 2047 2048 65535]']] [let fractions [r_l_list c '!1 [0 1 4503599627370495 4503599627370496 18446744073709551615]']]
+  [for negative 0 2 [[for ei 0 5 [[for fi 0 5 [
+   [let e [r_l_at exponents ei]] [let f [r_l_at fractions fi]] [let invalid [either [gt e 2047] [ge f 4503599627370496]]]
+   [let bits 0] [if [not invalid] [[set bits [or [shl negative 63] [or [shl e 52] f]]]]]
+   [r_l_in s 'f64_pack' 'bsu' negative e f 0 0 0 0 0]
+   [r_t_expect s 'su' [select invalid 3 0] bits 0 0 nil 0 0 0] [r_t_noaccess s]
+  ]]]]]] [drop values] [drop exponents] [drop fractions] [ret]
+ ]]
+ [fn r_fl_units u64 [half] [
+  [let e [and [lsr half 10] 31]] [let f [and half 1023]]
+  [return [select [eq e 0] f [shl [add f 1024] [sub e 1]]]]
+ ]]
+ [fn r_fl_norm32 u64 [units scale] [
+  [if [eq units 0] [[return 0]]] [let top 0] [let rest units]
+  [while [ge rest 2] [[set rest [lsr rest 1]] [set top [add top 1]]]]
+  [let fraction [sub units [shl 1 top]]]
+  [if [le top 23] [[set fraction [shl fraction [sub 23 top]]]] [[set fraction [lsr fraction [sub top 23]]]]]
+  [return [or [shl [sub [add top 127] scale] 23] fraction]]
+ ]]
+ [fn r_fl_widen u64 [half] [
+  [let sign [shl [lsr half 15] 31]] [let e [and [lsr half 10] 31]] [let f [and half 1023]]
+  [if [eq e 31] [[return [or sign [or 2139095040 [shl f 13]]]]]]
+  [return [or sign [r_fl_norm32 [r_fl_units [and half 32767]] 24]]]
+ ]]
+ [fn r_fl_midpoint u64 [lower] [[return [r_fl_norm32 [add [r_fl_units lower] [r_fl_units [add lower 1]]] 25]]]]
+ [fn r_fl_narrow u64 [bits] [
+  [let sign [and [lsr bits 16] 32768]] [let magnitude [and bits 2147483647]] [let e [and [lsr bits 23] 255]] [let fraction [and bits 8388607]]
+  [if [eq e 255] [
+   [if [eq fraction 0] [[return [or sign 31744]]]]
+   [let payload [lsr fraction 13]] [if [eq payload 0] [[set payload 1]]] [return [or sign [or 31744 payload]]]
+  ]]
+  [let overflow [r_fl_norm32 [add [r_fl_units 31743] 1099511627776] 25]]
+  [if [ge magnitude overflow] [[return [or sign 31744]]]]
+  [let low 0] [let high 31744]
+  [while [lt low high] [
+   [let middle [add low [div [sub high low] 2]]]
+   [if [le [r_fl_widen middle] magnitude] [[set low [add middle 1]]] [[set high middle]]]
+  ]]
+  [let lower [sub low 1]] [if [eq lower 31743] [[return [or sign lower]]]]
+  [let midpoint [r_fl_midpoint lower]] [let chosen lower]
+  [if [either [gt magnitude midpoint] [both [eq magnitude midpoint] [ne [and lower 1] 0]]] [[set chosen [add lower 1]]]]
+  [return [or sign chosen]]
+ ]]
+ [fn r_fl_narrow_case v [s:m bits expected] [
+  [r_l_in s 'f32_to_f16' '4' bits 0 0 0 0 0 0 0] [r_t_expect s 's' expected 0 0 0 nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_fl_roundtrips v [s:m] [
+  [for half 0 65536 [
+   [let expected [r_fl_widen half]]
+   [r_l_in s 'f16_to_f32' 's' half 0 0 0 0 0 0 0] [r_t_expect s '4' expected 0 0 0 nil 0 0 0] [r_t_noaccess s]
+   [r_fl_narrow_case s [r_l_value s 0] half]
+  ]] [ret]
+ ]]
+ [fn r_fl_midpoints v [s:m] [
+  [for lower 0 31743 [
+   [let midpoint [r_fl_midpoint lower]] [let tie [add lower [and lower 1]]]
+   [r_fl_narrow_case s [sub midpoint 1] lower]
+   [r_fl_narrow_case s midpoint tie]
+   [r_fl_narrow_case s [add midpoint 1] [add lower 1]]
+   [if [either [lt lower 32] [either [ge lower 31711] [either [eq [rem lower 1024] 0] [eq [rem lower 1024] 1023]]]] [
+    [r_fl_narrow_case s [or [sub midpoint 1] 2147483648] [or lower 32768]]
+    [r_fl_narrow_case s [or midpoint 2147483648] [or tie 32768]]
+    [r_fl_narrow_case s [or [add midpoint 1] 2147483648] [or [add lower 1] 32768]]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_fl_f32_edges v [s:m] [
+  [let c [getm [getm s 0] 0]] [let values [r_l_list c '!1 [0 1 8388607 8388608 855638015 855638016 855638017 864026624 1199562751 1199562752 1199566847 1199566848 1199566849 1199570944 2139095039 2139095040 2139095041 2139099135 2139103231 2139103232 2143289344 2147483647]']]
+  [for vi 0 22 [[for sign 0 2 [
+   [let bits [or [r_l_at values vi] [shl sign 31]]] [r_fl_narrow_case s bits [r_fl_narrow bits]]
+  ]]]]
+  [for bit 0 32 [
+   [let bits [shl 1 bit]] [r_fl_narrow_case s bits [r_fl_narrow bits]]
+   [set bits [xor bits 4294967295]] [r_fl_narrow_case s bits [r_fl_narrow bits]]
+  ]] [drop values] [ret]
+ ]]
+ [fn r_fl_model_controls v [c:m] [
+  [r_need c [both [eq [r_fl_widen 1] 864026624] [eq [r_fl_widen 15360] 1065353216]] r_internal 0 0 'independent fixed-unit half widening anchors differ']
+  [r_need c [both [eq [r_fl_midpoint 0] 855638016] [eq [r_fl_narrow 1199566848] 31744]] r_internal 0 0 'independent gradual underflow/65520 rounding anchors differ']
+  [r_need c [both [eq [r_fl_narrow 2139095041] 31745] [eq [r_fl_widen 31745] 2139103232]] r_internal 0 0 'independent signaling NaN payload transport anchor differs']
+  [r_need c [both [eq [r_fl_key r_none] 0] [eq [r_fl_distance 0 9223372036854775808] 0]] r_internal 0 0 'independent all-encoding key/zero-collapse anchors differ'] [ret]
+ ]]
+ [fn r_library_floating v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'numbers/binary64.trame\' \'numbers/half.trame\']']] [r_t_contracts owner] [r_a_standalone owner]
+  [r_fl_model_controls c]
+  [let binary64 [r_t_session owner 'numbers/binary64.trame']] [let model [r_alloc c 24]] [r_fl_f64 binary64 model] [r_l_drop binary64] [drop model]
+  [let half [r_t_session owner 'numbers/half.trame']] [r_fl_roundtrips half] [r_fl_midpoints half] [r_fl_f32_edges half] [r_l_drop half]
+  [r_t_report owner 'floating-controls'] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

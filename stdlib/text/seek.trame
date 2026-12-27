@@ -1,0 +1,86 @@
+!s1 (name Utf8Seek entry utf8_locate decls [
+  [import utf8_next procedure utf8_next_contract]
+  [fn utf8_locate [ptr u64 u64] [u16 u32 u64 u64] utf8_locate_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [cursor [[valid bool]] [le] [i n]]
+    ] [check_entry if valid [edge [p n i]] [failed [[u16 '3']]]]]
+    [edge [[p ptr] [n u64] [i u64]] [
+      [available [[inside bool]] [lt] [i n]]
+    ] [check_edge if inside [loop [p n i i [u8 '3']]] [empty [n]]]]
+    [loop [[p ptr] [n u64] [i u64] [j u64] [left u8]] [
+      [extend [[step i128]] [cast i128] [j]]
+      [address [[q ptr]] [off] [p step]]
+      [read [[b u8]] [load u8] [q]]
+      [prefix [[hi u8]] [and] [b [u8 '192']]]
+      [test [[continuation bool]] [eq] [hi [u8 '128']]]
+    ] [check_loop if continuation [back [p n i j left]] [head [p n i j]]]]
+    [back [[p ptr] [n u64] [i u64] [j u64] [left u8]] [
+      [room [[prior bool]] [lt] [[u64 '0'] j]]
+      [budget [[allowed bool]] [lt] [[u8 '0'] left]]
+      [both [[more bool]] [and] [prior allowed]]
+    ] [check_back if more [move [p n i j left]] [failed [[u16 '4']]]]]
+    [move [[p ptr] [n u64] [i u64] [j u64] [left u8]] [
+      [before [[k u64]] [sub] [j [u64 '1']]]
+      [debit [[rest u8]] [sub] [left [u8 '1']]]
+    ] [to_move go [loop [p n i k rest]]]]
+    [head [[p ptr] [n u64] [i u64] [j u64]] [
+      [decode [[s u16] [x u32] [next u64]] [call utf8_next] [p n j]]
+      [present [[complete bool]] [eq] [s [u16 '0']]]
+    ] [check_head if complete [check [i j x next]] [failed [s]]]]
+    [check [[i u64] [j u64] [x u32] [next u64]] [
+      [range [[covers bool]] [lt] [i next]]
+    ] [check_check if covers [done [j x next]] [failed [[u16 '4']]]]]
+    [done [[j u64] [x u32] [next u64]] [] [return_done ret [[u16 '0'] x j next]]]
+    [empty [[n u64]] [] [return_empty ret [[u16 '2'] [u32 '0'] n n]]]
+    [failed [[s u16]] [] [return_failed ret [s [u32 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn utf8_bounds [ptr u64 u64] [u16 u64 u64] utf8_bounds_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [find [[s u16] [x u32] [start u64] [end u64]] [call utf8_locate] [p n i]]
+      [boundary [[last bool]] [eq] [s [u16 '2']]]
+      [status [[result u16]] [select] [last [u16 '0'] s]]
+      [exact [[begins bool]] [eq] [i start]]
+      [ceiling [[high u64]] [select] [begins start end]]
+    ] [return_entry ret [result start high]]]
+  ]]
+  [fn utf8_previous [ptr u64 u64] [u16 u32 u64] utf8_previous_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [cursor [[valid bool]] [le] [i n]]
+    ] [check_entry if valid [edge [p i]] [invalid []]]]
+    [edge [[p ptr] [i u64]] [
+      [available [[any bool]] [lt] [[u64 '0'] i]]
+    ] [check_edge if any [find [p i]] [empty []]]]
+    [find [[p ptr] [i u64]] [
+      [before [[j u64]] [sub] [i [u64 '1']]]
+      [last [[s u16] [x u32] [start u64] [end u64]] [call utf8_locate] [p i j]]
+    ] [return_find ret [s x start]]]
+    [empty [] [] [return_empty ret [[u16 '2'] [u32 '0'] [u64 '0']]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [u32 '0'] [u64 '0']]]]
+  ]]
+  [fn utf8_steps [ptr u64 u64 u64 bool] [u16 u64 u64] utf8_steps_contract [
+    [entry [[p ptr] [n u64] [i u64] [count u64] [back bool]] [
+      [cursor [[valid bool]] [le] [i n]]
+    ] [check_entry if valid [loop [p n i count back [u64 '0']]] [stop [[u16 '3'] [u64 '0'] [u64 '0']]]]]
+    [loop [[p ptr] [n u64] [i u64] [count u64] [back bool] [taken u64]] [
+      [quota [[more bool]] [lt] [taken count]]
+    ] [check_loop if more [boundary [p n i count back taken]] [stop [[u16 '0'] i taken]]]]
+    [boundary [[p ptr] [n u64] [i u64] [count u64] [back bool] [taken u64]] [
+      [edge [[final u64]] [select] [back [u64 '0'] n]]
+      [room [[reached bool]] [eq] [i final]]
+    ] [check_boundary if reached [stop [[u16 '2'] i taken]] [choose [p n i count back taken]]]]
+    [choose [[p ptr] [n u64] [i u64] [count u64] [back bool] [taken u64]] [] [check_choose if back [reverse [p n i count taken]] [forward [p n i count taken]]]]
+    [reverse [[p ptr] [n u64] [i u64] [count u64] [taken u64]] [
+      [prior [[s u16] [x u32] [cursor u64]] [call utf8_previous] [p n i]]
+    ] [to_reverse go [status [p n i count [bool +] taken s cursor]]]]
+    [forward [[p ptr] [n u64] [i u64] [count u64] [taken u64]] [
+      [next [[s u16] [x u32] [cursor u64]] [call utf8_next] [p n i]]
+    ] [to_forward go [status [p n i count [bool -] taken s cursor]]]]
+    [status [[p ptr] [n u64] [i u64] [count u64] [back bool] [taken u64] [s u16] [cursor u64]] [
+      [success [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_status if ok [advance [p n cursor count back taken]] [stop [s i taken]]]]
+    [advance [[p ptr] [n u64] [cursor u64] [count u64] [back bool] [taken u64]] [
+      [increment [[moved u64]] [add] [taken [u64 '1']]]
+    ] [to_advance go [loop [p n cursor count back moved]]]]
+    [stop [[s u16] [cursor u64] [taken u64]] [] [return_stop ret [s cursor taken]]]
+  ]]
+])

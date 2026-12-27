@@ -1,0 +1,41 @@
+!s1 (name OutputFlush entry write_flush decls [
+  [import flush_port procedure flush_port_contract]
+  [import write_progress procedure write_progress_contract]
+  [fn flush_progress [ptr u64 u64 u64] [u16 u64 u16] flush_progress_contract [
+    [entry [[port ptr] [extent u64] [pos u64] [budget u64]] [
+      [position [[valid bool]] [le] [pos extent]]
+      [initial [[start u16]] [select] [valid [u16 '2'] [u16 '3']]]
+    ] [to_entry go [loop [port extent pos budget [u64 '0'] [u16 '0'] start]]]]
+    [loop [[port ptr] [extent u64] [pos u64] [budget u64] [calls u64] [last u16] [status u16]] [
+      [allowed [[issue bool]] [lt] [calls budget]]
+      [pending [[again bool]] [eq] [status [u16 '2']]]
+      [remaining [[next bool]] [and] [issue again]]
+    ] [check_loop if next [attempt [port extent pos budget calls]] [finish [status calls last]]]]
+    [attempt [[port ptr] [extent u64] [pos u64] [budget u64] [calls u64]] [
+      [submit [[event u16]] [call flush_port] [port extent pos]]
+      [charge [[total u64]] [add] [calls [u64 '1']]]
+      [direct [[low bool]] [lt] [event [u16 '3']]]
+      [blocked [[wait bool]] [eq] [event [u16 '3']]]
+      [stopped [[cancel bool]] [eq] [event [u16 '4']]]
+      [failed [[other u16]] [select] [cancel [u16 '6'] [u16 '4']]]
+      [pause [[high u16]] [select] [wait [u16 '5'] other]]
+      [classify [[s u16]] [select] [low event high]]
+    ] [to_attempt go [loop [port extent pos budget total event s]]]]
+    [finish [[status u16] [calls u64] [last u16]] [] [return_finish ret [status calls last]]]
+  ]]
+  [fn write_flush [ptr u64 u64 ptr u64 u64 u64] [u16 u64 u64 u16] write_flush_contract [
+    [entry [[port ptr] [extent u64] [pos u64] [data ptr] [request u64] [limit u64] [budget u64]] [
+      [send [[s u16] [done u64] [calls u64] [last u16]] [call write_progress] [port extent pos data request limit budget]]
+      [complete [[ready bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ready [drain [port extent pos budget done calls last]] [finish [s done calls last]]]]
+    [drain [[port ptr] [extent u64] [pos u64] [budget u64] [done u64] [calls u64] [last u16]] [
+      [advance [[at u64]] [add] [pos done]]
+      [remaining [[left u64]] [sub] [budget calls]]
+      [flush [[status u16] [issued u64] [event u16]] [call flush_progress] [port extent at left]]
+      [charge [[total u64]] [add] [calls issued]]
+      [fresh [[used bool]] [lt] [[u64 '0'] issued]]
+      [observe [[final u16]] [select] [used event last]]
+    ] [to_drain go [finish [status done total final]]]]
+    [finish [[s u16] [done u64] [calls u64] [last u16]] [] [return_finish ret [s done calls last]]]
+  ]]
+])

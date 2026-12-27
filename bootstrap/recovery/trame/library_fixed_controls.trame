@@ -1,0 +1,196 @@
+!s2 (name RecoveryLibraryFixedControls decls [
+ [fn r_fx_abs u64 [bits] [[return [select [ne [lsr bits 63] 0] [subw 0 bits] bits]]]]
+ [fn r_fx_pow u64 [scale] [[let value 1] [for at 0 scale [[set value [mul value 10]]]] [return value]]]
+ [fn r_fx_finish v [hi lo negative:b inexact:b half mode model:m] [
+  [r_t_result model 5 0 0] [if [both [eq mode 8] inexact] [[ret]]]
+  [let increment -]
+  [if inexact [
+   [if [eq mode 0] [[set increment [either [eq half 2] [both [eq half 1] [ne [and lo 1] 0]]]]]]
+   [if [eq mode 1] [[set increment [ne half 0]]]]
+   [if [eq mode 3] [[set increment negative]]]
+   [if [eq mode 4] [[set increment [not negative]]]]
+   [if [eq mode 5] [[set increment +]]]
+   [if [eq mode 6] [[set increment [eq half 2]]]]
+   [if [eq mode 7] [[let digit [rem [add [mul [rem hi 10] 6] [rem lo 10]] 10]] [set increment [either [eq digit 0] [eq digit 5]]]]]
+  ]]
+  [if increment [[if [eq lo r_none] [[set hi [add hi 1]] [set lo 0]] [[set lo [add lo 1]]]]]]
+  [r_t_result model 4 0 0]
+  [if [either [ne hi 0] [gt lo [select negative 9223372036854775808 9223372036854775807]]] [[ret]]]
+  [r_t_result model 0 [select negative [subw 0 lo] lo] [r_l_b inexact]] [ret]
+ ]]
+ [fn r_fx_ratio v [a b denominator negative:b mode work:m model:m] [
+  [r_t_result model 1 0 0] [if [eq denominator 0] [[ret]]]
+  [let num [getm work 0]] [let den [getm work 1]] [let quotient [getm work 2]] [let remainder [getm work 3]]
+  [r_library_arithmetic_product num a b] [r_library_arithmetic_set den denominator]
+  [r_library_arithmetic_divide num den quotient remainder]
+  [let rem [get64 remainder 0]] [let doubled [mul rem 2]] [let half [select [lt doubled denominator] 0 [select [eq doubled denominator] 1 2]]]
+  [r_fx_finish [get64 quotient 8] [get64 quotient 0] negative [ne rem 0] half mode model] [ret]
+ ]]
+ [fn r_fx_arithmetic_model v [op a b divisor from to mode work:m model:m] [
+  [r_t_result model 3 0 0]
+  [if [either [gt mode 8] [either [both [ne op 0] [gt from 18]] [both [eq op 1] [gt to 18]]]] [[ret]]]
+  [let x [r_fx_abs a]] [let y [r_fx_abs b]] [let d [r_fx_abs divisor]]
+  [let negative [ne [lsr a 63] 0]]
+  [if [eq op 0] [
+   [set negative [ne [rem [add [add [lsr a 63] [lsr b 63]] [lsr divisor 63]] 2] 0]]
+   [r_fx_ratio x y d negative mode work model]
+  ]]
+  [if [eq op 1] [[r_fx_ratio x [r_fx_pow to] [r_fx_pow from] negative mode work model]]]
+  [if [eq op 2] [[set negative [ne [lsr a 63] [lsr b 63]]] [r_fx_ratio x y [r_fx_pow from] negative mode work model]]]
+  [if [eq op 3] [[set negative [ne [lsr a 63] [lsr b 63]]] [r_fx_ratio x [r_fx_pow from] y negative mode work model]]]
+  [ret]
+ ]]
+ [fn r_fx_arithmetic_case v [s:m op a b divisor from to mode work:m model:m] [
+  [r_fx_arithmetic_model op a b divisor from to mode work model]
+  [if [eq op 0] [[r_l_in s 'mul_div_i64' 'iii8' a b divisor mode 0 0 0 0]]]
+  [if [eq op 1] [[r_l_in s 'fixed_rescale' 'i888' a from to mode 0 0 0 0]]]
+  [if [eq op 2] [[r_l_in s 'fixed_multiply' 'ii88' a b from mode 0 0 0 0]]]
+  [if [eq op 3] [[r_l_in s 'fixed_divide' 'ii88' a b from mode 0 0 0 0]]]
+  [r_t_expect s 'sib' [get64 model 0] [get64 model 8] [get64 model 16] 0 nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_fx_arithmetic v [s:m work:m model:m] [
+  [let c [getm [getm s 0] 0]] [let magnitudes [r_l_list c '!1 [0 1 4 5 6 9 10 14 15 16 24 25 26 50 51]']]
+  [for mi 0 15 [[for signs 0 8 [[for mode 0 9 [
+   [let magnitude [r_l_at magnitudes mi]] [let a [select [ne [and signs 1] 0] [subw 0 magnitude] magnitude]]
+   [let b [select [ne [and signs 2] 0] r_none 1]] [let d [select [ne [and signs 4] 0] [subw 0 10] 10]]
+   [r_fx_arithmetic_case s 0 a b d 0 0 mode work model]
+  ]]]]]]
+  [let extremes [r_l_list c '!1 [0 1 2 3 9223372036854775807 9223372036854775808 18446744073709551615]']]
+  [for ai 0 7 [[for bi 0 7 [[for di 0 7 [
+   [let mode [rem [add [add ai bi] di] 9]]
+   [r_fx_arithmetic_case s 0 [r_l_at extremes ai] [r_l_at extremes bi] [r_l_at extremes di] 0 0 mode work model]
+  ]]]]]]
+  [for mode 0 9 [
+   [r_fx_arithmetic_case s 0 9223372036854775808 9223372036854775808 3 0 0 mode work model]
+   [r_fx_arithmetic_case s 0 9223372036854775808 9223372036854775808 9223372036854775808 0 0 mode work model]
+   [r_fx_arithmetic_case s 0 9223372036854775807 9223372036854775807 9223372036854775807 0 0 mode work model]
+   [for scale 0 19 [[for sign 0 2 [
+    [let a [select [eq sign 0] 125 [subw 0 125]]] [let b [select [eq sign 0] 15 [subw 0 15]]]
+    [r_fx_arithmetic_case s 1 a 0 0 scale 2 mode work model] [r_fx_arithmetic_case s 1 a 0 0 2 scale mode work model]
+    [r_fx_arithmetic_case s 2 a b 0 scale 0 mode work model] [r_fx_arithmetic_case s 3 a b 0 scale 0 mode work model]
+   ]]]]
+  ]]
+  [for op 0 4 [[for invalid 0 4 [
+   [r_fx_arithmetic_case s op 1 0 0 [select [eq invalid 0] 19 [select [eq invalid 1] 255 0]] [select [eq invalid 2] 19 0] [select [eq invalid 3] 255 9] work model]
+  ]]]]
+  [for op 1 4 [[for invalid 0 2 [
+   [r_fx_arithmetic_case s op 1 0 0 [select [eq invalid 0] 19 255] 0 0 work model]
+  ]]]]
+  [r_fx_arithmetic_case s 1 1 0 0 0 19 0 work model] [r_fx_arithmetic_case s 1 1 0 0 0 255 0 work model]
+  [drop magnitudes] [drop extremes] [ret]
+ ]]
+ [fn r_fx_accumulate u64 [value digit] [
+  [let cap 9223372036854775809] [if [gt value [div [sub cap digit] 10]] [[return cap]]] [return [add [mul value 10] digit]]
+ ]]
+ [fn r_fx_read_model v [input:m n scale mode model:m] [
+  [r_t_result model 3 0 0] [if [either [gt scale 18] [gt mode 8]] [[ret]]] [put64 model 0 6] [if [eq n 0] [[ret]]]
+  [let at 0] [let negative -] [if [either [eq [get8 input 0] 43] [eq [get8 input 0] 45]] [[set negative [eq [get8 input 0] 45]] [set at 1]]]
+  [let integer_digits 0] [let fractional_digits 0] [let point -] [let value 0] [let discarded -] [let first_discard 0] [let tail_nonzero -]
+  [while [lt at n] [
+   [let byte [get8 input at]] [set at [add at 1]]
+   [if [eq byte 46] [
+    [if [either point [eq integer_digits 0]] [[ret]]] [set point +] [continue]
+   ]]
+   [if [either [lt byte 48] [gt byte 57]] [[ret]]] [let digit [sub byte 48]]
+   [if [not point] [
+    [set integer_digits [add integer_digits 1]] [set value [r_fx_accumulate value digit]]
+   ] [
+    [set fractional_digits [add fractional_digits 1]]
+    [if [le fractional_digits scale] [[set value [r_fx_accumulate value digit]]] [
+     [if [eq fractional_digits [add scale 1]] [[set first_discard digit]] [[if [ne digit 0] [[set tail_nonzero +]]]]]
+     [if [ne digit 0] [[set discarded +]]]
+    ]]
+   ]]
+  ]]
+  [if [either [eq integer_digits 0] [both point [eq fractional_digits 0]]] [[ret]]]
+  [let zeros fractional_digits] [while [lt zeros scale] [[set value [r_fx_accumulate value 0]] [set zeros [add zeros 1]]]]
+  [let half [select [lt first_discard 5] 0 [select [both [eq first_discard 5] [not tail_nonzero]] 1 2]]]
+  [r_fx_finish 0 value negative discarded half mode model] [ret]
+ ]]
+ [fn r_fx_read_case v [s:m p input:m n scale mode model:m] [
+  [r_fx_read_model input n scale mode model]
+  [let metadata [either [gt scale 18] [gt mode 8]]] [r_library_codec_load s p input n [both [not metadata] [ne n 0]] -]
+  [r_l_in s 'fixed_read' 'pu88' p n scale mode 0 0 0 0]
+  [r_t_expect s 'sib' [get64 model 0] [get64 model 8] [get64 model 16] 0 nil p 0 0]
+  [if [either metadata [eq n 0]] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_fx_decimal v [s:m p input:m model:m] [
+  [let c [getm [getm s 0] 0]]
+  [let vectors [r_parse_data c '!1 [\'\' \'+\' \'-\' \'0\' \'-0\' \'+0\' \'1\' \'-1\' \'.1\' \'1.\' \'+.1\' \'1..0\' \'1.0.0\' \' 1\' \'1 \' \'1e0\' \'1E2\' \'--1\' \'+-1\' \'0x10\' \'01\' \'00.0010\' \'0.0\' \'-0.00\' \'0.4\' \'0.5\' \'0.5000\' \'0.5001\' \'0.6\' \'1.5\' \'2.5\' \'5.1\' \'10.1\' \'15.0001\' \'-0.4\' \'-0.5\' \'-0.5001\' \'-0.6\' \'-1.5\' \'-2.5\' \'-5.1\' \'-10.1\' \'9223372036854775807\' \'9223372036854775808\' \'-9223372036854775808\' \'-9223372036854775809\' \'9223372036854775807.4\' \'9223372036854775807.5\' \'-9223372036854775808.5\' \'18446744073709551615\' \'18446744073709551616.1\' \'9999999999999999999999999999999999999999999999\' \'99999999999999999999999999999999999999999x\' \'999999999999999999999999999999999999999.1\']' 0]]
+  [for vi 0 [r_node_get vectors [r_root vectors] 48] [
+   [let value [r_text vectors [r_child vectors [r_root vectors] vi]]] [copy input 0 value 0 [len value]]
+   [for mode 0 9 [[for scale_case 0 4 [[r_fx_read_case s p input [len value] [select [eq scale_case 0] 0 [select [eq scale_case 1] 1 [select [eq scale_case 2] 2 18]]] mode model]]]]]
+  ]] [r_parser_drop vectors]
+  [for at 0 1000 [[put8 input at 48]]] [copy input 1000 '123.45000000000000000000000000000000000000000000000000000000000000000001' 0 72]
+  [for mode 0 9 [[r_fx_read_case s p input 1072 2 mode model]]]
+  [copy input 0 '-0.' 0 3] [for at 3 1200 [[put8 input at 48]]] [put8 input 1199 49]
+  [for mode 0 9 [[r_fx_read_case s p input 1200 18 mode model]]]
+  [put8 input 1199 120] [r_fx_read_case s p input 1200 0 8 model]
+  [put8 input 0 128] [r_fx_read_case s p input 1 0 0 model]
+  [for invalid 0 4 [[r_fx_read_case s p input 1 [select [lt invalid 2] [select [eq invalid 0] 19 255] 0] [select [ge invalid 2] [select [eq invalid 2] 9 255] 0] model]]]
+  [for scenario 0 3 [
+   [copy input 0 '1.5' 0 3] [r_library_codec_load s p input 3 + -]
+   [if [eq scenario 0] [[r_l_access s p - -]]] [if [eq scenario 1] [[for at 8 11 [[put8 [getm [r_l_region s p] 1] at 0]]]]] [if [eq scenario 2] [[r_library_range_grant s p 0 0 + -]]]
+   [r_l_in s 'fixed_read' 'pu88' p 3 0 0 0 0 0 0] [r_library_range_fault s]
+  ]] [ret]
+ ]]
+ [fn r_fx_format u64 [output:m digits:m value scale trim:b] [
+  [let magnitude [r_fx_abs value]] [let rest magnitude] [let raw_n 0]
+  [while + [[put8 digits raw_n [rem rest 10]] [set raw_n [add raw_n 1]] [set rest [div rest 10]] [if [eq rest 0] [[break]]]]]
+  [let whole 1] [if [gt raw_n scale] [[set whole [sub raw_n scale]]]] [let total [add whole scale]] [let at 0]
+  [if [ne [lsr value 63] 0] [[put8 output at 45] [set at [add at 1]]]]
+  [for index 0 total [
+   [if [both [eq index whole] [ne scale 0]] [[put8 output at 46] [set at [add at 1]]]]
+   [let power [sub [sub total index] 1]] [let digit 0] [if [lt power raw_n] [[set digit [get8 digits power]]]]
+   [put8 output at [add 48 digit]] [set at [add at 1]]
+  ]]
+  [if [both trim [ne scale 0]] [
+   [let fractional scale] [while [both [ne fractional 0] [eq [get8 output [sub at 1]] 48]] [[set fractional [sub fractional 1]] [set at [sub at 1]]]]
+   [if [eq fractional 0] [[set at [sub at 1]]]]
+  ]] [return at]
+ ]]
+ [fn r_fx_write_case v [s:m q output:m digits:m value scale trim:b] [
+  [let size [r_fx_format output digits value scale trim]]
+  [for mode 0 4 [
+   [let capacity [select [eq mode 0] 0 [select [eq mode 1] [sub size 1] [select [eq mode 2] size r_none]]]]
+   [let short [lt capacity size]] [r_library_codec_load s q nil [select short 0 size] - [not short]]
+   [r_l_in s 'fixed_write' 'pui8b' q capacity value scale [r_l_b trim] 0 0 0]
+   [r_t_expect s 'su' [select short 2 0] size 0 0 [select short nil output] q 0 [select short 0 size]]
+   [r_t_noread s] [if short [[r_t_noaccess s]]]
+  ]] [ret]
+ ]]
+ [fn r_fx_writes v [s:m q output:m digits:m] [
+  [let c [getm [getm s 0] 0]] [let values [r_l_list c '!1 [0 1 9 10 12345 9223372036854775807 9223372036854775808 18446744073709551615]']]
+  [for vi 0 8 [
+   [for scale 0 19 [
+    [for trim_case 0 2 [
+     [r_fx_write_case s q output digits [r_l_at values vi] scale [ne trim_case 0]]
+    ]]
+   ]]
+  ]]
+  [for invalid 0 2 [
+   [r_l_access s q - -] [r_l_in s 'fixed_write' 'pui8b' q r_none 9223372036854775808 [select [eq invalid 0] 19 255] 1 0 0 0]
+   [r_t_expect s 'su' 3 0 0 0 nil q 0 0] [r_t_noaccess s]
+  ]]
+  [for scenario 0 2 [
+   [r_library_codec_load s q nil 32 - +]
+   [if [eq scenario 0] [[r_l_access s q - -]] [[r_library_range_grant s q 0 0 - +]]]
+   [r_l_in s 'fixed_write' 'pui8b' q 32 125 2 0 0 0 0] [r_library_range_fault s]
+  ]] [drop values] [ret]
+ ]]
+ [fn r_fx_model_controls v [c:m work:m model:m output:m digits:m] [
+  [r_fx_arithmetic_model 0 5 1 2 0 0 0 work model]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 8] 2] [eq [get64 model 16] 1]]] r_internal 0 0 'independent fixed ties-even anchor differs']
+  [r_fx_arithmetic_model 0 9223372036854775808 1 1 0 0 0 work model]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 8] 9223372036854775808] [eq [get64 model 16] 0]]] r_internal 0 0 'independent fixed minimum anchor differs']
+  [let size [r_fx_format output digits 9223372036854775808 2 -]]
+  [r_need c [both [eq size 21] [r_library_armour_same output '-92233720368547758.08' size]] r_internal 0 0 'independent fixed formatting anchor differs'] [ret]
+ ]]
+ [fn r_library_fixed v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'numbers/fixed.trame\']']] [r_t_contracts owner] [r_a_standalone owner] [let s [r_t_session owner 'numbers/fixed.trame']]
+  [let p [r_l_words s 160 + 0]] [let q [r_l_words s 16 - 0]] [let input [r_alloc c 1280]] [let output [r_alloc c 128]] [let digits [r_alloc c 32]] [let model [r_alloc c 24]] [let work [r_refs c 4]]
+  [for at 0 4 [[putm work at [r_alloc c 16]]]]
+  [r_fx_model_controls c work model output digits] [r_fx_arithmetic s work model] [r_fx_decimal s p input model] [r_fx_writes s q output digits] [r_t_report owner 'fixed-controls']
+  [drop input] [drop output] [drop digits] [drop model] [for at 0 4 [[drop [getm work at]]]] [drop work] [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

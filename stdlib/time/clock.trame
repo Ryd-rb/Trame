@@ -1,0 +1,80 @@
+!s1 (name DayClock entry unix_split decls [
+  [fn unix_split [i64] [i64 u64] unix_split_contract [
+    [entry [[seconds i64]] [
+      [quotient [[q i64]] [div] [seconds [i64 '86400']]]
+      [remainder [[r i64]] [rem] [seconds [i64 '86400']]]
+      [negative [[early bool]] [lt] [r [i64 '0']]]
+      [borrow [[one i64]] [select] [early [i64 '1'] [i64 '0']]]
+      [offset [[span i64]] [select] [early [i64 '86400'] [i64 '0']]]
+      [floor [[day i64]] [sub] [q one]]
+      [elapsed [[t i64]] [add] [r span]]
+      [time [[v u64]] [cast u64] [t]]
+    ] [done ret [day v]]]
+  ]]
+  [fn unix_join [i64 u64] [i64 bool] unix_join_contract [
+    [entry [[day i64] [seconds u64]] [
+      [range [[time bool]] [lt] [seconds [u64 '86400']]]
+      [days [[d i128]] [cast i128] [day]]
+      [elapsed [[t i128]] [cast i128] [seconds]]
+      [midnight [[start i128]] [mul] [d [i128 '86400']]]
+      [combine [[v i128]] [add] [start t]]
+      [lower [[lo bool]] [le] [[i128 '-9223372036854775808'] v]]
+      [upper [[hi bool]] [le] [v [i128 '9223372036854775807']]]
+      [representable [[fits bool]] [and] [lo hi]]
+      [valid [[ok bool]] [and] [fits time]]
+    ] [guard if ok [finish [v]] [bad []]]]
+    [finish [[v i128]] [
+      [narrow [[s i64]] [cast i64] [v]]
+    ] [done ret [s [bool +]]]]
+    [bad [] [] [fail ret [[i64 '0'] [bool -]]]]
+  ]]
+  [fn hms_seconds [u64 u64 u64] [u64 bool] hms_seconds_contract [
+    [entry [[h u64] [m u64] [s u64]] [
+      [hours [[x bool]] [lt] [h [u64 '24']]]
+      [minutes [[y bool]] [lt] [m [u64 '60']]]
+      [seconds [[z bool]] [lt] [s [u64 '60']]]
+      [coarse [[valid bool]] [and] [x y]]
+      [fine [[ok bool]] [and] [valid z]]
+    ] [guard if ok [combine [h m s]] [bad []]]]
+    [combine [[h u64] [m u64] [s u64]] [
+      [hour_offset [[a u64]] [mul] [h [u64 '3600']]]
+      [minute_offset [[b u64]] [mul] [m [u64 '60']]]
+      [partial [[t u64]] [add] [a b]]
+      [total [[v u64]] [add] [t s]]
+    ] [done ret [v [bool +]]]]
+    [bad [] [] [fail ret [[u64 '0'] [bool -]]]]
+  ]]
+  [fn hms_from_seconds [u64] [u64 u64 u64 bool] hms_from_seconds_contract [
+    [entry [[seconds u64]] [
+      [bound [[ok bool]] [lt] [seconds [u64 '86400']]]
+    ] [guard if ok [split [seconds]] [bad []]]]
+    [split [[seconds u64]] [
+      [hours [[h u64]] [div] [seconds [u64 '3600']]]
+      [offset [[a u64]] [mul] [h [u64 '3600']]]
+      [part [[t u64]] [sub] [seconds a]]
+      [minutes [[m u64]] [div] [t [u64 '60']]]
+      [whole [[b u64]] [mul] [m [u64 '60']]]
+      [remainder [[s u64]] [sub] [t b]]
+    ] [done ret [h m s [bool +]]]]
+    [bad [] [] [fail ret [[u64 '0'] [u64 '0'] [u64 '0'] [bool -]]]]
+  ]]
+  [fn offset_seconds [i64 i64] [i64 bool] offset_seconds_contract [
+    [entry [[seconds i64] [minutes i64]] [
+      [west [[a bool]] [lt] [[i64 '-1440'] minutes]]
+      [east [[b bool]] [lt] [minutes [i64 '1440']]]
+      [domain [[valid bool]] [and] [a b]]
+      [original [[t i128]] [cast i128] [seconds]]
+      [offset [[m i128]] [cast i128] [minutes]]
+      [scale [[delta i128]] [mul] [m [i128 '60']]]
+      [adjust [[v i128]] [add] [t delta]]
+      [lower [[lo bool]] [le] [[i128 '-9223372036854775808'] v]]
+      [upper [[hi bool]] [le] [v [i128 '9223372036854775807']]]
+      [representable [[fits bool]] [and] [lo hi]]
+      [check [[ok bool]] [and] [fits valid]]
+    ] [guard if ok [finish [v]] [bad []]]]
+    [finish [[v i128]] [
+      [narrow [[s i64]] [cast i64] [v]]
+    ] [done ret [s [bool +]]]]
+    [bad [] [] [fail ret [[i64 '0'] [bool -]]]]
+  ]]
+])

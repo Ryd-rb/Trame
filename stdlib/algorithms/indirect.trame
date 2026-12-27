@@ -1,0 +1,331 @@
+!s1 (name Indirect entry argsort_u64 decls [
+  [fn ix_valid [u64 u64] [bool] ix_valid_contract [
+    [entry [[c u64] [n u64]] [
+      [length [[used bool]] [le] [n c]]
+      [capacity [[representable bool]] [le] [c [u64 '2305843009213693951']]]
+      [both [[ok bool]] [and] [used representable]]
+    ] [return_entry ret [ok]]]
+  ]]
+  [fn ix_at [ptr u64] [ptr] ix_at_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[index i128]] [cast i128] [i]]
+      [scale [[bytes i128]] [mul] [index [i128 '8']]]
+      [locate [[addr ptr]] [off] [p bytes]]
+    ] [return_entry ret [addr]]]
+  ]]
+  [fn ix_word [ptr u64] [u64] ix_word_contract [
+    [entry [[p ptr] [i u64]] [
+      [locate [[addr ptr]] [call ix_at] [p i]]
+      [read [[value u64]] [load u64] [addr]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn ix_store [ptr u64 u64] [] ix_store_contract [
+    [entry [[q ptr] [i u64] [index u64]] [
+      [locate [[addr ptr]] [call ix_at] [q i]]
+      [save [] [store u64] [addr index]]
+    ] [return_entry ret []]]
+  ]]
+  [fn ix_flip [bool] [u64] ix_flip_contract [
+    [entry [[desc bool]] [
+      [mask [[flip u64]] [select] [desc [u64 '18446744073709551615'] [u64 '0']]]
+    ] [return_entry ret [flip]]]
+  ]]
+  [fn ix_key [ptr u64 u64] [u64] ix_key_contract [
+    [entry [[p ptr] [i u64] [flip u64]] [
+      [read [[word u64]] [call ix_word] [p i]]
+      [orient [[value u64]] [xor] [word flip]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn ix_before [u64 u64 u64 u64] [bool] ix_before_contract [
+    [entry [[a u64] [i u64] [b u64] [j u64]] [
+      [smaller [[strict bool]] [lt] [a b]]
+      [same [[tied bool]] [eq] [a b]]
+      [earlier [[first bool]] [lt] [i j]]
+      [tie_break [[stable bool]] [and] [tied first]]
+      [either [[better bool]] [or] [strict stable]]
+    ] [return_entry ret [better]]]
+  ]]
+  [fn ix_precedes [ptr u64 u64 u64] [bool] ix_precedes_contract [
+    [entry [[p ptr] [i u64] [j u64] [flip u64]] [
+      [left [[a u64]] [call ix_key] [p i flip]]
+      [right [[b u64]] [call ix_key] [p j flip]]
+      [compare [[less bool]] [call ix_before] [a i b j]]
+    ] [return_entry ret [less]]]
+  ]]
+  [fn ix_place [ptr ptr u64 u64 u64 u64] [] ix_place_contract [
+    [entry [[p ptr] [q ptr] [count u64] [root u64] [candidate u64] [flip u64]] [
+      [held [[key u64]] [call ix_key] [p candidate flip]]
+    ] [to_entry go [loop [p q count root candidate key flip]]]]
+    [loop [[p ptr] [q ptr] [count u64] [root u64] [candidate u64] [key u64] [flip u64]] [
+      [double [[twice u64]] [add] [root root]]
+      [child [[left u64]] [add] [twice [u64 '1']]]
+      [present [[ok bool]] [lt] [left count]]
+    ] [check_loop if ok [children [p q count root candidate key flip left]] [done [q root candidate]]]]
+    [children [[p ptr] [q ptr] [count u64] [root u64] [candidate u64] [key u64] [flip u64] [left u64]] [
+      [load_left [[i u64]] [call ix_word] [q left]]
+      [left_key [[a u64]] [call ix_key] [p i flip]]
+      [adjacent [[right u64]] [add] [left [u64 '1']]]
+      [pair [[has bool]] [lt] [right count]]
+    ] [check_children if has [choose [p q count root candidate key flip left i a right]] [order [p q count root candidate key flip left i a]]]]
+    [choose [[p ptr] [q ptr] [count u64] [root u64] [candidate u64] [key u64] [flip u64] [left u64] [i u64] [a u64] [right u64]] [
+      [load_right [[j u64]] [call ix_word] [q right]]
+      [right_key [[b u64]] [call ix_key] [p j flip]]
+      [compare [[greater bool]] [call ix_before] [a i b j]]
+      [position [[child u64]] [select] [greater right left]]
+      [index [[later u64]] [select] [greater j i]]
+      [value [[worst u64]] [select] [greater b a]]
+    ] [to_choose go [order [p q count root candidate key flip child later worst]]]]
+    [order [[p ptr] [q ptr] [count u64] [root u64] [candidate u64] [key u64] [flip u64] [child u64] [i u64] [a u64]] [
+      [violation [[move bool]] [call ix_before] [key candidate a i]]
+    ] [check_order if move [lift [p q count root candidate key flip child i]] [done [q root candidate]]]]
+    [lift [[p ptr] [q ptr] [count u64] [root u64] [candidate u64] [key u64] [flip u64] [child u64] [i u64]] [
+      [replace [] [call ix_store] [q root i]]
+    ] [to_lift go [loop [p q count child candidate key flip]]]]
+    [done [[q ptr] [root u64] [candidate u64]] [
+      [place [] [call ix_store] [q root candidate]]
+    ] [return_done ret []]]
+  ]]
+  [fn ix_sort [ptr u64 ptr u64 u64] [] ix_sort_contract [
+    [entry [[p ptr] [n u64] [q ptr] [k u64] [flip u64]] [] [to_entry go [init [p n q k flip [u64 '0']]]]]
+    [init [[p ptr] [n u64] [q ptr] [k u64] [flip u64] [i u64]] [
+      [remaining [[more bool]] [lt] [i k]]
+    ] [check_init if more [seed [p n q k flip i]] [build [p n q k flip]]]]
+    [seed [[p ptr] [n u64] [q ptr] [k u64] [flip u64] [i u64]] [
+      [initial [] [call ix_store] [q i i]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_seed go [init [p n q k flip j]]]]
+    [build [[p ptr] [n u64] [q ptr] [k u64] [flip u64]] [
+      [half [[roots u64]] [lsr] [k [u8 '1']]]
+    ] [to_build go [heap [p n q k flip roots]]]]
+    [heap [[p ptr] [n u64] [q ptr] [k u64] [flip u64] [roots u64]] [
+      [pending [[internal bool]] [lt] [[u64 '0'] roots]]
+    ] [check_heap if internal [sift [p n q k flip roots]] [scan [p n q k flip k]]]]
+    [sift [[p ptr] [n u64] [q ptr] [k u64] [flip u64] [roots u64]] [
+      [previous [[root u64]] [sub] [roots [u64 '1']]]
+      [candidate [[index u64]] [call ix_word] [q root]]
+      [heapify [] [call ix_place] [p q k root index flip]]
+    ] [to_sift go [heap [p n q k flip root]]]]
+    [scan [[p ptr] [n u64] [q ptr] [k u64] [flip u64] [i u64]] [
+      [tail [[any bool]] [lt] [i n]]
+    ] [check_scan if any [probe [p n q k flip i]] [shrink [p q k flip]]]]
+    [probe [[p ptr] [n u64] [q ptr] [k u64] [flip u64] [i u64]] [
+      [largest [[worst u64]] [call ix_word] [q [u64 '0']]]
+      [compare [[better bool]] [call ix_precedes] [p i worst flip]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [check_probe if better [take [p n q k flip i j]] [scan [p n q k flip j]]]]
+    [take [[p ptr] [n u64] [q ptr] [k u64] [flip u64] [i u64] [j u64]] [
+      [offer [] [call ix_place] [p q k [u64 '0'] i flip]]
+    ] [to_take go [scan [p n q k flip j]]]]
+    [shrink [[p ptr] [q ptr] [count u64] [flip u64]] [
+      [unfinished [[many bool]] [lt] [[u64 '1'] count]]
+    ] [check_shrink if many [pop [p q count flip]] [done []]]]
+    [pop [[p ptr] [q ptr] [count u64] [flip u64]] [
+      [decrease [[last u64]] [sub] [count [u64 '1']]]
+      [read_head [[worst u64]] [call ix_word] [q [u64 '0']]]
+      [read_end [[held u64]] [call ix_word] [q last]]
+      [final [] [call ix_store] [q last worst]]
+      [repair [] [call ix_place] [p q last [u64 '0'] held flip]]
+    ] [to_pop go [shrink [p q last flip]]]]
+    [done [] [] [return_done ret []]]
+  ]]
+  [fn argpartial_u64 [ptr u64 u64 ptr u64 u64 bool] [u16] argpartial_u64_contract [
+    [entry [[p ptr] [c u64] [n u64] [q ptr] [d u64] [k u64] [desc bool]] [
+      [keys [[input bool]] [call ix_valid] [c n]]
+      [indices [[output bool]] [le] [d [u64 '2305843009213693951']]]
+      [metadata [[ok bool]] [and] [input output]]
+    ] [check_entry if ok [check [p n q d k desc]] [error [[u16 '3']]]]]
+    [check [[p ptr] [n u64] [q ptr] [d u64] [k u64] [desc bool]] [
+      [count [[valid bool]] [le] [k n]]
+    ] [check_check if valid [capacity [p n q d k desc]] [error [[u16 '1']]]]]
+    [capacity [[p ptr] [n u64] [q ptr] [d u64] [k u64] [desc bool]] [
+      [space [[fits bool]] [le] [k d]]
+    ] [check_capacity if fits [needed [p n q k desc]] [error [[u16 '2']]]]]
+    [needed [[p ptr] [n u64] [q ptr] [k u64] [desc bool]] [
+      [nonempty [[work bool]] [lt] [[u64 '0'] k]]
+    ] [check_needed if work [run [p n q k desc]] [done []]]]
+    [run [[p ptr] [n u64] [q ptr] [k u64] [desc bool]] [
+      [direction [[flip u64]] [call ix_flip] [desc]]
+      [order [] [call ix_sort] [p n q k flip]]
+    ] [to_run go [done []]]]
+    [done [] [] [return_done ret [[u16 '0']]]]
+    [error [[status u16]] [] [return_error ret [status]]]
+  ]]
+  [fn argsort_u64 [ptr u64 u64 ptr u64 bool] [u16] argsort_u64_contract [
+    [entry [[p ptr] [c u64] [n u64] [q ptr] [d u64] [desc bool]] [
+      [sort [[status u16]] [call argpartial_u64] [p c n q d n desc]]
+    ] [return_entry ret [status]]]
+  ]]
+  [fn rank_at_u64 [ptr u64 u64 u64 bool] [u16 u64] rank_at_u64_contract [
+    [entry [[p ptr] [c u64] [n u64] [i u64] [desc bool]] [
+      [metadata [[ok bool]] [call ix_valid] [c n]]
+    ] [check_entry if ok [check [p n i desc]] [bad [[u16 '3']]]]]
+    [check [[p ptr] [n u64] [i u64] [desc bool]] [
+      [position [[fits bool]] [lt] [i n]]
+    ] [check_check if fits [prepare [p n i desc]] [bad [[u16 '1']]]]]
+    [prepare [[p ptr] [n u64] [i u64] [desc bool]] [
+      [direction [[flip u64]] [call ix_flip] [desc]]
+      [target [[key u64]] [call ix_key] [p i flip]]
+    ] [to_prepare go [loop [p n i key flip [u64 '0'] [u64 '0']]]]]
+    [loop [[p ptr] [n u64] [i u64] [key u64] [flip u64] [j u64] [rank u64]] [
+      [remaining [[more bool]] [lt] [j n]]
+    ] [check_loop if more [step [p n i key flip j rank]] [done [rank]]]]
+    [step [[p ptr] [n u64] [i u64] [key u64] [flip u64] [j u64] [rank u64]] [
+      [word [[candidate u64]] [call ix_key] [p j flip]]
+      [compare [[before bool]] [call ix_before] [candidate j key i]]
+      [choose [[inc u64]] [select] [before [u64 '1'] [u64 '0']]]
+      [include [[next u64]] [add] [rank inc]]
+      [advance [[k u64]] [add] [j [u64 '1']]]
+    ] [to_step go [loop [p n i key flip k next]]]]
+    [done [[rank u64]] [] [return_done ret [[u16 '0'] rank]]]
+    [bad [[status u16]] [] [return_bad ret [status [u64 '0']]]]
+  ]]
+  [fn ix_count_less [ptr u64 u64 u64] [u64] ix_count_less_contract [
+    [entry [[p ptr] [n u64] [value u64] [flip u64]] [] [to_entry go [loop [p n value flip [u64 '0'] [u64 '0']]]]]
+    [loop [[p ptr] [n u64] [value u64] [flip u64] [i u64] [count u64]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [check_loop if more [step [p n value flip i count]] [done [count]]]]
+    [step [[p ptr] [n u64] [value u64] [flip u64] [i u64] [count u64]] [
+      [word [[candidate u64]] [call ix_key] [p i flip]]
+      [test [[less bool]] [lt] [candidate value]]
+      [choose [[inc u64]] [select] [less [u64 '1'] [u64 '0']]]
+      [include [[next u64]] [add] [count inc]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_step go [loop [p n value flip j next]]]]
+    [done [[count u64]] [] [return_done ret [count]]]
+  ]]
+  [fn ix_extremes [ptr u64 u64] [u64 u64] ix_extremes_contract [
+    [entry [[p ptr] [n u64] [flip u64]] [
+      [first [[base u64]] [call ix_key] [p [u64 '0'] flip]]
+    ] [to_entry go [loop [p n flip [u64 '1'] base base]]]]
+    [loop [[p ptr] [n u64] [flip u64] [i u64] [lo u64] [hi u64]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [check_loop if more [step [p n flip i lo hi]] [done [lo hi]]]]
+    [step [[p ptr] [n u64] [flip u64] [i u64] [lo u64] [hi u64]] [
+      [word [[x u64]] [call ix_key] [p i flip]]
+      [below [[smaller bool]] [lt] [x lo]]
+      [above [[larger bool]] [lt] [hi x]]
+      [least [[low u64]] [select] [smaller x lo]]
+      [greatest [[high u64]] [select] [larger x hi]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_step go [loop [p n flip j low high]]]]
+    [done [[lo u64] [hi u64]] [] [return_done ret [lo hi]]]
+  ]]
+  [fn ix_pick [ptr u64 u64 u64] [u64 u64] ix_pick_contract [
+    [entry [[p ptr] [n u64] [k u64] [flip u64]] [
+      [ends [[low u64] [high u64]] [call ix_extremes] [p n flip]]
+    ] [to_entry go [search [p n k flip low high [u64 '0']]]]]
+    [search [[p ptr] [n u64] [k u64] [flip u64] [lo u64] [hi u64] [rank u64]] [
+      [pending [[more bool]] [lt] [lo hi]]
+    ] [check_search if more [step [p n k flip lo hi rank]] [done [lo rank flip]]]]
+    [step [[p ptr] [n u64] [k u64] [flip u64] [lo u64] [hi u64] [rank u64]] [
+      [width [[gap u64]] [sub] [hi lo]]
+      [half [[delta u64]] [lsr] [gap [u8 '1']]]
+      [boundary [[test u64]] [sub] [hi delta]]
+      [previous [[limit u64]] [sub] [test [u64 '1']]]
+      [position [[below u64]] [call ix_count_less] [p n test flip]]
+      [compare [[take bool]] [le] [below k]]
+      [from [[low u64]] [select] [take test lo]]
+      [to [[high u64]] [select] [take hi limit]]
+      [remember [[start u64]] [select] [take below rank]]
+    ] [to_step go [search [p n k flip low high start]]]]
+    [done [[base u64] [rank u64] [flip u64]] [
+      [decode [[key u64]] [xor] [base flip]]
+    ] [return_done ret [key rank]]]
+  ]]
+  [fn argselect_u64 [ptr u64 u64 u64 bool] [u16 u64 u64] argselect_u64_contract [
+    [entry [[p ptr] [c u64] [n u64] [k u64] [desc bool]] [
+      [metadata [[ok bool]] [call ix_valid] [c n]]
+    ] [check_entry if ok [check [p n k desc]] [bad [[u16 '3']]]]]
+    [check [[p ptr] [n u64] [k u64] [desc bool]] [
+      [position [[fits bool]] [lt] [k n]]
+    ] [check_check if fits [prepare [p n k desc]] [bad [[u16 '1']]]]]
+    [prepare [[p ptr] [n u64] [k u64] [desc bool]] [
+      [direction [[flip u64]] [call ix_flip] [desc]]
+      [target [[key u64] [rank u64]] [call ix_pick] [p n k flip]]
+    ] [to_prepare go [loop [p n k key rank [u64 '0'] [u64 '0']]]]]
+    [loop [[p ptr] [n u64] [k u64] [key u64] [rank u64] [i u64] [index u64]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [check_loop if more [step [p n k key rank i index]] [done [index key]]]]
+    [step [[p ptr] [n u64] [k u64] [key u64] [rank u64] [i u64] [index u64]] [
+      [word [[candidate u64]] [call ix_word] [p i]]
+      [test [[same bool]] [eq] [candidate key]]
+      [ordinal [[right bool]] [eq] [k rank]]
+      [tie [[selected bool]] [and] [same right]]
+      [choose [[result u64]] [select] [selected i index]]
+      [count [[inc u64]] [select] [same [u64 '1'] [u64 '0']]]
+      [include [[next u64]] [add] [rank inc]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_step go [loop [p n k key next j result]]]]
+    [done [[index u64] [key u64]] [] [return_done ret [[u16 '0'] index key]]]
+    [bad [[status u16]] [] [return_bad ret [status [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn ix_metadata [u64 u64 u64] [bool] ix_metadata_contract [
+    [entry [[c u64] [n u64] [m u64]] [
+      [keys [[valid bool]] [call ix_valid] [c n]]
+      [length [[possible bool]] [le] [m n]]
+      [shape [[both bool]] [and] [valid possible]]
+    ] [return_entry ret [both]]]
+  ]]
+  [fn order_prefix_u64 [ptr u64 u64 ptr u64 bool] [u16 u64] order_prefix_u64_contract [
+    [entry [[p ptr] [c u64] [n u64] [q ptr] [m u64] [desc bool]] [
+      [metadata [[ok bool]] [call ix_metadata] [c n m]]
+      [direction [[flip u64]] [call ix_flip] [desc]]
+    ] [check_entry if ok [loop [p n q m flip [u64 '0'] [u64 '0'] [u64 '0']]] [bad []]]]
+    [loop [[p ptr] [n u64] [q ptr] [m u64] [flip u64] [i u64] [last u64] [prior u64]] [
+      [remaining [[more bool]] [lt] [i m]]
+    ] [check_loop if more [step [p n q m flip i last prior]] [done [i]]]]
+    [step [[p ptr] [n u64] [q ptr] [m u64] [flip u64] [i u64] [last u64] [prior u64]] [
+      [index [[j u64]] [call ix_word] [q i]]
+      [bounds [[valid bool]] [lt] [j n]]
+    ] [check_step if valid [compare [p n q m flip i last prior j]] [done [i]]]]
+    [compare [[p ptr] [n u64] [q ptr] [m u64] [flip u64] [i u64] [last u64] [prior u64] [j u64]] [
+      [word [[value u64]] [call ix_key] [p j flip]]
+      [precedes [[ordered bool]] [call ix_before] [prior last value j]]
+      [first [[initial bool]] [eq] [i [u64 '0']]]
+      [accept [[keep bool]] [or] [initial ordered]]
+      [advance [[next u64]] [add] [i [u64 '1']]]
+    ] [check_compare if keep [loop [p n q m flip next j value]] [done [i]]]]
+    [done [[size u64]] [] [return_done ret [[u16 '0'] size]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u64 '0']]]]
+  ]]
+  [fn ix_bound [ptr u64 ptr u64 u64 u64 bool] [bool u64] ix_bound_contract [
+    [entry [[p ptr] [n u64] [q ptr] [m u64] [key u64] [flip u64] [upper bool]] [] [to_entry go [loop [p n q key flip upper [u64 '0'] m]]]]
+    [loop [[p ptr] [n u64] [q ptr] [key u64] [flip u64] [upper bool] [lo u64] [hi u64]] [
+      [remaining [[more bool]] [lt] [lo hi]]
+    ] [check_loop if more [step [p n q key flip upper lo hi]] [done [lo]]]]
+    [step [[p ptr] [n u64] [q ptr] [key u64] [flip u64] [upper bool] [lo u64] [hi u64]] [
+      [span [[size u64]] [sub] [hi lo]]
+      [half [[delta u64]] [lsr] [size [u8 '1']]]
+      [middle [[mid u64]] [add] [lo delta]]
+      [index [[i u64]] [call ix_word] [q mid]]
+      [bounds [[valid bool]] [lt] [i n]]
+    ] [check_step if valid [compare [p n q key flip upper lo hi mid i]] [bad []]]]
+    [compare [[p ptr] [n u64] [q ptr] [key u64] [flip u64] [upper bool] [lo u64] [hi u64] [mid u64] [i u64]] [
+      [word [[value u64]] [call ix_key] [p i flip]]
+      [below [[less bool]] [lt] [value key]]
+      [same [[equal bool]] [eq] [value key]]
+      [tie [[skip bool]] [and] [equal upper]]
+      [move [[right bool]] [or] [less skip]]
+      [advance [[next u64]] [add] [mid [u64 '1']]]
+      [begin [[a u64]] [select] [right next lo]]
+      [end [[b u64]] [select] [right hi mid]]
+    ] [to_compare go [loop [p n q key flip upper a b]]]]
+    [done [[index u64]] [] [return_done ret [[bool +] index]]]
+    [bad [] [] [return_bad ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn equal_range_by_index_u64 [ptr u64 u64 ptr u64 u64 bool] [u16 u64 u64] equal_range_by_index_u64_contract [
+    [entry [[p ptr] [c u64] [n u64] [q ptr] [m u64] [key u64] [desc bool]] [
+      [metadata [[ok bool]] [call ix_metadata] [c n m]]
+    ] [check_entry if ok [run [p n q m key desc]] [bad []]]]
+    [run [[p ptr] [n u64] [q ptr] [m u64] [key u64] [desc bool]] [
+      [direction [[flip u64]] [call ix_flip] [desc]]
+      [orient [[target u64]] [xor] [key flip]]
+      [lower [[found bool] [lo u64]] [call ix_bound] [p n q m target flip [bool -]]]
+      [stop [[count u64]] [select] [found m [u64 '0']]]
+      [upper [[complete bool] [hi u64]] [call ix_bound] [p n q count target flip [bool +]]]
+      [validate [[both bool]] [and] [found complete]]
+    ] [check_run if both [done [lo hi]] [bad []]]]
+    [done [[lo u64] [hi u64]] [] [return_done ret [[u16 '0'] lo hi]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+  ]]
+])

@@ -1,0 +1,123 @@
+!s2 (name RecoveryLibraryUriControls decls [
+ [fn r_uri_unreserved b [byte] [[return [either [r_w_alnum byte] [either [either [eq byte 45] [eq byte 46]] [either [eq byte 95] [eq byte 126]]]]]]]
+ [fn r_uri_subdelim b [byte] [[return [either [either [either [eq byte 33] [eq byte 36]] [either [eq byte 38] [eq byte 39]]] [either [either [either [eq byte 40] [eq byte 41]] [either [eq byte 42] [eq byte 43]]] [either [eq byte 44] [either [eq byte 59] [eq byte 61]]]]]]]]
+ [fn r_uri_span b [input:m first end role] [
+  [let at first] [while [lt at end] [
+   [let byte [get8 input at]] [if [eq byte 37] [
+    [if [either [eq role 2] [lt [sub end at] 3]] [[return -]]] [if [either [eq [r_library_armour_hex_value [get8 input [add at 1]]] 16] [eq [r_library_armour_hex_value [get8 input [add at 2]]] 16]] [[return -]]] [set at [add at 3]]
+   ] [
+    [let valid [either [r_uri_unreserved byte] [r_uri_subdelim byte]]]
+    [if [either [eq role 0] [ge role 2]] [[if [eq byte 58] [[set valid +]]]]]
+    [if [ge role 3] [[if [either [eq byte 47] [eq byte 64]] [[set valid +]]]]]
+    [if [both [eq role 4] [eq byte 63]] [[set valid +]]] [if [not valid] [[return -]]] [set at [add at 1]]
+   ]]
+  ]] [return +]
+ ]]
+ [fn r_uri_authority_model v [input:m n fields:m ip:m scratch:m model:m] [
+  [r_t_result model 4 0 0] [let host 0] [let marker r_none]
+  [for at 0 n [[if [eq [get8 input at] 64] [[if [ne marker r_none] [[ret]]] [set marker at]]]]]
+  [if [ne marker r_none] [[if [not [r_uri_span input 0 marker 0]] [[ret]]] [set host [add marker 1]]]] [let end host]
+  [if [both [lt host n] [eq [get8 input host] 91]] [
+   [set end [add host 1]] [while [both [lt end n] [ne [get8 input end] 93]] [[set end [add end 1]]]] [if [eq end n] [[ret]]]
+   [let first [add host 1]] [if [eq first end] [[ret]]]
+   [if [either [eq [get8 input first] 118] [eq [get8 input first] 86]] [
+    [let at [add first 1]] [let begin at] [while [both [lt at end] [lt [r_library_armour_hex_value [get8 input at]] 16]] [[set at [add at 1]]]]
+    [if [either [eq at begin] [either [eq at end] [ne [get8 input at] 46]]] [[ret]]] [set at [add at 1]] [if [either [eq at end] [not [r_uri_span input at end 2]]] [[ret]]]
+   ] [
+    [let literal [slice input first [sub end first]]] [r_ip6_model literal [sub end first] fields scratch ip] [drop literal] [if [ne [get64 ip 0] 0] [[ret]]]
+   ]] [set end [add end 1]]
+  ] [
+   [set end host] [while [both [lt end n] [ne [get8 input end] 58]] [[set end [add end 1]]]] [if [not [r_uri_span input host end 1]] [[ret]]]
+  ]]
+  [if [lt end n] [[if [ne [get8 input end] 58] [[ret]]] [for at [add end 1] n [[if [not [r_z_digit [get8 input at]]] [[ret]]]]]]]
+  [r_t_result model 0 host end] [ret]
+ ]]
+ [fn r_uri_reference_model v [input:m n fields:m ip:m scratch:m authority:m model:m] [
+  [for at 0 5 [[put64 model [mul at 8] 0]]] [put64 model 0 4] [let after 0]
+  [for at 0 n [
+   [let byte [get8 input at]] [if [either [eq byte 47] [either [eq byte 63] [eq byte 35]]] [[break]]]
+   [if [eq byte 58] [
+    [if [either [eq at 0] [not [r_w_alpha [get8 input 0]]]] [[ret]]]
+    [for i 1 at [[let b [get8 input i]] [if [not [either [r_w_alnum b] [either [eq b 43] [either [eq b 45] [eq b 46]]]]] [[ret]]]]]
+    [set after [add at 1]] [break]
+   ]]
+  ]]
+  [let path after] [if [both [ge [sub n after] 2] [both [eq [get8 input after] 47] [eq [get8 input [add after 1]] 47]]] [
+   [let first [add after 2]] [set path first] [while [both [lt path n] [not [either [eq [get8 input path] 47] [either [eq [get8 input path] 63] [eq [get8 input path] 35]]]]] [[set path [add path 1]]]]
+   [let raw [slice input first [sub path first]]] [r_uri_authority_model raw [sub path first] fields ip scratch authority] [drop raw] [if [ne [get64 authority 0] 0] [[ret]]]
+  ]]
+  [let at path] [while [both [lt at n] [not [either [eq [get8 input at] 63] [eq [get8 input at] 35]]]] [[set at [add at 1]]]] [if [not [r_uri_span input path at 3]] [[ret]]]
+  [let query n] [let frag n]
+  [if [both [lt at n] [eq [get8 input at] 63]] [[set query at] [let first [add at 1]] [set at first] [while [both [lt at n] [ne [get8 input at] 35]] [[set at [add at 1]]]] [if [not [r_uri_span input first at 4]] [[ret]]]]]
+  [if [lt at n] [[set frag at] [if [not [r_uri_span input [add at 1] n 4]] [[ret]]]]]
+  [put64 model 0 0] [put64 model 8 after] [put64 model 16 path] [put64 model 24 query] [put64 model 32 frag] [ret]
+ ]]
+ [fn r_uri_port_model v [input:m n model:m] [
+  [r_t_result model [select [eq n 0] 1 4] 0 0] [if [eq n 0] [[ret]]] [let value 0]
+  [for at 0 n [[let byte [get8 input at]] [if [not [r_z_digit byte]] [[ret]]] [let digit [sub byte 48]] [if [either [gt value 6553] [both [eq value 6553] [gt digit 5]]] [[ret]]] [set value [add [mul value 10] digit]]]] [r_t_result model 0 value 0] [ret]
+ ]]
+ [fn r_uri_read v [s:m p input:m n op fields:m ip:m scratch:m authority:m model:m] [
+  [if [eq op 0] [[r_uri_authority_model input n fields ip scratch model]]]
+  [if [eq op 1] [[r_uri_reference_model input n fields ip scratch authority model]]]
+  [if [eq op 2] [[r_uri_port_model input n model]]]
+  [r_library_armour_load s p input n 1 [ne n 0] -] [r_l_in s [select [eq op 0] 'uri_authority' [select [eq op 1] 'uri_reference' 'uri_port']] 'pu' p n 0 0 0 0 0 0] [put64 [getm s 4] 0 9]
+  [r_p_expect s [select [eq op 0] 'suu' [select [eq op 1] 'suuuu' 'ss']] [get64 model 0] [get64 model 8] [select [ne op 2] [get64 model 16] 0] [select [eq op 1] [get64 model 24] 0] [select [eq op 1] [get64 model 32] 0]] [if [eq n 0] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_uri_query v [s:m p input:m n i model:m] [
+  [for at 0 5 [[put64 model [mul at 8] 0]]] [put64 model 0 3] [let end n] [let next n] [let key n] [let value n]
+  [if [le i n] [
+   [put64 model 0 [select [eq i n] 1 0]] [for at i n [[if [eq [get8 input at] 38] [[set end at] [set next [add at 1]] [break]]]]]
+   [set key end] [set value end] [for at i end [[if [eq [get8 input at] 61] [[set key at] [set value [add at 1]] [break]]]]]
+   [put64 model 8 key] [put64 model 16 value] [put64 model 24 end] [put64 model 32 next]
+  ]]
+  [r_library_codec_load s p input n + -] [r_library_range_grant s p [select [lt i n] i 0] [select [lt i n] next 0] [lt i n] -]
+  [r_l_in s 'query_next' 'puu' p n i 0 0 0 0 0] [r_p_expect s 'suuuu' [get64 model 0] [get64 model 8] [get64 model 16] [get64 model 24] [get64 model 32]] [if [ge i n] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_uri_vectors v [s:m p input:m fields:m ip:m scratch:m authority:m model:m] [
+  [let c [getm [getm s 0] 0]] [let authorities [r_parse_data c '!1 [\'\' \'host\' \'999.999.999.999\' \'01.02.03.04\' \'user:pass@host:80\' \'@\' \'@:80\' \':\' \'a:999999999999999999999999\' \'a:\' \'a:b\' \'a@b@c\' \'a%20b\' \'%\' \'%0\' \'%GG\' \'u%3a:p@h\' \'u%GG@h\' \'[::1]:443\' \'[::ffff:192.0.2.1]\' \'[::]\' \'[v1.a:b]\' \'[v1:a]\' \'[v1]\' \'[v1234]\' \'[Vf.a]\' \'[v123456789abcdef0123456789abcdef0.a]\' \'[v.a]\' \'[v1.]\' \'[v1.%20]\' \'[v1.a@b]\' \'[]\' \'[::\' \'[::]x\' \'[1:2:3:4:5:6:7]\' \'[::1%lo]\' \'[::]:-1\']' 0]]
+  [for vi 0 [r_node_get authorities [r_root authorities] 48] [[let text [r_text authorities [r_child authorities [r_root authorities] vi]]] [copy input 0 text 0 [len text]] [r_uri_read s p input [len text] 0 fields ip scratch authority model]]]
+  [r_parser_drop authorities]
+  [let references [r_parse_data c '!1 [\'\' \'s://a?#f\' \'//\' \'?\' \'#\' \'a:b/c\' \'1:c\' \'a_b:c\' \':\' \':abcd\' \':x\' \'a+b.c-d:x\' \'/a:b\' \'./a:b\' \'%61:b\' \'http://u:p@[::1]:80/a%20b?q=?/#f?g\' \'a//b/../c\' \'//host/a\' \'//user@host:999999999999999999/a\' \'//[v1.a:b]/?q#f\' \'/%FF\' \'/%00\' \'a%3Fb%23c%2Fd\' \'s:%2F%2Fhost\' \'a%GG\' \'a?q=%\' \'a#%0\' \'a#%HH\' \'a#b#c\' \'a?b?c#d/e?f\' \'a b\' \'s://bad:port/\' \'//[v1.%20]/\']' 0]]
+  [for vi 0 [r_node_get references [r_root references] 48] [[let text [r_text references [r_child references [r_root references] vi]]] [copy input 0 text 0 [len text]] [r_uri_read s p input [len text] 1 fields ip scratch authority model]]]
+  [r_parser_drop references]
+  [let ports [r_parse_data c '!1 [\'\' \'0\' \'00\' \'80\' \'65535\' \'65536\' \'99999\' \'-1\' \'+1\' \'1x\' \' 1\']' 0]]
+  [for vi 0 [r_node_get ports [r_root ports] 48] [[let text [r_text ports [r_child ports [r_root ports] vi]]] [copy input 0 text 0 [len text]] [r_uri_read s p input [len text] 2 fields ip scratch authority model]]]
+  [r_parser_drop ports] [for at 0 300 [[put8 input at 48]]] [copy input 300 '65535' 0 5] [r_uri_read s p input 305 2 fields ip scratch authority model]
+  [for byte 0 256 [
+   [copy input 0 'u@host' 0 6] [put8 input 0 byte] [r_uri_read s p input 6 0 fields ip scratch authority model]
+   [copy input 0 'host' 0 4] [put8 input 0 byte] [r_uri_read s p input 4 0 fields ip scratch authority model]
+   [copy input 0 '[v1.a]' 0 6] [put8 input 4 byte] [r_uri_read s p input 6 0 fields ip scratch authority model]
+   [copy input 0 's:a/b?q#f' 0 9] [put8 input 2 byte] [r_uri_read s p input 9 1 fields ip scratch authority model]
+   [put8 input 0 63] [put8 input 1 byte] [r_uri_read s p input 2 1 fields ip scratch authority model] [put8 input 0 35] [r_uri_read s p input 2 1 fields ip scratch authority model]
+  ]] [ret]
+ ]]
+ [fn r_uri_queries v [s:m p input:m model:m] [
+  [let c [getm [getm s 0] 0]] [let vectors [r_parse_data c '!1 [\'\' \'&\' \'&&\' \'a\' \'a&\' \'a&&b\' \'=x\' \'a=\' \'a=b=c&d=e\' \'a=%GG&x=+\']' 0]]
+  [for vi 0 [r_node_get vectors [r_root vectors] 48] [[let text [r_text vectors [r_child vectors [r_root vectors] vi]]] [copy input 0 text 0 [len text]] [for i 0 [add [len text] 2] [[r_uri_query s p input [len text] i model]]]]]
+  [r_parser_drop vectors] [put8 input 0 0] [put8 input 1 255] [put8 input 2 61] [put8 input 3 0] [put8 input 4 38] [put8 input 5 255] [for i 0 8 [[r_uri_query s p input 6 i model]]]
+  [r_l_access s p - -] [r_l_in s 'query_next' 'puu' p r_none r_none 0 0 0 0 0] [r_p_expect s 'suuuu' 1 r_none r_none r_none r_none] [r_t_noaccess s]
+  [r_l_in s 'query_next' 'puu' p 0 1 0 0 0 0 0] [r_p_expect s 'suuuu' 3 0 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_uri_rights v [s:m p input:m] [
+  [copy input 0 'host' 0 4] [for op 0 4 [[for scenario 0 3 [
+   [if [eq op 2] [[copy input 0 '1234' 0 4]] [[copy input 0 'host' 0 4]]] [r_library_codec_load s p input 4 + -]
+   [if [eq scenario 0] [[r_l_access s p - -]]] [if [eq scenario 1] [[for at 8 12 [[put8 [getm [r_l_region s p] 1] at 0]]]]] [if [eq scenario 2] [[r_library_range_grant s p 0 0 + -]]]
+   [r_l_in s [select [eq op 0] 'uri_authority' [select [eq op 1] 'uri_reference' [select [eq op 2] 'uri_port' 'query_next']]] [select [eq op 3] 'puu' 'pu'] p 4 0 0 0 0 0 0] [r_library_range_fault s]
+  ]]]] [ret]
+ ]]
+ [fn r_uri_model_controls v [c:m input:m fields:m ip:m scratch:m authority:m model:m] [
+  [copy input 0 's://a?#f' 0 8] [r_uri_reference_model input 8 fields ip scratch authority model]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 8] 2] [both [eq [get64 model 16] 5] [both [eq [get64 model 24] 5] [eq [get64 model 32] 6]]]]] r_internal 0 0 'independent URI delimiter anchor differs']
+  [copy input 0 'user:pass@[::1]:80' 0 18] [r_uri_authority_model input 18 fields ip scratch authority]
+  [r_need c [both [eq [get64 authority 0] 0] [both [eq [get64 authority 8] 10] [eq [get64 authority 16] 15]]] r_internal 0 0 'independent authority slice anchor differs']
+  [copy input 0 '1:c' 0 3] [r_uri_reference_model input 3 fields ip scratch authority model] [r_need c [eq [get64 model 0] 4] r_internal 0 0 'independent invalid-scheme anchor differs'] [ret]
+ ]]
+ [fn r_library_uri v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'identifiers/ipv4.trame\' \'identifiers/ipv6.trame\' \'identifiers/uri.trame\']']] [r_t_contracts owner] [let four [r_t_session owner 'identifiers/ipv4.trame']] [let six [r_t_session owner 'identifiers/ipv6.trame']] [let uri [r_t_session owner 'identifiers/uri.trame']]
+  [let fp [r_l_words four 32 + 0]] [let fq [r_l_words four 32 + 0]] [let sp [r_l_words six 32 + 0]] [let sq [r_l_words six 32 + 0]] [let p [r_l_words uri 64 + 0]] [let q [r_l_words uri 32 + 0]]
+  [let input [r_alloc c 1024]] [let output [r_alloc c 1024]] [let fields [r_alloc c 64]] [let ip [r_alloc c 24]] [let scratch [r_alloc c 24]] [let authority [r_alloc c 24]] [let model [r_alloc c 40]]
+  [r_ip4_cases four fp fq input output fields scratch ip] [r_ip4_cases six sp sq input output fields scratch ip] [r_ip4_cases uri p q input output fields scratch ip] [r_ip6_cases six sp sq input output fields scratch ip] [r_ip6_cases uri p q input output fields scratch ip]
+  [r_uri_model_controls c input fields ip scratch authority model] [r_uri_vectors uri p input fields ip scratch authority model] [r_uri_queries uri p input model] [r_uri_rights uri p input] [r_t_report owner 'uri-controls']
+  [drop input] [drop output] [drop fields] [drop ip] [drop scratch] [drop authority] [drop model] [r_l_drop four] [r_l_drop six] [r_l_drop uri] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

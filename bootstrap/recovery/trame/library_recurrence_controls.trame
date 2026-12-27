@@ -1,0 +1,268 @@
+!s2 (name RecoveryLibraryRecurrenceControls decls [
+ [fn r_rec_valid_day b [day] [
+  [let value [bits i64 day]]
+  [return [both [ge value [bits i64 [subw 0 719162]]] [le value [cast i64 2932896]]]]
+ ]]
+ [fn r_rec_date u64 [table:m year month date] [
+  [return [subw [r_library_time_ordinal table year month date] 719162]]
+ ]]
+ [fn r_rec_from v [table:m day model:m] [
+  [for j 0 4 [[put64 model [mul j 8] 0]]] [if [not [r_rec_valid_day day]] [[ret]]]
+  [let absolute [bits u64 [add [bits i64 day] [cast i64 719162]]]]
+  [let year [r_library_time_year table absolute]] [let rest [sub absolute [get64 table [mul year 8]]]] [let month 1]
+  [while [ge rest [r_library_time_month year month]] [[set rest [sub rest [r_library_time_month year month]]] [set month [add month 1]]]]
+  [put64 model 0 year] [put64 model 8 month] [put64 model 16 [add rest 1]] [put64 model 24 1] [ret]
+ ]]
+ [fn r_rec_day_ordinal v [table:m day model:m] [
+  [for j 0 3 [[put64 model [mul j 8] 0]]] [if [not [r_rec_valid_day day]] [[ret]]]
+  [let absolute [bits u64 [add [bits i64 day] [cast i64 719162]]]] [let year [r_library_time_year table absolute]]
+  [put64 model 0 year] [put64 model 8 [add [sub absolute [get64 table [mul year 8]]] 1]] [put64 model 16 1] [ret]
+ ]]
+ [fn r_rec_ordinal_day v [table:m year ordinal model:m] [
+  [put64 model 0 0] [put64 model 8 0] [if [either [eq year 0] [gt year 9999]] [[ret]]]
+  [let count [select [r_library_time_leap year] 366 365]]
+  [if [either [eq ordinal 0] [gt ordinal count]] [[ret]]]
+  [put64 model 0 [subw [add [get64 table [mul year 8]] [sub ordinal 1]] 719162]] [put64 model 8 1] [ret]
+ ]]
+ [fn r_rec_shift v [table:m day delta clamp:b model:m date:m] [
+  [for j 0 3 [[put64 model [mul j 8] 0]]] [r_rec_from table day date] [if [eq [get64 date 24] 0] [[ret]]]
+  [let index [add [mul [sub [get64 date 0] 1] 12] [sub [get64 date 8] 1]]]
+  [let change [bits i64 delta]] [let lower [bits i64 [subw 0 index]]] [let upper [cast i64 [sub 119987 index]]]
+  [if [either [lt change lower] [gt change upper]] [[ret]]]
+  [let target [bits u64 [add [cast i64 index] change]]] [let year [add [div target 12] 1]] [let month [add [rem target 12] 1]]
+  [let count [r_library_time_month year month]] [let wanted [get64 date 16]] [let clamped -]
+  [if [gt wanted count] [[if [not clamp] [[ret]]] [set wanted count] [set clamped +]]]
+  [put64 model 0 [r_rec_date table year month wanted]] [put64 model 8 [r_l_b clamped]] [put64 model 16 1] [ret]
+ ]]
+ [fn r_rec_weekday v [table:m year month which weekday model:m] [
+  [put64 model 0 0] [put64 model 8 0] [let count [r_library_time_month year month]]
+  [if [either [eq count 0] [either [gt which 5] [either [eq weekday 0] [gt weekday 7]]]] [[ret]]]
+  [let found 0]
+  [for date 1 [add count 1] [
+   [let day [r_rec_date table year month date]]
+   [if [eq [r_library_time_weekday day] weekday] [
+    [set found [add found 1]]
+    [if [either [eq which 0] [eq found which]] [
+     [put64 model 0 day] [put64 model 8 1] [if [ne which 0] [[ret]]]
+    ]]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_rec_rule v [table:m year kind a b c model:m] [
+  [put64 model 0 0] [put64 model 8 0] [if [either [eq year 0] [gt year 9999]] [[ret]]]
+  [if [le kind 1] [
+   [if [either [ne b 0] [ne c 0]] [[ret]]]
+   [let offset a]
+   [if [eq kind 0] [[if [gt a 365] [[ret]]]] [
+    [if [either [eq a 0] [gt a 365]] [[ret]]] [set offset [sub a 1]]
+    [if [both [r_library_time_leap year] [ge a 60]] [[set offset [add offset 1]]]]
+   ]]
+   [put64 model 0 [subw [add [get64 table [mul year 8]] offset] 719162]] [put64 model 8 1] [ret]
+  ]]
+  [if [ne kind 2] [[ret]]]
+  [if [either [either [eq a 0] [gt a 12]] [either [either [eq b 0] [gt b 5]] [gt c 6]]] [[ret]]]
+  [r_rec_weekday table year a [select [eq b 5] 0 b] [select [eq c 0] 7 c] model] [ret]
+ ]]
+ [fn r_rec_stamp v [table:m year kind a b c at prior model:m rule:m] [
+  [put64 model 0 0] [put64 model 8 0] [r_rec_rule table year kind a b c rule] [if [eq [get64 rule 8] 0] [[ret]]]
+  [let time [bits i64 at]] [let offset [bits i64 prior]]
+  [if [either [lt time [bits i64 [subw 0 604799]]] [gt time [cast i64 604799]]] [[ret]]]
+  [if [either [lt offset [bits i64 [subw 0 89999]]] [gt offset [cast i64 93599]]] [[ret]]]
+  [let result [sub [add [mul [bits i64 [get64 rule 0]] [cast i64 86400]] time] offset]]
+  [put64 model 0 [bits u64 result]] [put64 model 8 1] [ret]
+ ]]
+ [fn r_rec_day_case v [s:m table:m day model:m] [
+  [r_rec_day_ordinal table day model]
+  [r_l_in s 'day_ordinal' 'i' day 0 0 0 0 0 0 0]
+  [r_library_time_expect s 'uub' [get64 model 0] [get64 model 8] [get64 model 16] 0] [ret]
+ ]]
+ [fn r_rec_ordinal_case v [s:m table:m year ordinal model:m] [
+  [r_rec_ordinal_day table year ordinal model]
+  [r_l_in s 'ordinal_day' 'uu' year ordinal 0 0 0 0 0 0] [r_library_time_expect s 'ib' [get64 model 0] [get64 model 8] 0 0]
+  [if [ne [get64 model 8] 0] [
+   [r_l_in s 'day_ordinal' 'i' [get64 model 0] 0 0 0 0 0 0 0] [r_library_time_expect s 'uub' year ordinal 1 0]
+  ]] [ret]
+ ]]
+ [fn r_rec_shift_case v [s:m table:m day delta clamp:b model:m date:m] [
+  [r_rec_shift table day delta clamp model date]
+  [r_l_in s 'shift_month' 'iib' day delta [r_l_b clamp] 0 0 0 0 0]
+  [r_library_time_expect s 'ibb' [get64 model 0] [get64 model 8] [get64 model 16] 0] [ret]
+ ]]
+ [fn r_rec_weekday_case v [s:m table:m year month which weekday model:m] [
+  [r_rec_weekday table year month which weekday model]
+  [r_l_in s 'weekday_in_month' 'uuuu' year month which weekday 0 0 0 0]
+  [r_library_time_expect s 'ib' [get64 model 0] [get64 model 8] 0 0] [ret]
+ ]]
+ [fn r_rec_rule_case v [s:m table:m year kind a b c model:m] [
+  [r_rec_rule table year kind a b c model]
+  [r_l_in s 'rule_day' 'u8uuu' year kind a b c 0 0 0]
+  [r_library_time_expect s 'ib' [get64 model 0] [get64 model 8] 0 0] [ret]
+ ]]
+ [fn r_rec_stamp_case v [s:m table:m year kind a b c at prior model:m rule:m] [
+  [r_rec_stamp table year kind a b c at prior model rule]
+  [r_l_in s 'rule_stamp' 'u8uuuii' year kind a b c at prior 0]
+  [r_library_time_expect s 'ib' [get64 model 0] [get64 model 8] 0 0] [ret]
+ ]]
+
+ [fn r_rec_ordinals v [s:m table:m model:m] [
+  [let c [getm [getm s 0] 0]] [let ordinals [r_l_list c '!1 [0 1 32 59 60 61 365 366 367]']]
+  [for era 0 2 [[for y 1 401 [[for oi 0 9 [
+   [r_rec_ordinal_case s table [add y [mul era 4000]] [r_l_at ordinals oi] model]
+  ]]]]]]
+  [for sample 0 256 [
+   [let absolute [rem [add [mul sample 104729] 12345] 3652059]] [let day [subw absolute 719162]]
+   [r_rec_day_case s table day model] [let year [get64 model 0]] [let ordinal [get64 model 8]]
+   [r_rec_ordinal_case s table year ordinal model]
+  ]] [drop ordinals] [ret]
+ ]]
+ [fn r_rec_months v [s:m table:m model:m date:m] [
+  [let c [getm [getm s 0] 0]]
+  [let years [r_l_list c '!1 [1 4 100 400 1900 1970 1999 2000 2020 2100 2400 9999]']]
+  [let deltas [r_l_list c '!1 [18446744073709551591 18446744073709551603 18446744073709551604 18446744073709551614 18446744073709551615 0 1 2 12 13 25 9223372036854775808 9223372036854775807]']]
+  [for yi 0 12 [[for month 1 13 [
+   [let year [r_l_at years yi]] [let count [r_library_time_month year month]]
+   [for date_case 0 3 [
+    [let d [select [eq date_case 0] 1 [select [eq date_case 1] count [r_min count 29]]]]
+    [let day [r_rec_date table year month d]] [r_rec_day_case s table day model]
+    [for di 0 13 [[for clamp 0 2 [[r_rec_shift_case s table day [r_l_at deltas di] [ne clamp 0] model date]]]]]
+   ]]
+   [let day [r_rec_date table year month count]] [let index [add [mul [sub year 1] 12] [sub month 1]]]
+   [for edge 0 4 [[for clamp 0 2 [
+    [let delta [select [eq edge 0] [subw 0 index] [select [eq edge 1] [sub 119987 index] [select [eq edge 2] [subw 0 [add index 1]] [add [sub 119987 index] 1]]]]]
+    [r_rec_shift_case s table day delta [ne clamp 0] model date]
+   ]]]]
+  ]]]] [drop years] [drop deltas] [ret]
+ ]]
+ [fn r_rec_weekdays v [s:m table:m model:m] [
+  [let c [getm [getm s 0] 0]]
+  [let years [r_l_list c '!1 [1 4 100 400 1600 1700 1800 1900 1970 1999 2000 2021 2100 9999]']]
+  [for yi 0 14 [[for month 0 14 [[for which 0 7 [[for weekday 0 9 [
+   [let year [r_l_at years yi]]
+   [r_rec_weekday_case s table year month which weekday model]
+   [if [both [both [ge month 1] [le month 12]] [both [both [ge which 1] [le which 5]] [both [ge weekday 1] [le weekday 7]]]] [
+    [r_rec_rule_case s table year 2 month which [select [eq weekday 7] 0 weekday] model]
+   ]]
+  ]]]]]]]]
+  [let arguments [r_l_list c '!1 [0 1 58 59 60 61 364 365 366 18446744073709551615]']]
+  [for yi 0 14 [[for ai 0 10 [[for kind 0 2 [[r_rec_rule_case s table [r_l_at years yi] kind [r_l_at arguments ai] 0 0 model]]]]]]]
+  [for year_case 0 3 [
+   [let year [select [eq year_case 0] 1900 [select [eq year_case 1] 2000 2400]]]
+   [for a 0 368 [[for kind 0 2 [[r_rec_rule_case s table year kind a 0 0 model]]]]]
+  ]] [drop years] [drop arguments] [ret]
+ ]]
+ [fn r_rec_stamps v [s:m table:m model:m rule:m] [
+  [let c [getm [getm s 0] 0]]
+  [let dates [r_l_list c '!1 [1 0 0 0 0 9999 0 365 0 0 1970 0 0 0 0 2000 1 60 0 0 1900 1 60 0 0 2000 2 3 2 0 2021 2 2 5 0]']]
+  [let times [r_l_list c '!1 [18446744073708946816 18446744073708946817 18446744073709465216 18446744073709551615 0 1 86399 86400 604799 604800 9223372036854775808 9223372036854775807]']]
+  [let offsets [r_l_list c '!1 [18446744073709461616 18446744073709461617 18446744073709548016 18446744073709551615 0 1 3600 93599 93600 9223372036854775808 9223372036854775807]']]
+  [for row 0 7 [[for ti 0 12 [[for pi 0 11 [
+   [let at [mul row 5]]
+   [r_rec_stamp_case s table [r_l_at dates at] [r_l_at dates [add at 1]] [r_l_at dates [add at 2]] [r_l_at dates [add at 3]] [r_l_at dates [add at 4]] [r_l_at times ti] [r_l_at offsets pi] model rule]
+  ]]]]]]
+  [for kind 0 256 [
+   [r_rec_rule_case s table 2000 kind 60 0 0 model]
+   [r_rec_rule_case s table 2000 kind 3 2 0 model]
+   [r_rec_stamp_case s table 2000 kind 60 0 0 0 0 model rule]
+   [r_rec_stamp_case s table 2000 kind 3 2 0 0 0 model rule]
+  ]] [drop dates] [drop times] [drop offsets] [ret]
+ ]]
+ [fn r_rec_metadata v [s:m table:m model:m date:m rule:m] [
+  [let c [getm [getm s 0] 0]]
+  [let years [r_l_list c '!1 [0 1 4 9999 10000 18446744073709551615]']]
+  [let ordinals [r_l_list c '!1 [0 1 365 366 367 18446744073709551615]']]
+  [for yi 0 6 [[for oi 0 6 [[r_rec_ordinal_case s table [r_l_at years yi] [r_l_at ordinals oi] model]]]]]
+  [let days [r_l_list c '!1 [9223372036854775808 9223372036854775809 18446744073708832453 18446744073708832454 18446744073708832455 18446744073709551250 18446744073709551251 18446744073709551615 0 1 365 366 2932895 2932896 2932897 9223372036854775806 9223372036854775807]']]
+  [for di 0 17 [
+   [let day [r_l_at days di]] [r_rec_day_case s table day model]
+   [for clamp 0 2 [
+    [r_rec_shift_case s table day 9223372036854775808 [ne clamp 0] model date]
+    [r_rec_shift_case s table day 9223372036854775807 [ne clamp 0] model date]
+    [r_rec_shift_case s table day 0 [ne clamp 0] model date]
+   ]]
+  ]]
+  [for yi 0 6 [
+   [let year [r_l_at years yi]]
+   [r_rec_weekday_case s table year 1 1 1 model]
+   [r_rec_weekday_case s table year r_none 1 1 model]
+   [r_rec_weekday_case s table year 1 r_none 1 model]
+   [r_rec_weekday_case s table year 1 1 r_none model]
+   [for kind 0 3 [
+    [r_rec_rule_case s table year kind r_none 0 0 model]
+    [r_rec_rule_case s table year kind 1 r_none 0 model]
+    [r_rec_rule_case s table year kind 1 0 r_none model]
+    [r_rec_stamp_case s table year kind r_none 0 0 0 0 model rule]
+   ]]
+  ]]
+  [let malformed [r_l_list c '!1 [0 0 0 0 0 10000 0 0 0 0 18446744073709551615 0 0 0 0 2000 3 0 0 0 2000 1 0 0 0 2000 2 3 0 0 2000 2 3 2 7 2000 0 0 1 0 2000 1 1 0 1]']]
+  [let signed_values [r_l_list c '!1 [9223372036854775808 0 9223372036854775807]']]
+  [for row 0 9 [[for ti 0 3 [[for pi 0 3 [
+   [let at [mul row 5]]
+   [r_rec_stamp_case s table [r_l_at malformed at] [r_l_at malformed [add at 1]] [r_l_at malformed [add at 2]] [r_l_at malformed [add at 3]] [r_l_at malformed [add at 4]] [r_l_at signed_values ti] [r_l_at signed_values pi] model rule]
+  ]]]]]]
+  [drop years] [drop ordinals] [drop days] [drop malformed] [drop signed_values] [ret]
+ ]]
+
+ [fn r_rec_anchor v [c:m table:m model:m date:m rule:m] [
+  [r_rec_day_ordinal table 0 model]
+  [r_need c [both [eq [get64 model 0] 1970] [both [eq [get64 model 8] 1] [eq [get64 model 16] 1]]] r_internal 0 0 'independent ordinal epoch anchor differs']
+  [r_rec_ordinal_day table 2000 60 model]
+  [r_need c [both [eq [get64 model 0] 11016] [eq [get64 model 8] 1]] r_internal 0 0 'independent leap ordinal anchor differs']
+  [r_rec_rule table 2000 1 60 0 0 model]
+  [r_need c [both [eq [get64 model 0] 11017] [eq [get64 model 8] 1]] r_internal 0 0 'independent leap-excluding day60 is not March1']
+  [r_rec_shift table 18658 2 + model date]
+  [r_need c [both [eq [get64 model 0] 18717] [both [eq [get64 model 8] 0] [eq [get64 model 16] 1]]] r_internal 0 0 'independent direct two-month shift was changed into repeated clamping']
+  [r_rec_shift table 18658 1 + model date]
+  [r_need c [both [eq [get64 model 0] 18686] [both [eq [get64 model 8] 1] [eq [get64 model 16] 1]]] r_internal 0 0 'independent January31 clamp anchor differs']
+  [r_rec_shift table 18658 1 - model date]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 8] 0] [eq [get64 model 16] 0]]] r_internal 0 0 'independent unpermitted clamping retained a payload']
+  [r_rec_weekday table 2021 2 5 7 model]
+  [r_need c [both [eq [get64 model 0] 0] [eq [get64 model 8] 0]] r_internal 0 0 'independent genuine fifth Sunday should be absent']
+  [r_rec_weekday table 2021 2 0 7 model]
+  [r_need c [both [eq [get64 model 0] 18686] [eq [get64 model 8] 1]] r_internal 0 0 'independent last Sunday differs']
+  [r_rec_rule table 2021 2 2 5 0 model]
+  [r_need c [both [eq [get64 model 0] 18686] [eq [get64 model 8] 1]] r_internal 0 0 'independent month/week5 rule did not mean last']
+  [r_rec_rule table 9999 0 365 0 0 model]
+  [r_need c [both [eq [get64 model 0] 2932897] [eq [get64 model 8] 1]] r_internal 0 0 'independent zero-based final-year rule rollover was refused']
+  [r_rec_stamp table 1970 0 0 0 0 0 3600 model rule]
+  [r_need c [both [eq [get64 model 0] [subw 0 3600]] [eq [get64 model 8] 1]] r_internal 0 0 'independent east-positive UTC offset sign differs']
+  [r_rec_stamp table 1 0 0 0 0 [subw 0 604799] 93599 model rule]
+  [r_need c [both [eq [get64 model 0] [subw 0 62136295198]] [eq [get64 model 8] 1]] r_internal 0 0 'independent pre-calendar signed stamp extreme differs']
+  [r_rec_stamp table 9999 0 365 0 0 604799 [subw 0 89999] model rule]
+  [r_need c [both [eq [get64 model 0] 253402995598] [eq [get64 model 8] 1]] r_internal 0 0 'independent post-calendar signed stamp extreme differs'] [ret]
+ ]]
+ [fn r_rec_controls v [s:m table:m] [
+  [let c [getm [getm s 0] 0]] [let model [r_alloc c 32]] [let date [r_alloc c 32]] [let rule [r_alloc c 16]]
+  [r_rec_anchor c table model date rule]
+  [r_rec_ordinals s table model] [r_rec_months s table model date] [r_rec_weekdays s table model]
+  [r_rec_stamps s table model rule] [r_rec_metadata s table model date rule]
+  [drop model] [drop date] [drop rule] [ret]
+ ]]
+ [fn r_rec_structure v [owner:m] [
+  [let c [getm owner 0]] [let roots 0]
+  [for index 0 [r_refvec_len [getm owner 1]] [
+   [let part [r_refvec_get c [getm owner 1] index]] [let root [r_bytes_equal [getm part 0] 'time/recurrence.trame']]
+   [if root [[set roots [add roots 1]]]]
+   [let parser [getm part 2]] [let imports 0] [let row [r_node_get parser [r_field parser [r_root parser] 'decls'] 32]]
+   [while [ne row 0] [
+    [let tag [r_text parser [r_child parser row 0]]]
+    [r_need c [either [r_bytes_equal tag 'fn'] [both root [r_bytes_equal tag 'import']]] r_divergence index [r_node_get parser row 8] 'recurrence subjects contain an unexpected declaration']
+    [if [r_bytes_equal tag 'import'] [
+     [let name [r_name parser [r_child parser row 1]]] [let contract [r_name parser [r_child parser row 3]]] [let bit 0]
+     [if [both [r_bytes_equal name 'days_in_month'] [r_bytes_equal contract 'days_in_month_contract']] [[set bit 1]]]
+     [if [both [r_bytes_equal name 'civil_days'] [r_bytes_equal contract 'civil_days_contract']] [[set bit 2]]]
+     [if [both [r_bytes_equal name 'civil_from_days'] [r_bytes_equal contract 'civil_from_days_contract']] [[set bit 4]]]
+     [if [both [r_bytes_equal name 'iso_weekday'] [r_bytes_equal contract 'iso_weekday_contract']] [[set bit 8]]]
+     [r_need c [both [ne bit 0] [eq [and imports bit] 0]] r_divergence index [r_node_get parser row 8] 'recurrence duplicates or changes a provider contract']
+     [set imports [or imports bit]]
+    ]] [set row [r_node_get parser row 56]]
+   ]] [r_need c [eq imports [select root 15 0]] r_divergence index 0 'recurrence import set differs']
+  ]] [r_need c [eq roots 1] r_divergence roots 0 'recurrence root missing or duplicated'] [ret]
+ ]]
+ [fn r_library_recurrence v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'time/civil.trame\' \'time/recurrence.trame\']']] [r_t_contracts owner] [r_rec_structure owner]
+  [let table [r_alloc c 80008]] [let model [r_alloc c 32]]
+  [let civil [r_t_session owner 'time/civil.trame']] [r_library_time_civil civil table model] [r_l_drop civil]
+  [let root [r_t_session owner 'time/recurrence.trame']] [r_library_time_civil root table model] [r_rec_controls root table] [r_l_drop root]
+  [r_t_report owner 'recurrence-controls'] [drop table] [drop model] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

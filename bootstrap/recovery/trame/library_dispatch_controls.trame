@@ -1,0 +1,141 @@
+!s2 (name RecoveryLibraryDispatchControls decls [
+ [fn r_dc_zero v [model:m status] [[for at 0 6 [[put64 model [mul at 8] 0]]] [put64 model 0 status] [ret]]]
+ [fn r_dc_ceil u64 [n divisor] [[return [add [div n divisor] [select [ne [rem n divisor] 0] 1 0]]]]]
+ [fn r_dc_entry v [x y z shared fuel max_local max_bytes need:b have:b model:m] [
+  [r_dc_zero model 3]
+  [if [either [either [lt x 1] [gt x 1024]] [either [either [lt y 1] [gt y 1024]] [either [lt z 1] [gt z 1024]]]] [[ret]]]
+  [let local [mul [mul x y] z]]
+  [if [either [gt local 1024] [either [gt shared 16384] [either [lt fuel 1] [gt fuel 16777216]]]] [[ret]]]
+  [let bytes [mul shared 4]] [put64 model 0 1]
+  [if [either [gt local max_local] [either [gt bytes max_bytes] [both need [not have]]]] [[ret]]]
+  [put64 model 0 0] [put64 model 8 local] [put64 model 16 bytes] [put64 model 24 [mul local fuel]] [ret]
+ ]]
+ [fn r_dc_buffer v [arrays used words max_bytes free_bytes model:m] [
+  [r_dc_zero model 3]
+  [if [either [gt arrays 31] [either [gt used 536870912] [either [lt words 1] [gt words 268435456]]]] [[ret]]]
+  [if [either [lt used arrays] [gt used [mul arrays 268435456]]] [[ret]]]
+  [let bytes [mul words 4]] [let next [add used words]] [put64 model 0 1]
+  [if [either [eq arrays 31] [either [gt next 536870912] [either [gt bytes max_bytes] [gt bytes free_bytes]]]] [[ret]]]
+  [put64 model 0 0] [put64 model 8 [add arrays 1]] [put64 model 16 next] [put64 model 24 bytes] [ret]
+ ]]
+ [fn r_dc_tile v [n local limit tile model:m] [
+  [r_dc_zero model 3]
+  [if [either [either [lt local 1] [gt local 1024]] [either [lt limit 1] [gt limit 2147483647]]] [[ret]]]
+  [let groups [r_min limit [div 2147483648 local]]] [let span [mul groups local]] [let tiles [r_dc_ceil n span]]
+  [put64 model 0 1] [if [ge tile tiles] [[ret]]]
+  [let first [mul tile span]] [let count [r_min [sub n first] span]] [let needed [r_dc_ceil count local]]
+  [put64 model 0 0] [put64 model 8 first] [put64 model 16 count] [put64 model 24 needed] [put64 model 32 [sub [mul needed local] count]] [put64 model 40 tiles] [ret]
+ ]]
+ [fn r_dc_lane v [count local group lane model:m] [
+  [r_dc_zero model 3] [if [either [lt local 1] [gt local 1024]] [[ret]]]
+  [let span [mul [div 2147483648 local] local]] [if [gt count span] [[ret]]]
+  [let groups [r_dc_ceil count local]] [put64 model 0 1]
+  [if [either [ge group groups] [ge lane local]] [[ret]]]
+  [let offset [add [mul group local] lane]]
+  [put64 model 0 0] [put64 model 8 offset] [put64 model 16 [r_l_b [lt offset count]]] [ret]
+ ]]
+ [fn r_dc_entry_case v [s:m x y z shared fuel max_local max_bytes need:b have:b model:m] [
+  [r_dc_entry x y z shared fuel max_local max_bytes need have model]
+  [r_l_in s 'dispatch_entry' 'uuuuuuub' x y z shared fuel max_local max_bytes [r_l_b need]]
+  [r_l_arg s 98 [r_l_b have]]
+  [r_t_expect s 'suuu' [get64 model 0] [get64 model 8] [get64 model 16] [get64 model 24] nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_dc_buffer_case v [s:m arrays used words max_bytes free_bytes model:m] [
+  [r_dc_buffer arrays used words max_bytes free_bytes model]
+  [r_l_in s 'dispatch_buffer' 'uuuuu' arrays used words max_bytes free_bytes 0 0 0]
+  [r_t_expect s 'suuu' [get64 model 0] [get64 model 8] [get64 model 16] [get64 model 24] nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_dc_tile_case v [s:m n local limit tile model:m] [
+  [r_dc_tile n local limit tile model]
+  [r_l_in s 'dispatch_tile' 'uuuu' n local limit tile 0 0 0 0]
+  [let before [r_l_snapshot s]] [r_l_run s]
+  [r_l_tuple s 'suuuuu' [get64 model 0] [get64 model 8] [get64 model 16] [get64 model 24] [get64 model 32] [get64 model 40]]
+  [r_l_unchanged s before] [r_l_snapshot_drop before] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_dc_lane_case v [s:m count local group lane model:m] [
+  [r_dc_lane count local group lane model] [r_l_in s 'dispatch_lane' 'uuuu' count local group lane 0 0 0 0]
+  [r_t_expect s 'sub' [get64 model 0] [get64 model 8] [get64 model 16] 0 nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_dc_entries v [s:m model:m] [
+  [let c [getm [getm s 0] 0]] [let dimensions [r_l_list c '!1 [0 1 2 3 8 16 32 1023 1024 1025 18446744073709551615]']]
+  [for xi 0 11 [[for yi 0 11 [[for zi 0 11 [
+   [r_dc_entry_case s [r_l_at dimensions xi] [r_l_at dimensions yi] [r_l_at dimensions zi] 0 1 r_none r_none - - model]
+  ]]]]]] [drop dimensions]
+  [let pairs [r_parse_data c '!1 [[1 1 1] [8 8 16] [16 8 9] [1024 1 1] [0 1 1]]' 0]]
+  [let shareds [r_l_list c '!1 [0 1 16384 16385 18446744073709551615]']] [let fuels [r_l_list c '!1 [0 1 16777216 16777217 18446744073709551615]']]
+  [for pi 0 5 [
+   [let row [r_child pairs [r_root pairs] pi]] [let x [r_uint pairs [r_child pairs row 0]]] [let y [r_uint pairs [r_child pairs row 1]]] [let z [r_uint pairs [r_child pairs row 2]]]
+   [for si 0 5 [[for fi 0 5 [[for observations 0 4 [[for flags 0 4 [
+    [r_dc_entry_case s x y z [r_l_at shareds si] [r_l_at fuels fi] [select [eq [and observations 1] 0] 0 1024] [select [eq [and observations 2] 0] 0 65536] [ne [and flags 1] 0] [ne [and flags 2] 0] model]
+   ]]]]]]]]
+  ]] [r_parser_drop pairs] [drop shareds] [drop fuels] [ret]
+ ]]
+ [fn r_dc_buffers v [s:m model:m] [
+  [let c [getm [getm s 0] 0]] [let arrays [r_l_list c '!1 [0 1 2 30 31 32 18446744073709551615]']]
+  [let used [r_l_list c '!1 [0 1 2 31 268435456 268435457 536870911 536870912 536870913 18446744073709551615]']]
+  [let words [r_l_list c '!1 [0 1 2 268435455 268435456 268435457 18446744073709551615]']]
+  [for ai 0 7 [[for ui 0 10 [[for wi 0 7 [
+   [let a [r_l_at arrays ai]] [let u [r_l_at used ui]] [let w [r_l_at words wi]]
+   [r_dc_buffer_case s a u w r_none r_none model]
+   [if [both [ge w 1] [le w 268435456]] [
+    [let bytes [mul w 4]]
+    [r_dc_buffer_case s a u w bytes bytes model]
+    [r_dc_buffer_case s a u w [sub bytes 1] r_none model]
+    [r_dc_buffer_case s a u w r_none [sub bytes 1] model]
+   ]]
+  ]]]]]] [drop arrays] [drop used] [drop words] [ret]
+ ]]
+ [fn r_dc_small v [s:m model:m] [
+  [for n 0 18 [[for local 1 8 [
+   [for limit 1 5 [
+    [let tiles [r_dc_ceil n [mul local limit]]]
+    [for tile 0 [add tiles 2] [[r_dc_tile_case s n local limit tile model]]]
+   ]]
+   [let groups [r_dc_ceil n local]]
+   [for group 0 [add groups 2] [[for lane 0 [add local 2] [[r_dc_lane_case s n local group lane model]]]]]
+  ]]]] [ret]
+ ]]
+ [fn r_dc_large v [s:m model:m] [
+  [let c [getm [getm s 0] 0]] [let values [r_l_list c '!1 [0 1 2147483647 2147483648 2147483649 9223372036854775808 18446744073709551614 18446744073709551615]']]
+  [let locals [r_l_list c '!1 [0 1 2 3 7 1023 1024 1025 18446744073709551615]']]
+  [let limits [r_l_list c '!1 [0 1 2 3 2147483647 2147483648 18446744073709551615]']]
+  [for ni 0 8 [[for li 0 9 [[for gi 0 7 [
+   [let n [r_l_at values ni]] [let local [r_l_at locals li]] [let limit [r_l_at limits gi]]
+   [r_dc_tile_case s n local limit 0 model] [r_dc_tile_case s n local limit 1 model] [r_dc_tile_case s n local limit r_none model]
+   [if [both [both [ge local 1] [le local 1024]] [both [ge limit 1] [le limit 2147483647]]] [
+    [let tiles [r_dc_ceil n [mul [r_min limit [div 2147483648 local]] local]]]
+    [if [ne tiles 0] [[r_dc_tile_case s n local limit [sub tiles 1] model]]]
+    [r_dc_tile_case s n local limit tiles model]
+   ]]
+  ]]]]]]
+  [for li 0 9 [
+   [let local [r_l_at locals li]]
+   [r_dc_lane_case s r_none local r_none r_none model]
+   [if [both [ge local 1] [le local 1024]] [
+    [let span [mul [div 2147483648 local] local]]
+    [for side 0 3 [
+     [let count [add [sub span 1] side]] [let groups [r_dc_ceil count local]]
+     [for which 0 3 [
+      [let group [select [eq which 0] 0 [select [eq which 1] [sub groups 1] groups]]]
+      [r_dc_lane_case s count local group 0 model] [r_dc_lane_case s count local group [sub local 1] model]
+      [r_dc_lane_case s count local group local model] [r_dc_lane_case s count local group r_none model]
+     ]]
+    ]]
+   ]]
+  ]] [drop values] [drop locals] [drop limits] [ret]
+ ]]
+ [fn r_dc_model_controls v [c:m model:m] [
+  [r_dc_entry 8 8 16 16384 16777216 1024 65536 + + model]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 8] 1024] [both [eq [get64 model 16] 65536] [eq [get64 model 24] 17179869184]]]] r_internal 0 0 'independent dispatch entry extrema anchor differs']
+  [r_dc_tile r_none 1 1 [sub r_none 1] model]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 8] [sub r_none 1]] [both [eq [get64 model 16] 1] [eq [get64 model 40] r_none]]]] r_internal 0 0 'independent maximum-domain rebasing anchor differs']
+  [r_dc_lane 4 3 1 2 model]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 8] 5] [eq [get64 model 16] 0]]] r_internal 0 0 'independent padded inactive lane must retain offset'] [ret]
+ ]]
+ [fn r_library_dispatch v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'devices/dispatch.trame\']']] [r_t_contracts owner] [r_a_standalone owner]
+  [let s [r_t_session owner 'devices/dispatch.trame']] [let model [r_alloc c 48]]
+  [r_dc_model_controls c model] [r_dc_entries s model] [r_dc_buffers s model] [r_dc_small s model] [r_dc_large s model]
+  [r_t_report owner 'dispatch-controls'] [drop model] [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

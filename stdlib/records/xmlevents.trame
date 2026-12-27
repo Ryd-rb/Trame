@@ -1,0 +1,225 @@
+!s1 (name MarkupEvents entry xml_event decls [
+  [import utf8_next procedure utf8_next_contract]
+  [import xml_name procedure xml_name_contract]
+  [import xml_char procedure xml_char_contract]
+  [import xml_reference procedure xml_reference_contract]
+  [fn xe_byte [ptr u64 u64] [u8] xe_byte_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [in_bounds [[live bool]] [lt] [i n]]
+    ] [check_entry if live [read [p i]] [done [[u8 '0']]]]]
+    [read [[p ptr] [i u64]] [
+      [distance [[d i128]] [cast i128] [i]]
+      [address [[at ptr]] [off] [p d]]
+      [inspect [[value u8]] [load u8] [at]]
+    ] [to_read go [done [value]]]]
+    [done [[x u8]] [] [return_done ret [x]]]
+  ]]
+  [fn xe_gap [ptr u64 u64] [u64] xe_gap_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [inspect [[x u8]] [call xe_byte] [p n i]]
+      [simple [[space bool]] [eq] [x [u8 '32']]]
+      [return_key [[cr bool]] [eq] [x [u8 '13']]]
+      [tab_lf [[first u8]] [subw] [x [u8 '9']]]
+      [lines [[other bool]] [le] [first [u8 '1']]]
+      [either [[common bool]] [or] [space cr]]
+      [skip [[blank bool]] [or] [common other]]
+    ] [check_entry if blank [advance [p n i]] [done [i]]]]
+    [advance [[p ptr] [n u64] [i u64]] [
+      [step [[next u64]] [add] [i [u64 '1']]]
+    ] [to_advance go [entry [p n next]]]]
+    [done [[at u64]] [] [return_done ret [at]]]
+  ]]
+  [fn xe_point [ptr u64 u64] [bool u32 u64] xe_point_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [decode [[s u16] [x u32] [next u64]] [call utf8_next] [p n i]]
+      [complete [[good bool]] [eq] [s [u16 '0']]]
+      [legal [[allowed bool]] [call xml_char] [x]]
+      [result [[ok bool]] [and] [good allowed]]
+    ] [return_entry ret [ok x next]]]
+  ]]
+  [fn xe_value [ptr u64 u64 u32] [bool u64] xe_value_contract [
+    [entry [[p ptr] [n u64] [i u64] [quote u32]] [
+      [content [[text bool]] [eq] [quote [u32 '0']]]
+    ] [to_entry go [loop [p n i quote text [u64 '0']]]]]
+    [loop [[p ptr] [n u64] [i u64] [quote u32] [text bool] [run u64]] [
+      [more [[live bool]] [lt] [i n]]
+    ] [check_loop if live [read [p n i quote text run]] [tail [text n]]]]
+    [tail [[text bool] [n u64]] [] [return_tail ret [text n]]]
+    [read [[p ptr] [n u64] [i u64] [quote u32] [text bool] [run u64]] [
+      [scalar [[valid bool] [x u32] [next u64]] [call xe_point] [p n i]]
+      [open [[less bool]] [eq] [x [u32 '60']]]
+      [quoted [[match bool]] [eq] [x quote]]
+      [hit [[boundary bool]] [select] [text less match]]
+      [stop [[done bool]] [and] [boundary valid]]
+    ] [check_read if done [finish [i]] [check [p n i next x text quote run valid less]]]]
+    [check [[p ptr] [n u64] [i u64] [next u64] [x u32] [text bool] [quote u32] [run u64] [valid bool] [less bool]] [
+      [close [[greater bool]] [eq] [x [u32 '62']]]
+      [pair [[two bool]] [le] [[u64 '2'] run]]
+      [terminator [[close bool]] [and] [greater two]]
+      [forbidden [[bad bool]] [and] [text close]]
+      [reserved [[blocked bool]] [or] [less bad]]
+      [reject [[invalid bool]] [eq] [valid [bool -]]]
+      [failed [[fail bool]] [or] [blocked invalid]]
+    ] [check_check if fail [error []] [data [p n i next x text quote run]]]]
+    [data [[p ptr] [n u64] [i u64] [next u64] [x u32] [text bool] [quote u32] [run u64]] [
+      [entity [[amp bool]] [eq] [x [u32 '38']]]
+    ] [check_data if amp [reference [p n i quote text]] [normal [p n next quote text x run]]]]
+    [reference [[p ptr] [n u64] [i u64] [quote u32] [text bool]] [
+      [resolve [[s u16] [x u32] [next u64]] [call xml_reference] [p n i]]
+      [accepted [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_reference if ok [loop [p n next quote text [u64 '0']]] [error []]]]
+    [normal [[p ptr] [n u64] [next u64] [quote u32] [text bool] [x u32] [run u64]] [
+      [bracket [[mark bool]] [eq] [x [u32 '93']]]
+      [extend [[grown u64]] [add] [run [u64 '1']]]
+      [update [[count u64]] [select] [mark grown [u64 '0']]]
+    ] [to_normal go [loop [p n next quote text count]]]]
+    [finish [[at u64]] [] [return_finish ret [[bool +] at]]]
+    [error [] [] [return_error ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn xe_marker [ptr u64 u64 u64] [bool u64] xe_marker_contract [
+    [entry [[p ptr] [n u64] [i u64] [packed u64]] [
+      [finished [[done bool]] [eq] [packed [u64 '0']]]
+    ] [check_entry if done [success [i]] [compare [p n i packed]]]]
+    [compare [[p ptr] [n u64] [i u64] [packed u64]] [
+      [low [[bits u64]] [and] [packed [u64 '255']]]
+      [expect [[wanted u8]] [cast u8] [bits]]
+      [read [[x u8]] [call xe_byte] [p n i]]
+      [match [[ok bool]] [eq] [x wanted]]
+    ] [check_compare if ok [step [p n i packed]] [error []]]]
+    [step [[p ptr] [n u64] [i u64] [packed u64]] [
+      [advance [[next u64]] [add] [i [u64 '1']]]
+      [unpack [[rest u64]] [lsr] [packed [u8 '8']]]
+    ] [to_step go [entry [p n next rest]]]]
+    [success [[at u64]] [] [return_success ret [[bool +] at]]]
+    [error [] [] [return_error ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn xe_section [ptr u64 u64] [u8 u64 u64 u64] xe_section_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [peek [[x u8]] [call xe_byte] [p n i]]
+      [dash [[comment bool]] [eq] [x [u8 '45']]]
+      [opening [[prefix u64]] [select] [comment [u64 '11565'] [u64 '25686053008720731']]]
+      [delimiter [[marker u32]] [select] [comment [u32 '45'] [u32 '93']]]
+      [verify [[ok bool] [start u64]] [call xe_marker] [p n i prefix]]
+    ] [check_entry if ok [loop [p n start start comment marker [u64 '0']]] [error []]]]
+    [loop [[p ptr] [n u64] [start u64] [at u64] [comment bool] [marker u32] [run u64]] [
+      [scalar [[valid bool] [x u32] [next u64]] [call xe_point] [p n at]]
+      [closing [[full bool]] [le] [[u64 '2'] run]]
+      [greater [[angle bool]] [eq] [x [u32 '62']]]
+      [terminator [[both bool]] [and] [full angle]]
+      [end [[closed bool]] [and] [both valid]]
+    ] [check_loop if closed [done [start at next comment]] [accept [p n start next comment marker run valid x full]]]]
+    [accept [[p ptr] [n u64] [start u64] [next u64] [comment bool] [marker u32] [run u64] [valid bool] [x u32] [full bool]] [
+      [blocked [[double_dash bool]] [and] [comment full]]
+      [allowed [[clear bool]] [eq] [double_dash [bool -]]]
+      [legal [[ok bool]] [and] [valid clear]]
+    ] [check_accept if ok [step [p n start next comment marker run x]] [error []]]]
+    [step [[p ptr] [n u64] [start u64] [next u64] [comment bool] [marker u32] [run u64] [x u32]] [
+      [seen [[suffix bool]] [eq] [x marker]]
+      [increment [[more u64]] [add] [run [u64 '1']]]
+      [updated [[count u64]] [select] [suffix more [u64 '0']]]
+    ] [to_step go [loop [p n start next comment marker count]]]]
+    [done [[start u64] [at u64] [next u64] [comment bool]] [
+      [before [[end u64]] [sub] [at [u64 '2']]]
+      [kind [[tag u8]] [select] [comment [u8 '7'] [u8 '8']]]
+    ] [return_done ret [tag next start end]]]
+    [error [] [] [return_error ret [[u8 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn xe_attribute [ptr u64 u64] [u8 u64 u64 u64 u64 u64] xe_attribute_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [skip [[at u64]] [call xe_gap] [p n i]]
+      [read [[x u8]] [call xe_byte] [p n at]]
+      [close [[end bool]] [eq] [x [u8 '62']]]
+    ] [check_entry if end [seal [at [u8 '4']]] [empty [p n i at x]]]]
+    [empty [[p ptr] [n u64] [i u64] [at u64] [x u8]] [
+      [slash [[shorthand bool]] [eq] [x [u8 '47']]]
+    ] [check_empty if shorthand [terminal [p n at]] [space [p n i at]]]]
+    [terminal [[p ptr] [n u64] [at u64]] [
+      [post [[j u64]] [add] [at [u64 '1']]]
+      [look [[y u8]] [call xe_byte] [p n j]]
+      [ending [[stop bool]] [eq] [y [u8 '62']]]
+    ] [check_terminal if stop [seal [j [u8 '5']]] [error []]]]
+    [seal [[at u64] [kind u8]] [
+      [advance [[next u64]] [add] [at [u64 '1']]]
+    ] [return_seal ret [kind next [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [space [[p ptr] [n u64] [i u64] [at u64]] [
+      [preceded [[gap bool]] [lt] [i at]]
+    ] [check_space if gap [name [p n at]] [error []]]]
+    [name [[p ptr] [n u64] [a u64]] [
+      [identify [[s u16] [b u64]] [call xml_name] [p n a]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_name if ok [assign [p n a b]] [error []]]]
+    [assign [[p ptr] [n u64] [a u64] [b u64]] [
+      [before [[eq_at u64]] [call xe_gap] [p n b]]
+      [symbol [[x u8]] [call xe_byte] [p n eq_at]]
+      [equals [[match bool]] [eq] [x [u8 '61']]]
+    ] [check_assign if match [quote [p n a b eq_at]] [error []]]]
+    [quote [[p ptr] [n u64] [a u64] [b u64] [eq_at u64]] [
+      [after [[j u64]] [add] [eq_at [u64 '1']]]
+      [leading [[start u64]] [call xe_gap] [p n j]]
+      [mark [[x u8]] [call xe_byte] [p n start]]
+      [single [[apos bool]] [eq] [x [u8 '39']]]
+      [double [[quot bool]] [eq] [x [u8 '34']]]
+      [accepted [[good bool]] [or] [apos quot]]
+    ] [check_quote if good [scan [p n a b start x]] [error []]]]
+    [scan [[p ptr] [n u64] [a u64] [b u64] [start u64] [x u8]] [
+      [enter [[c u64]] [add] [start [u64 '1']]]
+      [extend [[q u32]] [cast u32] [x]]
+      [value [[ok bool] [d u64]] [call xe_value] [p n c q]]
+    ] [check_scan if ok [done [a b c d]] [error []]]]
+    [done [[a u64] [b u64] [c u64] [d u64]] [
+      [leave [[next u64]] [add] [d [u64 '1']]]
+    ] [return_done ret [[u8 '3'] next a b c d]]]
+    [error [] [] [return_error ret [[u8 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn xml_event [ptr u64 u64 bool] [u16 u64 u8 u64 u64 u64 u64] xml_event_contract [
+    [entry [[p ptr] [n u64] [i u64] [attributes bool]] [
+      [position [[fits bool]] [le] [i n]]
+    ] [check_entry if fits [input [p n i attributes]] [fail [[u16 '3'] i]]]]
+    [input [[p ptr] [n u64] [i u64] [attributes bool]] [
+      [remaining [[live bool]] [lt] [i n]]
+    ] [check_input if live [choose [p n i attributes]] [boundary [i attributes]]]]
+    [boundary [[i u64] [attributes bool]] [
+      [status [[s u16]] [select] [attributes [u16 '4'] [u16 '2']]]
+    ] [to_boundary go [fail [s i]]]]
+    [choose [[p ptr] [n u64] [i u64] [attributes bool]] [] [check_choose if attributes [interior [p n i]] [outside [p n i]]]]
+    [interior [[p ptr] [n u64] [i u64]] [
+      [step [[tag u8] [next u64] [a u64] [b u64] [c u64] [d u64]] [call xe_attribute] [p n i]]
+      [recognized [[accepted bool]] [lt] [[u8 '0'] tag]]
+    ] [check_interior if accepted [ready [next tag a b c d]] [fail [[u16 '4'] i]]]]
+    [outside [[p ptr] [n u64] [i u64]] [
+      [byte [[x u8]] [call xe_byte] [p n i]]
+      [markup [[begin bool]] [eq] [x [u8 '60']]]
+    ] [check_outside if begin [prefix [p n i]] [text [p n i]]]]
+    [text [[p ptr] [n u64] [i u64]] [
+      [content [[valid bool] [end u64]] [call xe_value] [p n i [u32 '0']]]
+    ] [check_text if valid [ready [end [u8 '6'] i end [u64 '0'] [u64 '0']]] [fail [[u16 '4'] i]]]]
+    [prefix [[p ptr] [n u64] [i u64]] [
+      [advance [[k u64]] [add] [i [u64 '1']]]
+      [symbol [[x u8]] [call xe_byte] [p n k]]
+      [bang [[marked bool]] [eq] [x [u8 '33']]]
+    ] [check_prefix if marked [special [p n i k]] [element [p n i k x]]]]
+    [special [[p ptr] [n u64] [i u64] [k u64]] [
+      [opening [[start u64]] [add] [k [u64 '1']]]
+      [section [[tag u8] [next u64] [a u64] [b u64]] [call xe_section] [p n start]]
+      [valid [[legal bool]] [lt] [[u8 '0'] tag]]
+    ] [check_special if legal [ready [next tag a b [u64 '0'] [u64 '0']]] [fail [[u16 '4'] i]]]]
+    [element [[p ptr] [n u64] [i u64] [k u64] [x u8]] [
+      [slash [[close bool]] [eq] [x [u8 '47']]]
+      [increment [[extra u64]] [select] [close [u64 '1'] [u64 '0']]]
+      [locate [[a u64]] [add] [k extra]]
+      [name [[s u16] [b u64]] [call xml_name] [p n a]]
+      [complete [[exact bool]] [eq] [s [u16 '0']]]
+    ] [check_element if exact [token [p n i a b close]] [fail [[u16 '4'] i]]]]
+    [token [[p ptr] [n u64] [i u64] [a u64] [b u64] [close bool]] [] [check_token if close [tail [p n i a b]] [ready [b [u8 '1'] a b [u64 '0'] [u64 '0']]]]]
+    [tail [[p ptr] [n u64] [i u64] [a u64] [b u64]] [
+      [spaces [[at u64]] [call xe_gap] [p n b]]
+      [delimiter [[x u8]] [call xe_byte] [p n at]]
+      [check [[closed bool]] [eq] [x [u8 '62']]]
+    ] [check_tail if closed [end [at a b]] [fail [[u16 '4'] i]]]]
+    [end [[at u64] [a u64] [b u64]] [
+      [after [[next u64]] [add] [at [u64 '1']]]
+    ] [to_end go [ready [next [u8 '2'] a b [u64 '0'] [u64 '0']]]]]
+    [ready [[next u64] [tag u8] [a u64] [b u64] [c u64] [d u64]] [] [return_ready ret [[u16 '0'] next tag a b c d]]]
+    [fail [[s u16] [i u64]] [] [return_fail ret [s i [u8 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+])

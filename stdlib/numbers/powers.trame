@@ -1,0 +1,85 @@
+!s1 (name WordPowers entry overflowing_pow decls [
+  [fn bit_repeat [u64 u64] [u64 bool] bit_repeat_contract [
+    [entry [[x u64] [width u64]] [
+      [empty [[none bool]] [eq] [width [u64 '0']]]
+    ] [check_entry if none [bad []] [bound [x width]]]]
+    [bad [] [] [return_bad ret [[u64 '0'] [bool -]]]]
+    [bound [[x u64] [width u64]] [
+      [fits [[short bool]] [lt] [width [u64 '64']]]
+    ] [check_bound if short [seed [x width]] [done [x]]]]
+    [seed [[x u64] [width u64]] [
+      [cast [[n u8]] [cast u8] [width]]
+      [above [[limit u64]] [shl] [[u64 '1'] n]]
+      [below [[mask u64]] [sub] [limit [u64 '1']]]
+      [keep [[part u64]] [and] [x mask]]
+    ] [to_seed go [repeat [part width]]]]
+    [repeat [[part u64] [width u64]] [
+      [distance [[n u8]] [cast u8] [width]]
+      [copy [[chunk u64]] [shl] [part n]]
+      [merge [[value u64]] [or] [part chunk]]
+      [grow [[span u64]] [add] [width width]]
+      [more [[again bool]] [lt] [span [u64 '64']]]
+    ] [check_repeat if again [repeat [value span]] [done [value]]]]
+    [done [[value u64]] [] [return_done ret [value [bool +]]]]
+  ]]
+  [fn is_multiple_of [u64 u64] [bool] is_multiple_of_contract [
+    [entry [[x u64] [d u64]] [
+      [zero [[none bool]] [eq] [d [u64 '0']]]
+    ] [check_entry if none [empty [x]] [divide [x d]]]]
+    [empty [[x u64]] [
+      [test [[yes bool]] [eq] [x [u64 '0']]]
+    ] [return_empty ret [yes]]]
+    [divide [[x u64] [d u64]] [
+      [remainder [[r u64]] [rem] [x d]]
+      [exact [[clean bool]] [eq] [r [u64 '0']]]
+    ] [return_divide ret [clean]]]
+  ]]
+  [fn checked_div_exact [u64 u64] [u64 bool] checked_div_exact_contract [
+    [entry [[x u64] [d u64]] [
+      [nonzero [[some bool]] [lt] [[u64 '0'] d]]
+    ] [check_entry if some [divide [x d]] [bad []]]]
+    [bad [] [] [return_bad ret [[u64 '0'] [bool -]]]]
+    [divide [[x u64] [d u64]] [
+      [quotient [[q u64]] [div] [x d]]
+      [product [[back u64]] [mul] [q d]]
+      [exact [[ok bool]] [eq] [back x]]
+      [clear [[value u64]] [select] [ok q [u64 '0']]]
+    ] [return_divide ret [value ok]]]
+  ]]
+  [fn pw_product [u64 u64] [u64 bool] pw_product_contract [
+    [entry [[a u64] [b u64]] [
+      [first [[x u128]] [cast u128] [a]]
+      [second [[y u128]] [cast u128] [b]]
+      [times [[product u128]] [mul] [x y]]
+      [bound [[large bool]] [lt] [[u128 '18446744073709551615'] product]]
+      [truncate [[word u128]] [and] [product [u128 '18446744073709551615']]]
+      [cast [[low u64]] [cast u64] [word]]
+    ] [return_entry ret [low large]]]
+  ]]
+  [fn overflowing_pow [u64 u64] [u64 bool] overflowing_pow_contract [
+    [entry [[base u64] [exponent u64]] [] [to_entry go [loop [base exponent [u64 '1'] [bool -]]]]]
+    [loop [[factor u64] [exponent u64] [value u64] [over bool]] [
+      [low [[bit u64]] [and] [exponent [u64 '1']]]
+      [set [[use bool]] [eq] [bit [u64 '1']]]
+      [tail [[rest u64]] [lsr] [exponent [u8 '1']]]
+    ] [check_loop if use [product [factor rest value over]] [more [factor rest value over]]]]
+    [product [[factor u64] [rest u64] [value u64] [over bool]] [
+      [take [[v u64] [carry bool]] [call pw_product] [value factor]]
+      [keep [[flag bool]] [or] [over carry]]
+    ] [to_product go [more [factor rest v flag]]]]
+    [more [[factor u64] [rest u64] [value u64] [over bool]] [
+      [stop [[last bool]] [eq] [rest [u64 '0']]]
+    ] [check_more if last [done [value over]] [square [factor rest value over]]]]
+    [square [[factor u64] [rest u64] [value u64] [over bool]] [
+      [grow [[next u64] [carry bool]] [call pw_product] [factor factor]]
+      [mark [[flag bool]] [or] [over carry]]
+    ] [to_square go [loop [next rest value flag]]]]
+    [done [[value u64] [over bool]] [] [return_done ret [value over]]]
+  ]]
+  [fn saturating_pow [u64 u64] [u64] saturating_pow_contract [
+    [entry [[base u64] [exponent u64]] [
+      [power [[low u64] [over bool]] [call overflowing_pow] [base exponent]]
+      [clamp [[value u64]] [select] [over [u64 '18446744073709551615'] low]]
+    ] [return_entry ret [value]]]
+  ]]
+])

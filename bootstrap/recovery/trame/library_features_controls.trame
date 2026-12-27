@@ -1,0 +1,263 @@
+!s2 (name RecoveryLibraryFeaturesControls decls [
+ [fn r_ff_preflight b [n op a b] [
+  [if [gt n 64] [[return +]]] [let outside [xor [r_dn_mask n] r_none]]
+  [if [ne [and a outside] 0] [[return +]]]
+  [if [either [eq op 0] [eq op 3]] [[if [ne [and b outside] 0] [[return +]]]]]
+  [if [eq op 1] [[if [ge b n] [[return +]]]]]
+  [if [eq op 3] [[if [ne [and b [xor a r_none]] 0] [[return +]]]]]
+  [return -]
+ ]]
+ [fn r_ff_distances v [rows:m n roots distance:m queue:m] [
+  [let tail 0]
+  [for v 0 n [
+   [put64 distance [mul v 8] r_none]
+   [if [ne [and roots [shl 1 v]] 0] [[put64 distance [mul v 8] 0] [put64 queue [mul tail 8] v] [set tail [add tail 1]]]]
+  ]]
+  [let head 0]
+  [while [lt head tail] [
+   [let u [r_l_at queue head]] [set head [add head 1]]
+   [for v 0 n [
+    [if [both [ne [and [r_l_at rows u] [shl 1 v]] 0] [eq [r_l_at distance v] r_none]] [
+     [put64 distance [mul v 8] [add [r_l_at distance u] 1]] [put64 queue [mul tail 8] v] [set tail [add tail 1]]
+    ]]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_ff_model v [rows:m n op a b closure:m distance:m queue:m model:m] [
+  [r_t_result model 3 0 0] [if [r_ff_preflight n op a b] [[ret]]] [if [not [r_dn_valid rows n]] [[ret]]]
+  [put64 model 0 0]
+  [if [eq op 0] [
+   [let selected [r_dn_reach closure n a -]] [let denied [and selected [xor b r_none]]]
+   [r_t_result model [select [eq denied 0] 0 1] selected denied] [ret]
+  ]]
+  [if [eq op 1] [
+   [r_ff_distances rows n a distance queue] [let hops [r_l_at distance b]]
+   [if [eq hops r_none] [[r_t_result model 1 0 0] [ret]]]
+   [let parents 0]
+   [if [ne hops 0] [[for u 0 n [
+    [if [both [eq [r_l_at distance u] [sub hops 1]] [ne [and [r_l_at rows u] [shl 1 b]] 0]] [[set parents [or parents [shl 1 u]]]]]
+   ]]]]
+   [r_t_result model 0 hops parents] [ret]
+  ]]
+  [if [eq op 2] [
+   [for u 0 n [[if [ne [and a [shl 1 u]] 0] [
+    [for v 0 n [[if [both [ne [and a [shl 1 v]] 0] [ne [and [r_l_at rows u] [shl 1 v]] 0]] [[r_t_result model 1 u v] [ret]]]]]
+   ]]]]
+   [r_t_result model 0 n n] [ret]
+  ]]
+  [if [either [ne [r_dn_reach closure n a -] a] [ne [r_dn_reach closure n b -] b]] [[r_t_result model 4 0 0] [ret]]]
+  [let ready 0] [let waiting 0] [let pending [and a [xor b r_none]]]
+  [for u 0 n [
+   [if [ne [and pending [shl 1 u]] 0] [
+    [if [eq [and [r_l_at rows u] [xor b r_none]] 0] [[set ready [or ready [shl 1 u]]]] [[set waiting [or waiting [shl 1 u]]]]]
+   ]]
+  ]] [r_t_result model [select [both [eq ready 0] [ne waiting 0]] 1 0] ready waiting] [ret]
+ ]]
+ [fn r_ff_in v [s:m p n op a b] [
+  [if [eq op 0] [[r_l_in s 'feature_plan' 'puuu' p n a b 0 0 0 0]]]
+  [if [eq op 1] [[r_l_in s 'feature_why' 'puuu' p n a b 0 0 0 0]]]
+  [if [eq op 2] [[r_l_in s 'feature_conflict' 'puu' p n a 0 0 0 0 0]]]
+  [if [eq op 3] [[r_l_in s 'feature_ready' 'puuu' p n a b 0 0 0 0]]] [ret]
+ ]]
+ [fn r_ff_case v [s:m p rows:m n op a b closure:m distance:m queue:m model:m] [
+  [r_ff_model rows n op a b closure distance queue model] [let shape [r_ff_preflight n op a b]]
+  [r_a_load s p rows [select shape 0 n]] [r_library_range_grant s p 0 [select shape 0 [mul n 8]] [both [not shape] [ne n 0]] -]
+  [r_ff_in s p n op a b]
+  [r_t_expect s 'suu' [get64 model 0] [get64 model 8] [get64 model 16] 0 nil p 0 0]
+  [if [either shape [eq n 0]] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_ff_exhaustive v [s:m p rows:m closure:m distance:m queue:m model:m] [
+  [let graph_count 1]
+  [for n 0 4 [
+   [if [ne n 0] [[set graph_count [shl 1 [mul n n]]]]] [let allowed [r_dn_mask n]]
+   [for code 0 graph_count [
+    [for u 0 n [
+     [let row 0] [for v 0 n [[if [ne [and code [shl 1 [add [mul u n] v]]] 0] [[set row [or row [shl 1 v]]]]]]]
+     [put64 rows [mul u 8] row]
+    ]] [r_dn_closure rows n closure]
+    [for roots 0 [add allowed 1] [
+     [for allow 0 [add allowed 1] [[r_ff_case s p rows n 0 roots allow closure distance queue model]]]
+     [for target 0 [add n 1] [[r_ff_case s p rows n 1 roots target closure distance queue model]]]
+    ]]
+    [for selected 0 [add allowed 1] [
+     [r_ff_case s p rows n 2 selected 0 closure distance queue model]
+     [for done 0 [add allowed 1] [[r_ff_case s p rows n 3 selected done closure distance queue model]]]
+    ]]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_ff_graph v [rows:m n profile] [
+  [let allowed [r_dn_mask n]]
+  [for u 0 n [
+   [let row 0]
+   [if [eq profile 0] [[if [lt [add u 1] n] [[set row [shl 1 [add u 1]]]]]]]
+   [if [eq profile 1] [[if [eq u 0] [[set row [and allowed [xor 1 r_none]]]]]]]
+   [if [eq profile 3] [
+    [if [ge n 4] [
+     [if [eq u 0] [[set row 6]]] [if [either [eq u 1] [eq u 2]] [[set row [shl 1 [sub n 1]]]]]
+    ] [[if [lt [add u 1] n] [[set row [shl 1 [add u 1]]]]]]]
+   ]]
+   [if [eq profile 4] [[set row [shl 1 [rem [add u 1] n]]]]]
+   [if [eq profile 5] [[set row allowed]]]
+   [if [eq profile 6] [[set row [shl 1 u]]]]
+   [if [eq profile 7] [
+    [for v 0 n [[if [both [lt u v] [eq [rem [add u v] 3] 0]] [[set row [or row [shl 1 v]]]]]]]
+   ]]
+   [put64 rows [mul u 8] row]
+  ]] [ret]
+ ]]
+ [fn r_ff_targets v [s:m p rows:m closure:m distance:m queue:m model:m] [
+  [let c [getm [getm s 0] 0]] [let sizes [r_l_list c '!1 [1 2 4 7 16 31 63 64]']]
+  [for ni 0 8 [[for profile 0 8 [
+   [let n [r_l_at sizes ni]] [let allowed [r_dn_mask n]] [let last [shl 1 [sub n 1]]]
+   [r_ff_graph rows n profile] [r_dn_closure rows n closure]
+   [for ai 0 6 [[for bi 0 6 [
+    [let a [select [eq ai 0] 0 [select [eq ai 1] 1 [select [eq ai 2] last [select [eq ai 3] [or 1 last] [select [eq ai 4] allowed [and allowed 0xaaaaaaaaaaaaaaaa]]]]]]]
+    [let b [select [eq bi 0] 0 [select [eq bi 1] 1 [select [eq bi 2] last [select [eq bi 3] [or 1 last] [select [eq bi 4] allowed [and allowed 0x5555555555555555]]]]]]]
+    [r_ff_case s p rows n 0 a b closure distance queue model]
+    [r_ff_case s p rows n 3 a b closure distance queue model]
+   ]]]]
+   [for roots_case 0 5 [
+    [let roots [select [eq roots_case 0] 0 [select [eq roots_case 1] 1 [select [eq roots_case 2] last [select [eq roots_case 3] [or 1 last] allowed]]]]]
+    [for target_case 0 4 [
+     [let target [select [eq target_case 0] 0 [select [eq target_case 1] [sub n 1] [select [eq target_case 2] [div n 2] n]]]]
+     [r_ff_case s p rows n 1 roots target closure distance queue model]
+    ]]
+    [r_ff_case s p rows n 2 roots 0 closure distance queue model]
+   ]]
+  ]]]] [drop sizes] [ret]
+ ]]
+
+ [fn r_ff_invalid v [s:m p rows:m closure:m distance:m queue:m model:m] [
+  [for u 0 64 [[put64 rows [mul u 8] 0]]]
+  [for op 0 4 [
+   [r_ff_case s p rows 65 op 0 0 closure distance queue model]
+   [r_ff_case s p rows r_none op r_none r_none closure distance queue model]
+  ]]
+  [for op 0 4 [[r_ff_case s p rows 0 op 1 0 closure distance queue model]]]
+  [r_ff_case s p rows 0 0 0 1 closure distance queue model]
+  [r_ff_case s p rows 0 3 0 1 closure distance queue model]
+  [r_ff_case s p rows 64 1 1 r_none closure distance queue model]
+  [r_ff_case s p rows 64 3 0 9223372036854775808 closure distance queue model]
+  [for n_case 0 2 [
+   [let n [select [eq n_case 0] 4 63]] [let allowed [r_dn_mask n]]
+   [for u 0 n [[put64 rows [mul u 8] 0]]] [put64 rows [mul [sub n 1] 8] 9223372036854775808]
+   [for op 0 4 [
+    [r_ff_case s p rows n op 0 0 closure distance queue model]
+    [r_ff_case s p rows n op 1 [select [eq op 1] 0 allowed] closure distance queue model]
+    [r_ff_case s p rows n op 9223372036854775808 0 closure distance queue model]
+   ]]
+   [r_ff_case s p rows n 0 0 9223372036854775808 closure distance queue model]
+   [r_ff_case s p rows n 1 1 n closure distance queue model]
+   [r_ff_case s p rows n 3 0 1 closure distance queue model]
+  ]] [ret]
+ ]]
+ [fn r_ff_faults v [s:m p rows:m] [
+  [for u 0 4 [[put64 rows [mul u 8] 0]]]
+  [for op 0 4 [[for denial 0 4 [
+   [r_a_load s p rows 4] [r_library_range_grant s p 0 32 + -]
+   [if [eq denial 0] [[r_l_access s p - -]]]
+   [if [eq denial 1] [[for at 32 40 [[put8 [getm [r_l_region s p] 1] at 0]]]]]
+   [if [eq denial 2] [[r_library_range_grant s p 0 24 + -]]]
+   [r_ff_in s p 4 op 0 0]
+   [if [eq denial 3] [[put64 [getm s 4] 0 9]]]
+   [r_library_range_fault s]
+  ]]]]
+  [for op 0 4 [
+   [r_a_load s p rows 4] [r_library_range_grant s p 0 24 + -]
+   [r_ff_in s p 4 op [select [eq op 2] 0 1] [select [eq op 3] 1 0]] [r_library_range_fault s]
+  ]] [ret]
+ ]]
+ [fn r_ff_anchor v [c:m rows:m closure:m distance:m queue:m model:m] [
+  [put64 rows 0 6] [put64 rows 8 8] [put64 rows 16 8] [put64 rows 24 0] [r_dn_closure rows 4 closure]
+  [r_ff_model rows 4 0 1 7 closure distance queue model]
+  [r_need c [both [eq [get64 model 0] 1] [both [eq [get64 model 8] 15] [eq [get64 model 16] 8]]] r_internal 0 0 'independent denied transitive requirement anchor differs']
+  [r_ff_model rows 4 1 1 3 closure distance queue model]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 8] 2] [eq [get64 model 16] 6]]] r_internal 0 0 'independent tied shortest immediate-parent anchor differs']
+  [r_ff_model rows 4 1 6 3 closure distance queue model]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 8] 1] [eq [get64 model 16] 6]]] r_internal 0 0 'independent multi-root shortest-parent anchor differs']
+  [r_ff_model rows 4 3 15 8 closure distance queue model]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 8] 6] [eq [get64 model 16] 1]]] r_internal 0 0 'independent dependency-ready layer anchor differs']
+  [r_ff_model rows 4 3 15 6 closure distance queue model]
+  [r_need c [both [eq [get64 model 0] 4] [both [eq [get64 model 8] 0] [eq [get64 model 16] 0]]] r_internal 0 0 'independent nonclosed done-mask refusal anchor differs']
+  [r_ff_model rows 4 2 15 0 closure distance queue model]
+  [r_need c [both [eq [get64 model 0] 1] [both [eq [get64 model 8] 0] [eq [get64 model 16] 1]]] r_internal 0 0 'independent directed lexicographic conflict anchor differs']
+  [put64 rows 0 2] [put64 rows 8 1] [r_dn_closure rows 2 closure]
+  [r_ff_model rows 2 3 3 0 closure distance queue model]
+  [r_need c [both [eq [get64 model 0] 1] [both [eq [get64 model 8] 0] [eq [get64 model 16] 3]]] r_internal 0 0 'independent blocked cycle readiness anchor differs']
+  [r_ff_model rows 2 3 3 3 closure distance queue model]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 8] 0] [eq [get64 model 16] 0]]] r_internal 0 0 'independent closed completed cycle must not require historical order'] [ret]
+ ]]
+ [fn r_ff_dense_controls v [s:m] [
+  [let c [getm [getm s 0] 0]] [let p [r_l_words s 64 + 0]] [let q [r_l_words s 64 - 0]]
+  [let rows [r_alloc c 512]] [let closure [r_alloc c 512]] [let output [r_alloc c 512]] [let model [r_alloc c 24]]
+  [r_dn_model_controls c rows closure output model] [r_dn_exhaustive s p q rows closure output model]
+  [r_dn_targets s p q rows closure output model] [r_dn_invalid s p q rows closure output model] [r_dn_faults s p q rows] [r_dn_alignment s p]
+  [drop rows] [drop closure] [drop output] [drop model] [ret]
+ ]]
+ [fn r_ff_controls v [s:m] [
+  [let c [getm [getm s 0] 0]] [let p [r_l_words s 64 + 0]] [let rows [r_alloc c 512]]
+  [let closure [r_alloc c 512]] [let distance [r_alloc c 512]] [let queue [r_alloc c 512]] [let model [r_alloc c 24]]
+  [r_ff_anchor c rows closure distance queue model] [r_ff_exhaustive s p rows closure distance queue model]
+  [r_ff_targets s p rows closure distance queue model] [r_ff_invalid s p rows closure distance queue model] [r_ff_faults s p rows]
+  [drop rows] [drop closure] [drop distance] [drop queue] [drop model] [ret]
+ ]]
+ [fn r_ff_structure v [owner:m] [
+  [let c [getm owner 0]] [let roots 0]
+  [for index 0 [r_refvec_len [getm owner 1]] [
+   [let part [r_refvec_get c [getm owner 1] index]] [let root [r_bytes_equal [getm part 0] 'packages/features.trame']]
+   [if root [[set roots [add roots 1]]]]
+   [let parser [getm part 2]] [let imports 0] [let row [r_node_get parser [r_field parser [r_root parser] 'decls'] 32]]
+   [while [ne row 0] [
+    [let tag [r_text parser [r_child parser row 0]]]
+    [r_need c [either [r_bytes_equal tag 'fn'] [both root [r_bytes_equal tag 'import']]] r_divergence index [r_node_get parser row 8] 'feature subjects contain an unexpected declaration']
+    [if [r_bytes_equal tag 'import'] [
+     [let name [r_name parser [r_child parser row 1]]] [let contract [r_name parser [r_child parser row 3]]] [let bit 0]
+     [if [both [r_bytes_equal name 'dg_shape'] [r_bytes_equal contract 'dg_shape_contract']] [[set bit 1]]]
+     [if [both [r_bytes_equal name 'dg_forward'] [r_bytes_equal contract 'dg_forward_contract']] [[set bit 2]]]
+     [if [both [r_bytes_equal name 'dg_first'] [r_bytes_equal contract 'dg_first_contract']] [[set bit 4]]]
+     [if [both [r_bytes_equal name 'dg_bit'] [r_bytes_equal contract 'dg_bit_contract']] [[set bit 8]]]
+     [if [both [r_bytes_equal name 'dg_row'] [r_bytes_equal contract 'dg_row_contract']] [[set bit 16]]]
+     [r_need c [both [ne bit 0] [eq [and imports bit] 0]] r_divergence index [r_node_get parser row 8] 'feature module duplicates or changes a provider contract']
+     [set imports [or imports bit]]
+    ]] [set row [r_node_get parser row 56]]
+   ]] [r_need c [eq imports [select root 31 0]] r_divergence index 0 'feature source import set differs']
+  ]] [r_need c [eq roots 1] r_divergence roots 0 'feature root missing or duplicated'] [ret]
+ ]]
+ [fn r_ff_assembly v [owner:m] [
+  [let dense [r_t_session owner 'algorithms/dense.trame']] [r_ff_dense_controls dense] [r_l_drop dense]
+  [let root [r_t_session owner 'packages/features.trame']] [r_ff_dense_controls root] [r_ff_controls root] [r_l_drop root] [ret]
+ ]]
+ [fn r_library_features v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'algorithms/dense.trame\' \'packages/features.trame\']']]
+  [r_t_contracts owner] [r_ff_structure owner] [r_ff_assembly owner]
+  [r_t_report owner 'features-controls'] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+
+ [fn r_ff_work_sample v [owner:m s:m p rows:m n profile op a b closure:m distance:m queue:m model:m] [
+  [let c [getm owner 0]] [let totals [getm owner 3]] [let before [get64 totals 0]] [let calls [get64 totals 8]]
+  [r_ff_case s p rows n op a b closure distance queue model]
+  [let ticks [sub [get64 totals 0] before]]
+  [r_need c [both [eq [sub [get64 totals 8] calls] 1] [ne ticks 0]] r_internal profile op 'features-work sample is not one completed source call']
+  [let consumed [xor [get64 model 0] [xor [get64 model 8] [get64 model 16]]]]
+  [r_write_text c 1 'features-work profile '] [r_write_nat c 1 profile] [r_write_text c 1 ' n '] [r_write_nat c 1 n]
+  [r_write_text c 1 ' operation '] [r_write_nat c 1 op] [r_write_text c 1 ' a '] [r_write_nat c 1 a] [r_write_text c 1 ' b '] [r_write_nat c 1 b]
+  [r_write_text c 1 ' status '] [r_write_nat c 1 [get64 model 0]] [r_write_text c 1 ' first '] [r_write_nat c 1 [get64 model 8]] [r_write_text c 1 ' second '] [r_write_nat c 1 [get64 model 16]]
+  [r_write_text c 1 ' completed-calls 1 source-ticks '] [r_write_nat c 1 ticks] [r_write_text c 1 ' consumed-result-xor '] [r_write_nat c 1 consumed] [r_write_text c 1 '\n'] [ret]
+ ]]
+ [fn r_library_features_work v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'algorithms/dense.trame\' \'packages/features.trame\']']]
+  [r_t_contracts owner] [r_ff_structure owner] [r_ff_assembly owner] [r_t_report owner 'features-work-coverage']
+  [let s [r_t_session owner 'packages/features.trame']] [let p [r_l_words s 64 + 0]] [let rows [r_alloc c 512]] [let closure [r_alloc c 512]] [let distance [r_alloc c 512]] [let queue [r_alloc c 512]] [let model [r_alloc c 24]]
+  [let sizes [r_l_list c '!1 [1 2 7 16 31 63 64]']]
+  [r_write_text c 1 'features-work-v1: one completed source call per row, default fuel1000000. Operations0=plan,1=why,2=conflict,3=ready; profiles0=chain,1=star,2=disconnected,3=tied shortest paths,4=cycle. Plan allows only root0; why targets the last index; conflict and ready use all vertices and ready done0. Setup, independent Warshall closure/FIFO shortest-distance references, observations, consumption and printing are outside logical source ticks. Full standalone/linked controls run first. No timing, relative-speed, native or energy claim.\n']
+  [for ni 0 7 [[for profile 0 5 [
+   [let n [r_l_at sizes ni]] [let allowed [r_dn_mask n]] [r_ff_graph rows n profile] [r_dn_closure rows n closure]
+   [for op 0 4 [
+    [let a [select [le op 1] 1 allowed]] [let b [select [eq op 0] 1 [select [eq op 1] [sub n 1] 0]]]
+    [r_ff_work_sample owner s p rows n profile op a b closure distance queue model]
+   ]]
+  ]]]] [r_t_report owner 'features-work-total-controls']
+  [drop sizes] [drop rows] [drop closure] [drop distance] [drop queue] [drop model] [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

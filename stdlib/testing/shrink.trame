@@ -1,0 +1,89 @@
+!s1 (name Shrink entry shrink_bits_u64 decls [
+  [import failure_probe_u64 procedure failure_probe_u64_contract]
+  [fn probe_seed [ptr u64 u64] [u16 u64] probe_seed_contract [
+    [entry [[p ptr] [seed u64] [budget u64]] [
+      [charged [[enough bool]] [lt] [[u64 '0'] budget]]
+    ] [check_entry if enough [sample [p seed]] [empty []]]]
+    [empty [] [] [return_empty ret [[u16 '2'] [u64 '0']]]]
+    [sample [[p ptr] [seed u64]] [
+      [initial [[v u16]] [call failure_probe_u64] [p seed]]
+      [confirmed [[yes bool]] [eq] [v [u16 '1']]]
+      [passing [[no bool]] [eq] [v [u16 '0']]]
+      [absent [[reason u16]] [select] [no [u16 '1'] [u16 '3']]]
+      [status [[s u16]] [select] [yes [u16 '0'] reason]]
+    ] [return_sample ret [s [u64 '1']]]]
+  ]]
+  [fn failure_boundary_u64 [ptr u64 u64] [u16 u64 u64] failure_boundary_u64_contract [
+    [entry [[p ptr] [seed u64] [budget u64]] [
+      [initial [[s u16] [calls u64]] [call probe_seed] [p seed budget]]
+      [failing [[yes bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if yes [range [p [u64 '0'] seed calls budget]] [refuse [s calls]]]]
+    [refuse [[status u16] [calls u64]] [] [return_refuse ret [status [u64 '0'] calls]]]
+    [range [[p ptr] [lo u64] [hi u64] [calls u64] [budget u64]] [
+      [pending [[more bool]] [lt] [lo hi]]
+    ] [check_range if more [quota [p lo hi calls budget]] [done [[u16 '0'] hi calls]]]]
+    [done [[status u16] [best u64] [calls u64]] [] [return_done ret [status best calls]]]
+    [quota [[p ptr] [lo u64] [hi u64] [calls u64] [budget u64]] [
+      [remaining [[free bool]] [lt] [calls budget]]
+    ] [check_quota if free [test [p lo hi calls budget]] [done [[u16 '2'] hi calls]]]]
+    [test [[p ptr] [lo u64] [hi u64] [calls u64] [budget u64]] [
+      [distance [[delta u64]] [sub] [hi lo]]
+      [half [[len u64]] [lsr] [delta [u8 '1']]]
+      [center [[mid u64]] [add] [lo len]]
+      [count [[next u64]] [add] [calls [u64 '1']]]
+      [ask [[v u16]] [call failure_probe_u64] [p mid]]
+      [known [[ok bool]] [le] [v [u16 '1']]]
+    ] [check_test if ok [choose [p lo hi mid next budget v]] [refuse [[u16 '3'] next]]]]
+    [choose [[p ptr] [lo u64] [hi u64] [mid u64] [calls u64] [budget u64] [v u16]] [
+      [after [[succ u64]] [add] [mid [u64 '1']]]
+      [failed [[yes bool]] [eq] [v [u16 '1']]]
+      [lower [[low u64]] [select] [yes lo succ]]
+      [upper [[high u64]] [select] [yes mid hi]]
+    ] [to_choose go [range [p low high calls budget]]]]
+  ]]
+  [fn probe_high [u64] [u64] probe_high_contract [
+    [entry [[v0 u64]] [
+      [shift1 [[r0 u64]] [lsr] [v0 [u8 '1']]]
+      [fill1 [[v1 u64]] [or] [v0 r0]]
+      [shift2 [[r1 u64]] [lsr] [v1 [u8 '2']]]
+      [fill2 [[v2 u64]] [or] [v1 r1]]
+      [shift4 [[r2 u64]] [lsr] [v2 [u8 '4']]]
+      [fill4 [[v3 u64]] [or] [v2 r2]]
+      [shift8 [[r3 u64]] [lsr] [v3 [u8 '8']]]
+      [fill8 [[v4 u64]] [or] [v3 r3]]
+      [shift16 [[r4 u64]] [lsr] [v4 [u8 '16']]]
+      [fill16 [[v5 u64]] [or] [v4 r4]]
+      [shift32 [[r5 u64]] [lsr] [v5 [u8 '32']]]
+      [fill32 [[v6 u64]] [or] [v5 r5]]
+      [trim [[lower u64]] [lsr] [v6 [u8 '1']]]
+      [highest [[bit u64]] [sub] [v6 lower]]
+    ] [return_entry ret [bit]]]
+  ]]
+  [fn shrink_bits_u64 [ptr u64 u64] [u16 u64 u64] shrink_bits_u64_contract [
+    [entry [[p ptr] [seed u64] [budget u64]] [
+      [initial [[s u16] [calls u64]] [call probe_seed] [p seed budget]]
+      [failed [[yes bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if yes [scan [p seed seed calls budget]] [refuse [s calls]]]]
+    [refuse [[status u16] [calls u64]] [] [return_refuse ret [status [u64 '0'] calls]]]
+    [scan [[p ptr] [best u64] [remaining u64] [calls u64] [budget u64]] [
+      [pending [[more bool]] [lt] [[u64 '0'] remaining]]
+    ] [check_scan if more [quota [p best remaining calls budget]] [done [[u16 '0'] best calls]]]]
+    [done [[status u16] [best u64] [calls u64]] [] [return_done ret [status best calls]]]
+    [quota [[p ptr] [best u64] [remaining u64] [calls u64] [budget u64]] [
+      [room [[enough bool]] [lt] [calls budget]]
+    ] [check_quota if enough [test [p best remaining calls budget]] [done [[u16 '2'] best calls]]]]
+    [test [[p ptr] [best u64] [remaining u64] [calls u64] [budget u64]] [
+      [choose [[bit u64]] [call probe_high] [remaining]]
+      [clear [[candidate u64]] [sub] [best bit]]
+      [next [[rest u64]] [sub] [remaining bit]]
+      [charge [[count u64]] [add] [calls [u64 '1']]]
+      [ask [[v u16]] [call failure_probe_u64] [p candidate]]
+      [known [[ok bool]] [le] [v [u16 '1']]]
+    ] [check_test if ok [decide [p best candidate rest count budget v]] [refuse [[u16 '3'] count]]]]
+    [decide [[p ptr] [best u64] [candidate u64] [rest u64] [calls u64] [budget u64] [v u16]] [
+      [failing [[same bool]] [eq] [v [u16 '1']]]
+      [reduce [[chosen u64]] [select] [same candidate best]]
+      [restart [[next u64]] [select] [same candidate rest]]
+    ] [to_decide go [scan [p chosen next calls budget]]]]
+  ]]
+])

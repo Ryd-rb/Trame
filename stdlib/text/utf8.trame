@@ -1,0 +1,145 @@
+!s1 (name Utf8 entry utf8_next decls [
+  [fn utf8_byte [ptr u64] [u8] utf8_byte_contract [
+    [entry [[p ptr] [i u64]] [
+      [extend [[d i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p d]]
+      [read [[b u8]] [load u8] [q]]
+    ] [done ret [b]]]
+  ]]
+  [fn utf8_next [ptr u64 u64] [u16 u32 u64] utf8_next_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [offset [[ok bool]] [le] [i n]]
+    ] [guard if ok [space [p n i]] [bad [i]]]]
+    [bad [[i u64]] [] [invalid ret [[u16 '3'] [u32 '0'] i]]]
+    [space [[p ptr] [n u64] [i u64]] [
+      [available [[more bool]] [lt] [i n]]
+    ] [size if more [head [p n i]] [short [i]]]]
+    [short [[i u64]] [] [truncated ret [[u16 '1'] [u32 '0'] i]]]
+    [head [[p ptr] [n u64] [i u64]] [
+      [first [[b u8]] [call utf8_byte] [p i]]
+      [widen_ascii [[x u32]] [cast u32] [b]]
+      [after_head [[j u64]] [add] [i [u64 '1']]]
+      [ascii [[single bool]] [lt] [b [u8 '128']]]
+    ] [test if single [finish [x j]] [lead [p n i j b]]]]
+    [lead [[p ptr] [n u64] [i u64] [j u64] [b u8]] [
+      [minimum [[lo bool]] [le] [[u8 '194'] b]]
+      [maximum [[hi bool]] [le] [b [u8 '244']]]
+      [range [[ok bool]] [and] [lo hi]]
+    ] [legal if ok [width [p n i j b]] [malformed [i]]]]
+    [malformed [[i u64]] [] [refuse ret [[u16 '4'] [u32 '0'] i]]]
+    [width [[p ptr] [n u64] [i u64] [j u64] [b u8]] [
+      [small [[two bool]] [lt] [b [u8 '224']]]
+      [large [[four bool]] [le] [[u8 '240'] b]]
+      [long_width [[w u8]] [select] [four [u8 '3'] [u8 '2']]]
+      [trailing [[count u8]] [select] [two [u8 '1'] w]]
+      [long_mask [[m u8]] [select] [four [u8 '7'] [u8 '15']]]
+      [lead_mask [[mask u8]] [select] [two [u8 '31'] m]]
+      [low [[d u8]] [and] [b mask]]
+      [widen_lead [[v u32]] [cast u32] [d]]
+      [three_min [[e0 bool]] [eq] [b [u8 '224']]]
+      [four_min [[f0 bool]] [eq] [b [u8 '240']]]
+      [surrogates [[ed bool]] [eq] [b [u8 '237']]]
+      [ceiling [[f4 bool]] [eq] [b [u8 '244']]]
+      [four_low [[a u8]] [select] [f0 [u8 '144'] [u8 '128']]]
+      [lower [[lo u8]] [select] [e0 [u8 '160'] a]]
+      [four_high [[z u8]] [select] [f4 [u8 '143'] [u8 '191']]]
+      [upper [[hi u8]] [select] [ed [u8 '159'] z]]
+    ] [start go [loop [p n i j count v lo hi]]]]
+    [loop [[p ptr] [n u64] [i u64] [k u64] [left u8] [v u32] [lo u8] [hi u8]] [
+      [remaining [[more bool]] [lt] [k n]]
+    ] [room if more [read [p n i k left v lo hi]] [short [i]]]]
+    [read [[p ptr] [n u64] [i u64] [k u64] [left u8] [v u32] [lo u8] [hi u8]] [
+      [continuation [[b u8]] [call utf8_byte] [p k]]
+      [above [[a bool]] [le] [lo b]]
+      [below [[z bool]] [le] [b hi]]
+      [continuation_range [[ok bool]] [and] [a z]]
+    ] [valid if ok [merge [p n i k left v b]] [malformed [i]]]]
+    [merge [[p ptr] [n u64] [i u64] [k u64] [left u8] [v u32] [b u8]] [
+      [payload [[x u8]] [and] [b [u8 '63']]]
+      [extend [[d u32]] [cast u32] [x]]
+      [shift [[h u32]] [shl] [v [u8 '6']]]
+      [append [[value u32]] [or] [h d]]
+      [next [[j u64]] [add] [k [u64 '1']]]
+      [decrement [[rest u8]] [sub] [left [u8 '1']]]
+      [last [[end bool]] [eq] [rest [u8 '0']]]
+    ] [repeat if end [finish [value j]] [loop [p n i j rest value [u8 '128'] [u8 '191']]]]]
+    [finish [[v u32] [j u64]] [] [done ret [[u16 '0'] v j]]]
+  ]]
+  [fn validate_utf8 [ptr u64] [u16 u64 u64] validate_utf8_contract [
+    [entry [[p ptr] [n u64]] [] [start go [loop [p n [u64 '0'] [u64 '0']]]]]
+    [loop [[p ptr] [n u64] [i u64] [count u64]] [
+      [available [[more bool]] [lt] [i n]]
+    ] [room if more [read [p n i count]] [finish [[u16 '0'] n count]]]]
+    [read [[p ptr] [n u64] [i u64] [count u64]] [
+      [scalar [[s u16] [x u32] [j u64]] [call utf8_next] [p n i]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+      [increment [[next u64]] [add] [count [u64 '1']]]
+    ] [repeat if ok [loop [p n j next]] [finish [s i count]]]]
+    [finish [[s u16] [i u64] [count u64]] [] [done ret [s i count]]]
+  ]]
+  [fn utf8_width [u32] [u64] utf8_width_contract [
+    [entry [[x u32]] [
+      [before [[a bool]] [lt] [x [u32 '55296']]]
+      [after [[b bool]] [le] [[u32 '57344'] x]]
+      [surrogate_free [[normal bool]] [or] [a b]]
+      [ceiling [[small bool]] [le] [x [u32 '1114111']]]
+      [scalar [[valid bool]] [and] [normal small]]
+      [ascii [[one bool]] [lt] [x [u32 '128']]]
+      [short [[two bool]] [lt] [x [u32 '2048']]]
+      [bmp [[three bool]] [lt] [x [u32 '65536']]]
+      [long_width [[w u64]] [select] [three [u64 '3'] [u64 '4']]]
+      [short_width [[k u64]] [select] [two [u64 '2'] w]]
+      [width [[len u64]] [select] [one [u64 '1'] k]]
+      [check [[size u64]] [select] [valid len [u64 '0']]]
+    ] [done ret [size]]]
+  ]]
+  [fn utf8_store [ptr u64 u32] [] utf8_store_contract [
+    [entry [[p ptr] [i u64] [x u32]] [
+      [extend [[d i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p d]]
+      [narrow [[b u8]] [cast u8] [x]]
+      [write [] [store u8] [q b]]
+    ] [done ret []]]
+  ]]
+  [fn utf8_put [ptr u64 u64 u32] [u16 u64] utf8_put_contract [
+    [entry [[p ptr] [c u64] [i u64] [v u32]] [
+      [offset [[ok bool]] [le] [i c]]
+    ] [guard if ok [check [p c i v]] [bad [i]]]]
+    [bad [[i u64]] [] [invalid ret [[u16 '3'] i]]]
+    [check [[p ptr] [c u64] [i u64] [v u32]] [
+      [width [[w u64]] [call utf8_width] [v]]
+      [scalar [[ok bool]] [lt] [[u64 '0'] w]]
+    ] [test if ok [space [p c i v w]] [bad_value [i]]]]
+    [bad_value [[i u64]] [] [malformed ret [[u16 '4'] i]]]
+    [space [[p ptr] [c u64] [i u64] [v u32] [w u64]] [
+      [available [[room u64]] [sub] [c i]]
+      [fit [[ok bool]] [le] [w room]]
+    ] [size if ok [ready [p i v w]] [short [i]]]]
+    [short [[i u64]] [] [full ret [[u16 '2'] i]]]
+    [ready [[p ptr] [i u64] [v u32] [w u64]] [
+      [end [[j u64]] [add] [i w]]
+      [ascii [[one bool]] [eq] [w [u64 '1']]]
+    ] [single if one [head [p i j v]] [multi [p i j v w]]]]
+    [multi [[p ptr] [i u64] [end u64] [v u32] [w u64]] [
+      [short [[two bool]] [eq] [w [u64 '2']]]
+      [bmp [[three bool]] [eq] [w [u64 '3']]]
+      [long_mask [[m u32]] [select] [three [u32 '224'] [u32 '240']]]
+      [lead_mask [[mask u32]] [select] [two [u32 '192'] m]]
+      [first [[j u64]] [sub] [end [u64 '1']]]
+    ] [start go [loop [p i end v mask j]]]]
+    [loop [[p ptr] [i u64] [end u64] [v u32] [mask u32] [k u64]] [
+      [payload [[x u32]] [and] [v [u32 '63']]]
+      [prefix [[b u32]] [or] [x [u32 '128']]]
+      [continuation [] [call utf8_store] [p k b]]
+      [advance [[h u32]] [lsr] [v [u8 '6']]]
+      [previous [[j u64]] [sub] [k [u64 '1']]]
+      [last [[stop bool]] [eq] [j i]]
+    ] [repeat if stop [lead [p i end h mask]] [loop [p i end h mask j]]]]
+    [lead [[p ptr] [i u64] [end u64] [h u32] [mask u32]] [
+      [lead_bits [[b u32]] [or] [mask h]]
+    ] [emit go [head [p i end b]]]]
+    [head [[p ptr] [i u64] [end u64] [b u32]] [
+      [write [] [call utf8_store] [p i b]]
+    ] [done ret [[u16 '0'] end]]]
+  ]]
+])

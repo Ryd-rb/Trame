@@ -92,7 +92,7 @@
   ]]
   [fn v_programs_campaign_log b [file:m] [
     [let lower [t_ascii_lower file]]
-    [let prefixes [v_words 'build- repeat- packet. program-part- public-reading. public-closure. projection. view-']]
+    [let prefixes [v_words 'build- repeat- packet. program-part- public-reading. public-closure. projection. view- select-']]
     [for i 0 [len prefixes] [
       [if [t_first lower [getm prefixes i]] [[return +]]]
     ]]
@@ -237,6 +237,9 @@
     [test_denied errors 'uppercase Programs pin' 'lowercase SHA256']
     [attempt [v_programs_match good v_bad_pin] errors]
     [test_denied errors 'changed Programs evidence' 'dependency or evidence changed']
+    [test_true [v_programs_campaign_log 'select-price-plan.stdout'] 'library selection evidence retained']
+    [test_true [v_programs_campaign_log 'select-denied.stderr'] 'library refusal evidence retained']
+    [test_true [not [v_programs_campaign_log 'installed-focus-plan.stdout']] 'separate installed selector']
     [test_true [v_programs_later 'logs/install-client-launch.end' 1] 'separate installation log']
     [let installs [v_words 'fresh-feedback fresh-transport reject-review-editor reject-review-plain reject-review-service reject-template reject-truncated']]
     [for i 0 [len installs] [

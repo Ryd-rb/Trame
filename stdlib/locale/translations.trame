@@ -1,0 +1,121 @@
+!s1 (name CatalogSearch entry mo_translate decls [
+  [import mo_header procedure mo_header_contract]
+  [import mo_entry procedure mo_entry_contract]
+  [import mo_form procedure mo_form_contract]
+  [import compare_bytes procedure compare_bytes_contract]
+  [fn mo_payload [ptr u64 u64 u64 u64 bool u64] [u16 u64 u64] mo_payload_contract [
+    [entry [[p ptr] [n u64] [table u64] [count u64] [index u64] [little bool] [floor u64]] [
+      [descriptor [[s u16] [start u64] [end u64]] [call mo_entry] [p n table count index little]]
+      [valid [[good bool]] [eq] [s [u16 '0']]]
+      [offset [[beyond bool]] [le] [floor start]]
+      [permitted [[ok bool]] [and] [good beyond]]
+    ] [check_entry if ok [done [start end]] [malformed []]]]
+    [done [[start u64] [end u64]] [] [return_done ret [[u16 '0'] start end]]]
+    [malformed [] [] [return_malformed ret [[u16 '4'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn mo_validate [ptr u64 u64 u64] [u16 u64 u64] mo_validate_contract [
+    [entry [[p ptr] [n u64] [entries u64] [budget u64]] [
+      [header [[s u16] [count u64] [a u64] [b u64] [little bool]] [call mo_header] [p n]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [plan [p n entries budget count a b little]] [malformed []]]]
+    [plan [[p ptr] [n u64] [entries u64] [budget u64] [count u64] [a u64] [b u64] [little bool]] [
+      [rows [[fits bool]] [le] [count entries]]
+      [order_orig [[earlier bool]] [lt] [a b]]
+      [origin [[last_table u64]] [select] [earlier b a]]
+      [tables [[space u64]] [mul] [count [u64 '8']]]
+      [floor [[body u64]] [add] [last_table space]]
+    ] [check_plan if fits [loop [p n budget count a b little body [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]] [quota []]]]
+    [loop [[p ptr] [n u64] [budget u64] [count u64] [a u64] [b u64] [little bool] [body u64] [i u64] [used u64] [prev u64] [plen u64]] [
+      [more [[live bool]] [lt] [i count]]
+    ] [check_loop if live [original [p n budget count a b little body i used prev plen]] [done [count used]]]]
+    [original [[p ptr] [n u64] [budget u64] [count u64] [a u64] [b u64] [little bool] [body u64] [i u64] [used u64] [prev u64] [plen u64]] [
+      [left [[s u16] [lo u64] [hi u64]] [call mo_payload] [p n a count i little body]]
+      [found [[yes bool]] [eq] [s [u16 '0']]]
+    ] [check_original if yes [translation [p n budget count a b little body i used prev plen lo hi]] [malformed []]]]
+    [translation [[p ptr] [n u64] [budget u64] [count u64] [a u64] [b u64] [little bool] [body u64] [i u64] [used u64] [prev u64] [plen u64] [lo u64] [hi u64]] [
+      [right [[t u16] [start u64] [end u64]] [call mo_payload] [p n b count i little body]]
+      [located [[exists bool]] [eq] [t [u16 '0']]]
+    ] [check_translation if exists [charge [p n budget count a b little body i used prev plen lo hi start end]] [malformed []]]]
+    [charge [[p ptr] [n u64] [budget u64] [count u64] [a u64] [b u64] [little bool] [body u64] [i u64] [used u64] [prev u64] [plen u64] [lo u64] [hi u64] [start u64] [end u64]] [
+      [length [[x u64]] [sub] [hi lo]]
+      [size [[y u64]] [sub] [end start]]
+      [cost [[row u64]] [add] [x y]]
+      [room [[remaining u64]] [sub] [budget used]]
+      [limit [[enough bool]] [le] [row remaining]]
+    ] [check_charge if enough [key [p n budget count a b little body i used prev plen lo hi row]] [quota []]]]
+    [key [[p ptr] [n u64] [budget u64] [count u64] [a u64] [b u64] [little bool] [body u64] [i u64] [used u64] [prev u64] [plen u64] [lo u64] [hi u64] [row u64]] [
+      [span [[s u16] [start u64] [end u64]] [call mo_form] [p n lo hi [u64 '0']]]
+      [width [[len u64]] [sub] [end start]]
+      [total [[value u64]] [add] [used row]]
+      [first [[initial bool]] [eq] [i [u64 '0']]]
+    ] [check_key if initial [advance [p n budget count a b little body i value start len]] [compare [p n budget count a b little body i value prev plen start len]]]]
+    [compare [[p ptr] [n u64] [budget u64] [count u64] [a u64] [b u64] [little bool] [body u64] [i u64] [value u64] [prev u64] [plen u64] [start u64] [len u64]] [
+      [earlier [[pd i128]] [cast i128] [prev]]
+      [current [[cd i128]] [cast i128] [start]]
+      [prior [[x ptr]] [off] [p pd]]
+      [now [[y ptr]] [off] [p cd]]
+      [ordering [[ord i64] [common u64]] [call compare_bytes] [x plen y len]]
+      [sorted [[strict bool]] [lt] [ord [i64 '0']]]
+    ] [check_compare if strict [advance [p n budget count a b little body i value start len]] [malformed []]]]
+    [advance [[p ptr] [n u64] [budget u64] [count u64] [a u64] [b u64] [little bool] [body u64] [i u64] [value u64] [start u64] [len u64]] [
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [to_advance go [loop [p n budget count a b little body j value start len]]]]
+    [done [[count u64] [used u64]] [] [return_done ret [[u16 '0'] count used]]]
+    [quota [] [] [return_quota ret [[u16 '7'] [u64 '0'] [u64 '0']]]]
+    [malformed [] [] [return_malformed ret [[u16 '4'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn mo_lookup [ptr u64 ptr u64 u64] [u16 u64 u64] mo_lookup_contract [
+    [entry [[p ptr] [n u64] [key ptr] [k u64] [form u64]] [
+      [header [[s u16] [count u64] [a u64] [b u64] [little bool]] [call mo_header] [p n]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+      [order_orig [[earlier bool]] [lt] [a b]]
+      [origin [[last_table u64]] [select] [earlier b a]]
+      [tables [[space u64]] [mul] [count [u64 '8']]]
+      [floor [[body u64]] [add] [last_table space]]
+    ] [check_entry if ok [search [p n key k form count a b little body [u64 '0'] count]] [malformed []]]]
+    [search [[p ptr] [n u64] [key ptr] [k u64] [form u64] [count u64] [a u64] [b u64] [little bool] [body u64] [lo u64] [hi u64]] [
+      [active [[more bool]] [lt] [lo hi]]
+    ] [check_search if more [probe [p n key k form count a b little body lo hi]] [absent []]]]
+    [probe [[p ptr] [n u64] [key ptr] [k u64] [form u64] [count u64] [a u64] [b u64] [little bool] [body u64] [lo u64] [hi u64]] [
+      [sum [[both u64]] [add] [lo hi]]
+      [half [[mid u64]] [lsr] [both [u8 '1']]]
+      [descriptor [[s u16] [left u64] [right u64]] [call mo_payload] [p n a count mid little body]]
+      [found [[yes bool]] [eq] [s [u16 '0']]]
+    ] [check_probe if yes [compare [p n key k form count a b little body lo hi mid left right]] [malformed []]]]
+    [compare [[p ptr] [n u64] [key ptr] [k u64] [form u64] [count u64] [a u64] [b u64] [little bool] [body u64] [lo u64] [hi u64] [mid u64] [left u64] [right u64]] [
+      [span [[u u16] [start u64] [end u64]] [call mo_form] [p n left right [u64 '0']]]
+      [length [[width u64]] [sub] [end start]]
+      [offset [[d i128]] [cast i128] [start]]
+      [address [[name ptr]] [off] [p d]]
+      [lex [[order i64] [common u64]] [call compare_bytes] [name width key k]]
+      [match [[equal bool]] [eq] [order [i64 '0']]]
+    ] [check_compare if equal [translation [p n form count b little body mid]] [shrink [p n key k form count a b little body lo hi mid order]]]]
+    [shrink [[p ptr] [n u64] [key ptr] [k u64] [form u64] [count u64] [a u64] [b u64] [little bool] [body u64] [lo u64] [hi u64] [mid u64] [order i64]] [
+      [lower [[smaller bool]] [lt] [order [i64 '0']]]
+      [step [[next u64]] [add] [mid [u64 '1']]]
+      [begin [[i u64]] [select] [smaller next lo]]
+      [stop [[j u64]] [select] [smaller hi mid]]
+    ] [to_shrink go [search [p n key k form count a b little body i j]]]]
+    [translation [[p ptr] [n u64] [form u64] [count u64] [b u64] [little bool] [body u64] [mid u64]] [
+      [message [[s u16] [start u64] [end u64]] [call mo_payload] [p n b count mid little body]]
+      [located [[exists bool]] [eq] [s [u16 '0']]]
+    ] [check_translation if exists [choose [p n start end form]] [malformed []]]]
+    [choose [[p ptr] [n u64] [start u64] [end u64] [form u64]] [
+      [value [[t u16] [first u64] [last u64]] [call mo_form] [p n start end form]]
+      [success [[present bool]] [eq] [t [u16 '0']]]
+      [answer [[status u16]] [select] [present [u16 '0'] [u16 '2']]]
+    ] [return_choose ret [status first last]]]
+    [malformed [] [] [return_malformed ret [[u16 '4'] [u64 '0'] [u64 '0']]]]
+    [absent [] [] [return_absent ret [[u16 '1'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn mo_translate [ptr u64 ptr u64 u64 u64 u64] [u16 u64 u64] mo_translate_contract [
+    [entry [[p ptr] [n u64] [key ptr] [k u64] [form u64] [entries u64] [budget u64]] [
+      [check [[s u16] [rows u64] [total u64]] [call mo_validate] [p n entries budget]]
+      [accepted [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [query [p n key k form]] [refused [s]]]]
+    [query [[p ptr] [n u64] [key ptr] [k u64] [form u64]] [
+      [lookup [[t u16] [start u64] [end u64]] [call mo_lookup] [p n key k form]]
+    ] [return_query ret [t start end]]]
+    [refused [[s u16]] [] [return_refused ret [s [u64 '0'] [u64 '0']]]]
+  ]]
+])

@@ -1,0 +1,85 @@
+!s2 (name RecoveryLibraryHangulControls decls [
+ [fn r_hg_scalar b [x] [[return [both [le x 1114111] [not [both [ge x 55296] [le x 57343]]]]]]]
+ [fn r_hg_zero v [model:m status] [[for at 0 4 [[put64 model [mul at 8] 0]]] [put64 model 0 status] [ret]]]
+ [fn r_hg_split v [x model:m] [
+  [r_hg_zero model 3] [if [not [r_hg_scalar x]] [[ret]]] [put64 model 0 1]
+  [if [either [lt x 44032] [gt x 55203]] [[ret]]] [let index [sub x 44032]]
+  [put64 model 0 0] [put64 model 8 [add 4352 [div index 588]]]
+  [put64 model 16 [add 4449 [rem [div index 28] 21]]]
+  [put64 model 24 [select [eq [rem index 28] 0] 0 [add 4519 [rem index 28]]]] [ret]
+ ]]
+ [fn r_hg_make v [l v t model:m] [
+  [r_hg_zero model 3] [if [not [both [r_hg_scalar l] [both [r_hg_scalar v] [r_hg_scalar t]]]] [[ret]]]
+  [put64 model 0 1]
+  [if [not [both [both [ge l 4352] [le l 4370]] [both [ge v 4449] [le v 4469]]]] [[ret]]]
+  [if [not [either [eq t 0] [both [ge t 4520] [le t 4546]]]] [[ret]]]
+  [put64 model 0 0] [put64 model 8 [add 44032 [add [mul [add [mul [sub l 4352] 21] [sub v 4449]] 28] [select [eq t 0] 0 [sub t 4519]]]]] [ret]
+ ]]
+ [fn r_hg_join v [a b model:m] [
+  [r_hg_zero model 3] [if [not [both [r_hg_scalar a] [r_hg_scalar b]]] [[ret]]] [put64 model 0 1]
+  [if [both [both [ge a 4352] [le a 4370]] [both [ge b 4449] [le b 4469]]] [
+   [put64 model 0 0] [put64 model 8 [add 44032 [mul [add [mul [sub a 4352] 21] [sub b 4449]] 28]]] [ret]
+  ]]
+  [if [both [both [ge a 44032] [le a 55203]] [both [eq [rem [sub a 44032] 28] 0] [both [ge b 4520] [le b 4546]]]] [
+   [put64 model 0 0] [put64 model 8 [add a [sub b 4519]]]
+  ]] [ret]
+ ]]
+ [fn r_hg_split_case v [s:m x model:m] [
+  [r_hg_split x model] [r_l_in s 'hangul_split' '4' x 0 0 0 0 0 0 0]
+  [r_t_expect s 's444' [get64 model 0] [get64 model 8] [get64 model 16] [get64 model 24] nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_hg_make_case v [s:m l v t model:m] [
+  [r_hg_make l v t model] [r_l_in s 'hangul_make' '444' l v t 0 0 0 0 0]
+  [r_t_expect s 's4' [get64 model 0] [get64 model 8] 0 0 nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_hg_join_case v [s:m a b model:m] [
+  [r_hg_join a b model] [r_l_in s 'hangul_join' '44' a b 0 0 0 0 0 0]
+  [r_t_expect s 's4' [get64 model 0] [get64 model 8] 0 0 nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_hg_enumerate v [s:m] [
+  [let c [getm [getm s 0] 0]] [let syllable 44032]
+  [for leading 4352 4371 [[for vowel 4449 4470 [
+   [let lv syllable]
+   [r_l_in s 'hangul_join' '44' leading vowel 0 0 0 0 0 0]
+   [r_t_expect s 's4' 0 lv 0 0 nil 0 0 0] [r_t_noaccess s]
+   [for final_index 0 28 [
+    [let trailing [select [eq final_index 0] 0 [add 4519 final_index]]]
+    [r_l_in s 'hangul_split' '4' syllable 0 0 0 0 0 0 0]
+    [r_t_expect s 's444' 0 leading vowel trailing nil 0 0 0] [r_t_noaccess s]
+    [r_l_in s 'hangul_make' '444' leading vowel trailing 0 0 0 0 0]
+    [r_t_expect s 's4' 0 syllable 0 0 nil 0 0 0] [r_t_noaccess s]
+    [if [ne final_index 0] [
+     [r_l_in s 'hangul_join' '44' lv trailing 0 0 0 0 0 0]
+     [r_t_expect s 's4' 0 syllable 0 0 nil 0 0 0] [r_t_noaccess s]
+     [r_l_in s 'hangul_join' '44' syllable trailing 0 0 0 0 0 0]
+     [r_t_expect s 's4' 1 0 0 0 nil 0 0 0] [r_t_noaccess s]
+    ]]
+    [set syllable [add syllable 1]]
+   ]]
+  ]]]] [r_need c [eq syllable 55204] r_internal 0 syllable 'independent 19 by21 by28 enumeration did not cover exactly11172 syllables'] [ret]
+ ]]
+ [fn r_hg_edges v [s:m model:m] [
+  [let c [getm [getm s 0] 0]] [let values [r_l_list c '!1 [0 4351 4352 4370 4371 4448 4449 4469 4470 4519 4520 4546 4547 12593 12623 44031 44032 44033 55203 55204 55295 55296 57343 57344 64976 65535 1114111 1114112 4294967295]']]
+  [for ai 0 29 [
+   [let a [r_l_at values ai]] [r_hg_split_case s a model]
+   [for bi 0 29 [[r_hg_join_case s a [r_l_at values bi] model]]]
+  ]]
+  [let leading [r_l_list c '!1 [0 4351 4352 4370 4371 4449 55296 1114112]']]
+  [let vowels [r_l_list c '!1 [0 4352 4448 4449 4469 4470 57343 4294967295]']]
+  [let trailing [r_l_list c '!1 [0 4519 4520 4546 4547 4352 1114111 1114112]']]
+  [for li 0 8 [[for vi 0 8 [[for ti 0 8 [[r_hg_make_case s [r_l_at leading li] [r_l_at vowels vi] [r_l_at trailing ti] model]]]]]]]
+  [drop values] [drop leading] [drop vowels] [drop trailing] [ret]
+ ]]
+ [fn r_hg_model_controls v [c:m model:m] [
+  [r_hg_split 54491 model]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 8] 4369] [both [eq [get64 model 16] 4465] [eq [get64 model 24] 4534]]]] r_internal 0 0 'independent normative D4DB decomposition anchor differs']
+  [r_hg_make 4352 4449 4519 model] [r_need c [eq [get64 model 0] 1] r_internal 0 0 'independent sentinel trailing role must be unsupported']
+  [r_hg_join 0 55296 model] [r_need c [eq [get64 model 0] 3] r_internal 0 0 'independent invalid scalar precedes unsupported role'] [ret]
+ ]]
+ [fn r_library_hangul v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'text/hangul.trame\']']] [r_t_contracts owner] [r_a_standalone owner]
+  [let s [r_t_session owner 'text/hangul.trame']] [let model [r_alloc c 32]]
+  [r_hg_model_controls c model] [r_hg_enumerate s] [r_hg_edges s model]
+  [r_t_report owner 'hangul-controls'] [drop model] [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

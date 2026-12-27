@@ -1,0 +1,294 @@
+!s1 (name CompactScan entry trc_document decls [
+  [import trc_text procedure trc_text_contract]
+  [import trc_order procedure trc_order_contract]
+  [fn cs_byte [ptr u64] [u8] cs_byte_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[d i128]] [cast i128] [i]]
+      [locate [[addr ptr]] [off] [p d]]
+      [read [[x u8]] [load u8] [addr]]
+    ] [return_entry ret [x]]]
+  ]]
+  [fn cs_valid [u64 u64 u64] [bool] cs_valid_contract [
+    [entry [[n u64] [i u64] [cap u64]] [
+      [size [[fits bool]] [le] [n [u64 '4194304']]]
+      [depth [[stack bool]] [le] [cap [u64 '128']]]
+      [cursor [[range bool]] [le] [i n]]
+      [metadata [[access bool]] [and] [fits range]]
+      [valid [[ok bool]] [and] [access stack]]
+    ] [return_entry ret [ok]]]
+  ]]
+  [fn cs_addr [ptr u64] [ptr] cs_addr_contract [
+    [entry [[work ptr] [level u64]] [
+      [bytes [[size u64]] [mul] [level [u64 '8']]]
+      [extend [[d i128]] [cast i128] [size]]
+      [locate [[addr ptr]] [off] [work d]]
+    ] [return_entry ret [addr]]]
+  ]]
+  [fn cs_digit [u8] [bool] cs_digit_contract [
+    [entry [[c u8]] [
+      [zero [[low bool]] [le] [[u8 '48'] c]]
+      [nine [[high bool]] [le] [c [u8 '57']]]
+      [decimal [[ok bool]] [and] [low high]]
+    ] [return_entry ret [ok]]]
+  ]]
+  [fn trc_uint [ptr u64 u64] [u16 u64 u64] trc_uint_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [valid [[good bool]] [call cs_valid] [n i [u64 '0']]]
+    ] [check_entry if good [scan [p n i i [u64 '0']]] [refuse [[u16 '3']]]]]
+    [scan [[p ptr] [n u64] [start u64] [i u64] [value u64]] [
+      [bound [[more bool]] [lt] [i n]]
+    ] [check_scan if more [digit [p n start i value]] [finish [start i value]]]]
+    [digit [[p ptr] [n u64] [start u64] [i u64] [value u64]] [
+      [read [[c u8]] [call cs_byte] [p i]]
+      [class [[number bool]] [call cs_digit] [c]]
+    ] [check_digit if number [add [p n start i value c]] [finish [start i value]]]]
+    [add [[p ptr] [n u64] [start u64] [i u64] [value u64] [c u8]] [
+      [first [[prior bool]] [lt] [start i]]
+      [zero [[small bool]] [eq] [value [u64 '0']]]
+      [redundant [[extra bool]] [and] [prior small]]
+      [large [[high bool]] [lt] [[u64 '1844674407370955161'] value]]
+      [limit [[full bool]] [eq] [value [u64 '1844674407370955161']]]
+      [last [[above bool]] [lt] [[u8 '53'] c]]
+      [prefix [[exceeds bool]] [and] [full above]]
+      [overflow [[range bool]] [or] [exceeds high]]
+      [invalid [[fail bool]] [or] [extra range]]
+    ] [check_add if fail [refuse [[u16 '4']]] [accumulate [p n start i value c]]]]
+    [accumulate [[p ptr] [n u64] [start u64] [i u64] [value u64] [c u8]] [
+      [narrow [[digit u8]] [sub] [c [u8 '48']]]
+      [extend [[d u64]] [cast u64] [digit]]
+      [scale [[prefix u64]] [mul] [value [u64 '10']]]
+      [append [[x u64]] [add] [prefix d]]
+      [advance [[next u64]] [add] [i [u64 '1']]]
+    ] [to_accumulate go [scan [p n start next x]]]]
+    [finish [[start u64] [i u64] [value u64]] [
+      [accept [[any bool]] [lt] [start i]]
+    ] [check_finish if any [success [i value]] [refuse [[u16 '4']]]]]
+    [success [[i u64] [value u64]] [] [return_success ret [[u16 '0'] value i]]]
+    [refuse [[code u16]] [] [return_refuse ret [code [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn cs_head [ptr u64 u64] [u16 u64] cs_head_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [exists [[available bool]] [lt] [i n]]
+    ] [check_entry if available [classify [p n i]] [missing []]]]
+    [missing [] [] [return_missing ret [[u16 '7'] [u64 '0']]]]
+    [classify [[p ptr] [n u64] [i u64]] [
+      [fetch [[c u8]] [call cs_byte] [p i]]
+      [decimal [[is_number bool]] [call cs_digit] [c]]
+    ] [check_classify if is_number [integer [p n i]] [symbol [p n i c]]]]
+    [integer [[p ptr] [n u64] [i u64]] [
+      [parse [[s u16] [x u64] [end u64]] [call trc_uint] [p n i]]
+      [fits [[valid bool]] [eq] [s [u16 '0']]]
+      [number [[kind u16]] [select] [valid [u16 '3'] [u16 '7']]]
+    ] [return_integer ret [kind end]]]
+    [symbol [[p ptr] [n u64] [i u64] [c u8]] [
+      [null [[nil bool]] [eq] [c [u8 '126']]]
+      [false [[neg bool]] [eq] [c [u8 '45']]]
+      [true [[pos bool]] [eq] [c [u8 '43']]]
+      [array [[seq bool]] [eq] [c [u8 '91']]]
+      [map [[obj bool]] [eq] [c [u8 '40']]]
+      [zero [[a u16]] [select] [nil [u16 '0'] [u16 '4']]]
+      [one [[b u16]] [select] [neg [u16 '1'] a]]
+      [two [[d u16]] [select] [pos [u16 '2'] b]]
+      [list [[f u16]] [select] [seq [u16 '5'] d]]
+      [record [[kind u16]] [select] [obj [u16 '6'] f]]
+      [text [[string bool]] [eq] [kind [u16 '4']]]
+    ] [check_symbol if string [word [p n i]] [simple [kind i]]]]
+    [simple [[kind u16] [i u64]] [
+      [skip [[next u64]] [add] [i [u64 '1']]]
+    ] [return_simple ret [kind next]]]
+    [word [[p ptr] [n u64] [i u64]] [
+      [read [[state u16] [next u64] [len u64] [exact bool]] [call trc_text] [p n i]]
+      [string [[type u16]] [select] [exact [u16 '4'] [u16 '7']]]
+    ] [return_word ret [type next]]]
+  ]]
+  [fn cs_key [ptr u64 u64 u64] [u64] cs_key_contract [
+    [entry [[p ptr] [n u64] [i u64] [prior u64]] [
+      [read [[s u16] [end u64] [size u64] [canonical bool]] [call trc_text] [p n i]]
+      [after [[room bool]] [lt] [end n]]
+      [valid [[ok bool]] [and] [canonical room]]
+    ] [check_entry if ok [separator [p n i prior end]] [invalid []]]]
+    [separator [[p ptr] [n u64] [i u64] [prior u64] [end u64]] [
+      [peek [[c u8]] [call cs_byte] [p end]]
+      [space [[good bool]] [eq] [c [u8 '32']]]
+      [advance [[next u64]] [add] [end [u64 '1']]]
+    ] [check_separator if good [check [p n i prior next]] [invalid []]]]
+    [check [[p ptr] [n u64] [i u64] [prior u64] [next u64]] [
+      [previous [[first bool]] [eq] [prior [u64 '1']]]
+    ] [check_check if first [accept [next]] [order [p n i prior next]]]]
+    [order [[p ptr] [n u64] [i u64] [prior u64] [next u64]] [
+      [offset [[earlier u64]] [sub] [prior [u64 '2']]]
+      [relation [[state u16] [cmp u16]] [call trc_order] [p n earlier p n i]]
+      [less [[increasing bool]] [eq] [cmp [u16 '1']]]
+    ] [check_order if increasing [accept [next]] [invalid []]]]
+    [accept [[next u64]] [] [return_accept ret [next]]]
+    [invalid [] [] [return_invalid ret [[u64 '0']]]]
+  ]]
+  [fn trc_span [ptr u64 u64 ptr u64] [u16 u16 u64 u64 u64] trc_span_contract [
+    [entry [[p ptr] [n u64] [i u64] [work ptr] [cap u64]] [
+      [shape [[valid bool]] [call cs_valid] [n i cap]]
+    ] [check_entry if valid [root [p n i work cap]] [reject [[u16 '3']]]]]
+    [root [[p ptr] [n u64] [i u64] [work ptr] [cap u64]] [
+      [first [[kind u16] [next u64]] [call cs_head] [p n i]]
+    ] [to_root go [node [p n work cap kind next [u64 '0'] [u64 '0'] [u64 '0'] kind]]]]
+    [node [[p ptr] [n u64] [work ptr] [cap u64] [root u16] [at u64] [level u64] [count u64] [peak u64] [kind u16]] [
+      [legal [[known bool]] [lt] [kind [u16 '7']]]
+    ] [check_node if known [value [p n work cap root at level count peak kind]] [reject [[u16 '4']]]]]
+    [value [[p ptr] [n u64] [work ptr] [cap u64] [root u16] [at u64] [level u64] [count u64] [peak u64] [kind u16]] [
+      [container [[group bool]] [le] [[u16 '5'] kind]]
+    ] [check_value if group [push [p n work cap root at level count peak kind]] [complete [p n work cap root at level count peak]]]]
+    [push [[p ptr] [n u64] [work ptr] [cap u64] [root u16] [at u64] [level u64] [count u64] [peak u64] [kind u16]] [
+      [capacity [[space bool]] [lt] [level cap]]
+      [depth [[over bool]] [eq] [level [u64 '128']]]
+      [reason [[code u16]] [select] [over [u16 '4'] [u16 '2']]]
+    ] [check_push if space [open [p n work cap root at level count peak kind]] [reject [code]]]]
+    [open [[p ptr] [n u64] [work ptr] [cap u64] [root u16] [at u64] [level u64] [count u64] [peak u64] [kind u16]] [
+      [record [[map bool]] [eq] [kind [u16 '6']]]
+      [initial [[state u64]] [select] [map [u64 '1'] [u64 '0']]]
+      [locate [[addr ptr]] [call cs_addr] [work level]]
+      [init [] [store u64] [addr state]]
+      [deeper [[depth u64]] [add] [level [u64 '1']]]
+      [maximum [[high bool]] [lt] [peak depth]]
+      [tallest [[most u64]] [select] [high depth peak]]
+    ] [to_open go [inside [p n work cap root at depth count most [bool -]]]]]
+    [complete [[p ptr] [n u64] [work ptr] [cap u64] [root u16] [at u64] [level u64] [count u64] [peak u64]] [
+      [parent [[any bool]] [lt] [[u64 '0'] level]]
+    ] [check_complete if any [child [p n work cap root at level count peak]] [done [root at count peak]]]]
+    [child [[p ptr] [n u64] [work ptr] [cap u64] [root u16] [at u64] [level u64] [count u64] [peak u64]] [
+      [outer [[immediate bool]] [eq] [level [u64 '1']]]
+      [include [[addend u64]] [select] [immediate [u64 '1'] [u64 '0']]]
+      [increase [[total u64]] [add] [count addend]]
+    ] [to_child go [inside [p n work cap root at level total peak [bool +]]]]]
+    [inside [[p ptr] [n u64] [work ptr] [cap u64] [root u16] [at u64] [level u64] [count u64] [peak u64] [between bool]] [
+      [exists [[available bool]] [lt] [at n]]
+    ] [check_inside if available [peek [p n work cap root at level count peak between]] [reject [[u16 '4']]]]]
+    [peek [[p ptr] [n u64] [work ptr] [cap u64] [root u16] [at u64] [level u64] [count u64] [peak u64] [between bool]] [
+      [index [[last u64]] [sub] [level [u64 '1']]]
+      [frame [[addr ptr]] [call cs_addr] [work last]]
+      [state [[stored u64]] [load u64] [addr]]
+      [type [[map bool]] [lt] [[u64 '0'] stored]]
+      [closing [[close u8]] [select] [map [u8 '41'] [u8 '93']]]
+      [token [[byte u8]] [call cs_byte] [p at]]
+      [same [[end bool]] [eq] [byte close]]
+      [step [[next u64]] [add] [at [u64 '1']]]
+    ] [check_peek if end [complete [p n work cap root next last count peak]] [slot [p n work cap root at level count peak between addr stored byte]]]]
+    [slot [[p ptr] [n u64] [work ptr] [cap u64] [root u16] [at u64] [level u64] [count u64] [peak u64] [between bool] [addr ptr] [stored u64] [byte u8]] [
+      [space [[gap bool]] [eq] [byte [u8 '32']]]
+      [layout [[correct bool]] [eq] [gap between]]
+      [skip [[offset u64]] [select] [gap [u64 '1'] [u64 '0']]]
+      [position [[start u64]] [add] [at offset]]
+    ] [check_slot if correct [item [p n work cap root start level count peak addr stored]] [reject [[u16 '4']]]]]
+    [item [[p ptr] [n u64] [work ptr] [cap u64] [root u16] [start u64] [level u64] [count u64] [peak u64] [addr ptr] [stored u64]] [
+      [keyed [[map bool]] [lt] [[u64 '0'] stored]]
+    ] [check_item if map [key [p n work cap root start level count peak addr stored]] [read [p n work cap root start level count peak]]]]
+    [key [[p ptr] [n u64] [work ptr] [cap u64] [root u16] [start u64] [level u64] [count u64] [peak u64] [addr ptr] [stored u64]] [
+      [field [[after u64]] [call cs_key] [p n start stored]]
+      [present [[nonzero bool]] [lt] [[u64 '0'] after]]
+    ] [check_key if nonzero [remember [p n work cap root after level count peak addr start]] [reject [[u16 '4']]]]]
+    [remember [[p ptr] [n u64] [work ptr] [cap u64] [root u16] [at u64] [level u64] [count u64] [peak u64] [addr ptr] [start u64]] [
+      [encode [[value u64]] [add] [start [u64 '2']]]
+      [save [] [store u64] [addr value]]
+    ] [to_remember go [read [p n work cap root at level count peak]]]]
+    [read [[p ptr] [n u64] [work ptr] [cap u64] [root u16] [i u64] [level u64] [count u64] [peak u64]] [
+      [fetch [[kind u16] [next u64]] [call cs_head] [p n i]]
+    ] [to_read go [node [p n work cap root next level count peak kind]]]]
+    [done [[root u16] [at u64] [count u64] [peak u64]] [] [return_done ret [[u16 '0'] root at count peak]]]
+    [reject [[code u16]] [] [return_reject ret [code [u16 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn trc_document [ptr u64 ptr u64] [u16 u16 u64 u64] trc_document_contract [
+    [entry [[p ptr] [n u64] [work ptr] [cap u64]] [
+      [shape [[valid bool]] [call cs_valid] [n [u64 '0'] cap]]
+    ] [check_entry if valid [size [p n work cap]] [reject [[u16 '3']]]]]
+    [size [[p ptr] [n u64] [work ptr] [cap u64]] [
+      [enough [[header bool]] [le] [[u64 '3'] n]]
+    ] [check_size if header [magic [p n work cap]] [reject [[u16 '4']]]]]
+    [magic [[p ptr] [n u64] [work ptr] [cap u64]] [
+      [first [[x u8]] [call cs_byte] [p [u64 '0']]]
+      [second [[y u8]] [call cs_byte] [p [u64 '1']]]
+      [third [[z u8]] [call cs_byte] [p [u64 '2']]]
+      [bang [[a bool]] [eq] [x [u8 '33']]]
+      [one [[b bool]] [eq] [y [u8 '49']]]
+      [space [[c bool]] [eq] [z [u8 '32']]]
+      [version [[known bool]] [and] [a b]]
+      [record [[ok bool]] [and] [known c]]
+    ] [check_magic if ok [read [p n work cap]] [reject [[u16 '4']]]]]
+    [read [[p ptr] [n u64] [work ptr] [cap u64]] [
+      [parse [[state u16] [kind u16] [end u64] [count u64] [peak u64]] [call trc_span] [p n [u64 '3'] work cap]]
+      [entire [[complete bool]] [eq] [end n]]
+      [success [[done bool]] [eq] [state [u16 '0']]]
+      [verify [[pass bool]] [and] [complete done]]
+      [status [[code u16]] [select] [done [u16 '4'] state]]
+    ] [check_read if pass [accepted [kind count peak]] [reject [code]]]]
+    [accepted [[kind u16] [count u64] [peak u64]] [] [return_accepted ret [[u16 '0'] kind count peak]]]
+    [reject [[code u16]] [] [return_reject ret [code [u16 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn cs_equal [ptr u64 u64 ptr u64] [bool] cs_equal_contract [
+    [entry [[p ptr] [i u64] [end u64] [q ptr] [n u64]] [
+      [length [[size u64]] [sub] [end i]]
+      [fit [[same bool]] [eq] [size n]]
+    ] [check_entry if same [loop [p i q n [u64 '0']]] [unequal []]]]
+    [loop [[p ptr] [i u64] [q ptr] [n u64] [at u64]] [
+      [remain [[more bool]] [lt] [at n]]
+    ] [check_loop if more [next [p i q n at]] [equal []]]]
+    [next [[p ptr] [i u64] [q ptr] [n u64] [at u64]] [
+      [read_a [[a u8]] [call cs_byte] [p i]]
+      [read_b [[b u8]] [call cs_byte] [q at]]
+      [compare [[match bool]] [eq] [a b]]
+      [left [[j u64]] [add] [i [u64 '1']]]
+      [right [[k u64]] [add] [at [u64 '1']]]
+    ] [check_next if match [loop [p j q n k]] [unequal []]]]
+    [equal [] [] [return_equal ret [[bool +]]]]
+    [unequal [] [] [return_unequal ret [[bool -]]]]
+  ]]
+  [fn cs_select [ptr u64 u64 ptr u64 u16 ptr u64] [u16 u64 u64] cs_select_contract [
+    [entry [[p ptr] [n u64] [i u64] [work ptr] [cap u64] [type u16] [q ptr] [m u64]] [
+      [scan [[status u16] [kind u16] [end u64] [count u64] [peak u64]] [call trc_span] [p n i work cap]]
+      [complete [[ok bool]] [eq] [status [u16 '0']]]
+      [type_error [[right bool]] [eq] [kind type]]
+      [allow [[valid bool]] [and] [ok right]]
+      [priority [[code u16]] [select] [ok [u16 '4'] status]]
+    ] [check_entry if valid [begin [p n i work cap type q m count]] [reject [code]]]]
+    [begin [[p ptr] [n u64] [i u64] [work ptr] [cap u64] [type u16] [q ptr] [m u64] [count u64]] [
+      [start [[first u64]] [add] [i [u64 '1']]]
+    ] [to_begin go [loop [p n first work cap type q m count [u64 '0']]]]]
+    [loop [[p ptr] [n u64] [i u64] [work ptr] [cap u64] [type u16] [q ptr] [m u64] [count u64] [index u64]] [
+      [remaining [[more bool]] [lt] [index count]]
+    ] [check_loop if more [choose [p n i work cap type q m count index]] [reject [[u16 '1']]]]]
+    [choose [[p ptr] [n u64] [i u64] [work ptr] [cap u64] [type u16] [q ptr] [m u64] [count u64] [index u64]] [
+      [array [[by_index bool]] [eq] [type [u16 '5']]]
+      [equal [[same bool]] [eq] [m index]]
+    ] [check_choose if by_index [item [p n i work cap type q m count index same]] [field [p n i work cap type q m count index]]]]
+    [field [[p ptr] [n u64] [i u64] [work ptr] [cap u64] [type u16] [q ptr] [m u64] [count u64] [index u64]] [
+      [key [[s u16] [next u64] [len u64] [exact bool]] [call trc_text] [p n i]]
+      [compare [[hit bool]] [call cs_equal] [p i next q m]]
+      [value [[pos u64]] [add] [next [u64 '1']]]
+    ] [to_field go [item [p n pos work cap type q m count index hit]]]]
+    [item [[p ptr] [n u64] [i u64] [work ptr] [cap u64] [type u16] [q ptr] [m u64] [count u64] [index u64] [hit bool]] [
+      [child [[s u16] [kind u16] [end u64] [items u64] [depth u64]] [call trc_span] [p n i work cap]]
+      [advance [[next u64]] [add] [end [u64 '1']]]
+      [step [[k u64]] [add] [index [u64 '1']]]
+    ] [check_item if hit [found [i end]] [loop [p n next work cap type q m count k]]]]
+    [found [[start u64] [end u64]] [] [return_found ret [[u16 '0'] start end]]]
+    [reject [[code u16]] [] [return_reject ret [code [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn trc_at [ptr u64 u64 ptr u64 u64] [u16 u64 u64] trc_at_contract [
+    [entry [[p ptr] [n u64] [i u64] [work ptr] [cap u64] [index u64]] [
+      [select [[s u16] [start u64] [end u64]] [call cs_select] [p n i work cap [u16 '5'] p index]]
+    ] [return_entry ret [s start end]]]
+  ]]
+  [fn trc_field [ptr u64 u64 ptr u64 ptr u64] [u16 u64 u64] trc_field_contract [
+    [entry [[p ptr] [n u64] [i u64] [work ptr] [cap u64] [q ptr] [m u64]] [
+      [shape [[valid bool]] [call cs_valid] [n i cap]]
+      [bound [[fits bool]] [le] [m [u64 '4194304']]]
+      [input [[ok bool]] [and] [valid fits]]
+    ] [check_entry if ok [key [p n i work cap q m]] [reject [[u16 '3']]]]]
+    [key [[p ptr] [n u64] [i u64] [work ptr] [cap u64] [q ptr] [m u64]] [
+      [token [[state u16] [next u64] [size u64] [canonical bool]] [call trc_text] [q m [u64 '0']]]
+      [complete [[entire bool]] [eq] [next m]]
+      [legal [[good bool]] [and] [entire canonical]]
+    ] [check_key if good [search [p n i work cap q m]] [reject [[u16 '4']]]]]
+    [search [[p ptr] [n u64] [i u64] [work ptr] [cap u64] [q ptr] [m u64]] [
+      [find [[s u16] [start u64] [end u64]] [call cs_select] [p n i work cap [u16 '6'] q m]]
+    ] [return_search ret [s start end]]]
+    [reject [[code u16]] [] [return_reject ret [code [u64 '0'] [u64 '0']]]]
+  ]]
+])

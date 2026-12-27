@@ -1,0 +1,272 @@
+!s2 (name RecoveryLibraryOccurrencesControls decls [
+ [fn r_oc_shape b [n lo hi m op] [
+  [return [both [le n 0x1fffffffffffffff] [both [le lo hi] [both [le hi n] [either [ne op 3] [le m 0x1fffffffffffffff]]]]]]
+ ]]
+ [fn r_oc_equal b [values:m at needle:m m] [
+  [for j 0 m [[if [ne [r_l_at values [add at j]] [r_l_at needle j]] [[return -]]]]] [return +]
+ ]]
+ [fn r_oc_model v [values:m n lo hi op x k needle:m m flag:b model:m] [
+  [for at 0 7 [[put64 model [mul at 8] 0]]] [put64 model 0 3]
+  [if [not [r_oc_shape n lo hi m op]] [[ret]]] [put64 model 0 0]
+  [if [eq op 3] [
+   [put64 model 8 hi] [put64 model 16 hi]
+   [if [eq m 0] [[put64 model 8 lo] [put64 model 24 [add [sub hi lo] 1]] [ret]]]
+   [if [gt m [sub hi lo]] [[ret]]]
+   [put64 model 32 lo] [put64 model 40 hi] [put64 model 48 1]
+   [let at lo] [let count 0]
+   [while [le m [sub hi at]] [
+    [if [r_oc_equal values at needle m] [
+     [if [eq count 0] [[put64 model 8 at]]] [put64 model 16 at] [set count [add count 1]]
+     [set at [add at [select flag 1 m]]]
+    ] [[set at [add at 1]]]]
+   ]] [put64 model 24 count] [ret]
+  ]]
+  [if [eq op 1] [
+   [if [eq lo hi] [[ret]]]
+   [put64 model 32 lo] [put64 model 40 hi]
+   [let count 0] [for at lo hi [[if [eq [r_l_at values at] x] [[set count [add count 1]]]]]]
+   [put64 model 8 count] [ret]
+  ]]
+  [put64 model 16 hi]
+  [if [eq op 2] [
+   [if [eq k 0] [[put64 model 8 1] [put64 model 16 lo] [ret]]]
+   [if [gt k [sub hi lo]] [[ret]]]
+   [put64 model 32 lo] [put64 model 40 hi]
+   [let run 0]
+   [for at lo hi [
+    [if [eq [r_l_at values at] x] [[set run [add run 1]]] [[set run 0]]]
+    [if [eq run k] [[put64 model 8 1] [put64 model 16 [sub [add at 1] k]] [put64 model 40 [add at 1]] [ret]]]
+   ]] [ret]
+  ]]
+  [if [eq lo hi] [[ret]]]
+  [put64 model 32 lo] [put64 model 40 hi]
+  [if flag [
+   [let at hi]
+   [while [gt at lo] [
+    [set at [sub at 1]]
+    [if [eq [r_l_at values at] x] [[put64 model 8 1] [put64 model 16 at] [put64 model 32 at] [ret]]]
+   ]]
+  ] [
+   [for at lo hi [[if [eq [r_l_at values at] x] [[put64 model 8 1] [put64 model 16 at] [put64 model 40 [add at 1]] [ret]]]]]
+  ]] [ret]
+ ]]
+ [fn r_oc_align v [s:m p] [
+  [put64 [getm [r_l_region s p] 2] 32 8] [put64 [getm [getm [r_l_region s p] 3] 0] 0 8] [ret]
+ ]]
+ [fn r_oc_mark v [s:m p word] [
+  [for byte 0 8 [[put8 [getm [r_l_region s p] 1] [add [mul [add word 1] 8] byte] 1]]] [ret]
+ ]]
+ [fn r_oc_prepare v [s:m p q values:m needle:m m alias model:m layout:m] [
+  [let lo [get64 model 32]] [let hi [get64 model 40]] [let active [ne [get64 model 48] 0]] [let span hi]
+  [if [both active [ne alias r_none]] [[set span [r_max span [add alias m]]]]]
+  [for at 0 span [[put64 layout [mul at 8] 0xa19e2d3c4b5a6978]]]
+  [for at lo hi [[put64 layout [mul at 8] [r_l_at values at]]]]
+  [if [both active [ne alias r_none]] [[for j 0 m [[put64 layout [mul [add alias j] 8] [r_l_at needle j]]]]]]
+  [r_a_load s p layout span] [r_oc_align s p]
+  [for at 8 [add [mul span 8] 8] [[put8 [getm [r_l_region s p] 1] at 0]]]
+  [for at lo hi [[r_oc_mark s p at]]]
+  [if [both active [ne alias r_none]] [[for j 0 m [[r_oc_mark s p [add alias j]]]]]]
+  [r_library_range_grant s p 0 [mul span 8] [ne span 0] -]
+  [r_a_load s q needle [select [both active [eq alias r_none]] m 0]] [r_oc_align s q] [r_l_access s q [both active [eq alias r_none]] -] [ret]
+ ]]
+ [fn r_oc_args v [s:m p q n lo hi op x k m flag:b alias] [
+  [if [eq op 0] [[r_l_in s 'find_word_u64' 'puuuub' p n lo hi x [r_l_b flag] 0 0]]]
+  [if [eq op 1] [[r_l_in s 'count_word_u64' 'puuuu' p n lo hi x 0 0 0]]]
+  [if [eq op 2] [[r_l_in s 'search_n_u64' 'puuuuu' p n lo hi x k 0 0]]]
+  [if [eq op 3] [
+   [r_l_in s 'match_words_u64' 'puuupub' p n lo hi [select [eq alias r_none] q p] m [r_l_b flag] 0]
+   [put64 [getm s 4] 64 [add 8 [mul [select [eq alias r_none] 0 alias] 8]]]
+  ]] [ret]
+ ]]
+ [fn r_oc_observe v [s:m op model:m] [
+  [let before [r_l_snapshot s]] [r_l_run s]
+  [r_l_tuple s [select [eq op 3] 'suuu' [select [eq op 1] 'su' 'sbu']] [get64 model 0] [get64 model 8] [get64 model 16] [get64 model 24] 0 0]
+  [r_l_need s [eq [get64 [getm s 3] 40] 0] 0 'occurrence search stored caller memory']
+  [r_l_unchanged s before] [r_l_snapshot_drop before] [ret]
+ ]]
+ [fn r_oc_case v [s:m p q values:m n lo hi op x k needle:m m flag:b alias model:m layout:m] [
+  [r_oc_model values n lo hi op x k needle m flag model]
+  [r_oc_prepare s p q values needle m alias model layout]
+  [r_oc_args s p q n lo hi op x k m flag alias]
+  [let caught [r_refs [getm [getm s 0] 0] 1]] [attempt [r_oc_observe s op model] caught]
+  [if [ne [getm caught 0] nil] [[r_library_codec_diagnostic s] [let problem [getm caught 0]] [drop caught] [raise problem]]] [drop caught]
+  [if [both [eq [get64 model 40] 0] [eq [get64 model 48] 0]] [[r_t_noaccess s]]] [ret]
+ ]]
+
+ [fn r_oc_controls v [s:m] [
+  [let c [getm [getm s 0] 0]] [let p [r_l_words s 256 + 0]] [let q [r_l_words s 256 + 0]]
+  [let values [r_alloc c 2048]] [let needle [r_alloc c 2048]] [let model [r_alloc c 56]] [let layout [r_alloc c 2048]]
+  [let xs [r_l_list c '!1 [0 18446744073709551615 1]']] [let combinations 1]
+  [for n 0 6 [
+   [for code 0 combinations [
+    [for row 0 n [[put64 values [mul row 8] [select [eq [and [lsr code row] 1] 0] 0 r_none]]]]
+    [for lo 0 [add n 1] [[for hi lo [add n 1] [[for xi 0 3 [
+     [let x [r_l_at xs xi]]
+     [r_oc_case s p q values n lo hi 0 x 0 needle 0 - r_none model layout]
+     [r_oc_case s p q values n lo hi 0 x 0 needle 0 + r_none model layout]
+     [r_oc_case s p q values n lo hi 1 x 0 needle 0 - r_none model layout]
+     [for ki 0 6 [
+      [let k [select [eq ki 0] 0 [select [eq ki 1] 1 [select [eq ki 2] 2 [select [eq ki 3] [sub hi lo] [select [eq ki 4] [add [sub hi lo] 1] r_none]]]]]]
+      [r_oc_case s p q values n lo hi 2 x k needle 0 - r_none model layout]
+     ]]
+    ]]]]]]
+    [let other_count 1]
+    [for m 0 4 [
+     [for other 0 other_count [
+      [for row 0 m [[put64 needle [mul row 8] [select [eq [and [lsr other row] 1] 0] 0 r_none]]]]
+      [for cut 0 4 [
+       [let lo [select [eq cut 2] [select [eq n 0] 0 1] [select [eq cut 3] [div n 2] 0]]]
+       [let hi [select [eq cut 1] [select [eq n 0] 0 [sub n 1]] [select [eq cut 3] lo n]]]
+       [for policy 0 2 [[r_oc_case s p q values n lo hi 3 0 0 needle m [ne policy 0] r_none model layout]]]
+      ]]
+     ]] [set other_count [mul other_count 2]]
+    ]]
+   ]] [set combinations [mul combinations 2]]
+  ]]
+  [r_oc_long s p q values needle model layout] [r_oc_metadata s p q values needle model layout] [r_oc_faults s p q values needle model layout]
+  [drop xs] [drop values] [drop needle] [drop model] [drop layout] [ret]
+ ]]
+ [fn r_oc_pattern v [values:m n pattern] [
+  [for row 0 n [
+   [let value 7]
+   [if [eq pattern 1] [[set value [select [eq [rem row 2] 0] 0 r_none]]]]
+   [if [either [eq pattern 2] [eq pattern 3]] [[set value [select [both [eq pattern 2] [eq [add row 1] n]] r_none 0]]]]
+   [if [either [eq pattern 4] [eq pattern 7]] [[set value [rem [add [mul row 73] 19] 17]]]]
+   [if [eq pattern 5] [[set value [select [eq [rem row 4] 0] 9223372036854775808 [select [eq [rem row 4] 1] 18446744073709551614 [select [eq [rem row 4] 2] 0 r_none]]]]]]
+   [if [eq pattern 6] [[set value r_none]]]
+   [put64 values [mul row 8] value]
+  ]] [ret]
+ ]]
+ [fn r_oc_long v [s:m p q values:m needle:m model:m layout:m] [
+  [let c [getm [getm s 0] 0]] [let lengths [r_l_list c '!1 [0 1 2 3 7 31 64 129]']]
+  [for pattern 0 8 [
+   [r_oc_pattern values 128 pattern]
+   [for mi 0 8 [
+    [let m [r_l_at lengths mi]]
+    [for row 0 m [
+     [let value 7]
+     [if [eq pattern 1] [[set value [select [eq [rem row 2] 0] 0 r_none]]]]
+     [if [either [eq pattern 2] [eq pattern 3]] [[set value [select [eq [add row 1] m] [select [eq pattern 2] r_none 1] 0]]]]
+     [if [either [eq pattern 4] [eq pattern 7]] [[set value [rem [add [mul [add row 30] 73] 19] 17]]]]
+     [if [eq pattern 5] [[set value [select [eq [rem row 4] 0] 9223372036854775808 [select [eq [rem row 4] 1] 18446744073709551614 [select [eq [rem row 4] 2] 0 r_none]]]]]]
+     [if [eq pattern 6] [[set value r_none]]]
+     [put64 needle [mul row 8] value]
+    ]]
+    [for policy 0 2 [[r_oc_case s p q values 128 [select [eq pattern 7] 3 0] [select [eq pattern 7] 125 128] 3 0 0 needle m [ne policy 0] r_none model layout]]]
+   ]]
+  ]]
+  [r_oc_pattern values 128 4]
+  [for alias_case 0 3 [
+   [let alias [select [eq alias_case 0] 0 [select [eq alias_case 1] 4 120]]]
+   [copy needle 0 values [mul alias 8] 56]
+   [for policy 0 2 [[r_oc_case s p q values 128 8 120 3 0 0 needle 7 [ne policy 0] alias model layout]]]
+  ]]
+  [copy needle 0 values 0 24] [for policy 0 2 [[r_oc_case s p q values 128 0 128 3 0 0 needle 3 [ne policy 0] 0 model layout]]]
+  [drop lengths] [ret]
+ ]]
+
+ [fn r_oc_metadata v [s:m p q values:m needle:m model:m layout:m] [
+  [let c [getm [getm s 0] 0]] [let ns [r_l_list c '!1 [0 1 2305843009213693950 2305843009213693951 2305843009213693952 18446744073709551615]']]
+  [let ms [r_l_list c '!1 [0 1 2305843009213693951 2305843009213693952 18446744073709551615]']]
+  [for ni 0 6 [
+   [let n [r_l_at ns ni]]
+   [for edge 0 2 [
+    [let at [select [eq edge 0] 0 n]]
+    [for flag_case 0 2 [
+     [r_oc_case s p q values n at at 0 r_none 0 needle 0 [ne flag_case 0] r_none model layout]
+     [r_oc_case s p q values n at at 1 r_none 0 needle 0 - r_none model layout]
+     [r_oc_case s p q values n at at 2 r_none 0 needle 0 - r_none model layout]
+     [r_oc_case s p q values n at at 2 r_none r_none needle 0 - r_none model layout]
+     [for mi 0 5 [[r_oc_case s p q values n at at 3 0 0 needle [r_l_at ms mi] [ne flag_case 0] r_none model layout]]]
+    ]]
+   ]]
+   [r_oc_case s p q values n 0 n 2 0 0 needle 0 - r_none model layout]
+   [r_oc_case s p q values n 0 n 2 0 r_none needle 0 - r_none model layout]
+   [for flag_case 0 2 [
+    [r_oc_case s p q values n 0 n 3 0 0 needle 0 [ne flag_case 0] r_none model layout]
+    [r_oc_case s p q values n 0 n 3 0 0 needle 0x2000000000000000 [ne flag_case 0] r_none model layout]
+    [r_oc_case s p q values n 0 n 3 0 0 needle r_none [ne flag_case 0] r_none model layout]
+    [if [lt n 0x1fffffffffffffff] [[r_oc_case s p q values n 0 n 3 0 0 needle [add n 1] [ne flag_case 0] r_none model layout]]]
+   ]]
+   [for op 0 4 [
+    [r_oc_case s p q values n 1 0 op 0 0 needle 0 - r_none model layout]
+    [if [lt n r_none] [[r_oc_case s p q values n 0 [add n 1] op 0 0 needle 0 + r_none model layout]]]
+   ]]
+  ]] [drop ns] [drop ms] [ret]
+ ]]
+ [fn r_oc_fault_prepare v [s:m p q values:m needle:m op flag:b model:m layout:m] [
+  [put64 values 0 0] [put64 values 8 7] [put64 values 16 7] [put64 values 24 r_none]
+  [put64 needle 0 7] [put64 needle 8 7]
+  [r_oc_model values 4 1 3 op 7 2 needle 2 flag model]
+  [r_oc_prepare s p q values needle 2 r_none model layout]
+  [r_oc_args s p q 4 1 3 op 7 2 2 flag r_none] [ret]
+ ]]
+ [fn r_oc_faults v [s:m p q values:m needle:m model:m layout:m] [
+  [for op 0 4 [[for flag_case 0 2 [[for denial 0 3 [
+   [r_oc_fault_prepare s p q values needle op [ne flag_case 0] model layout]
+   [if [eq denial 0] [[r_l_access s p - -]]]
+   [if [eq denial 1] [[for word 1 3 [[put8 [getm [r_l_region s p] 1] [mul [add word 1] 8] 0]]]]]
+   [if [eq denial 2] [[r_library_range_grant s p 0 0 + -]]]
+   [r_library_range_fault s]
+  ]]]]]]
+  [for denial 0 3 [
+   [r_oc_fault_prepare s p q values needle 3 + model layout]
+   [if [eq denial 0] [[r_l_access s q - -]]] [if [eq denial 1] [[put8 [getm [r_l_region s q] 1] 8 0] [put8 [getm [r_l_region s q] 1] 16 0]]] [if [eq denial 2] [[r_library_range_grant s q 0 0 + -]]]
+   [r_library_range_fault s]
+  ]] [ret]
+ ]]
+ [fn r_oc_structure v [owner:m] [
+  [let c [getm owner 0]] [r_need c [eq [r_refvec_len [getm owner 1]] 1] r_divergence 0 0 'word occurrences must not import providers']
+  [let parser [getm [r_refvec_get c [getm owner 1] 0] 2]] [let row [r_node_get parser [r_field parser [r_root parser] 'decls'] 32]]
+  [while [ne row 0] [
+   [r_need c [r_bytes_equal [r_text parser [r_child parser row 0]] 'fn'] r_divergence 0 [r_node_get parser row 8] 'word occurrences must contain only procedure declarations']
+   [set row [r_node_get parser row 56]]
+  ]] [ret]
+ ]]
+ [fn r_library_occurrences v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'algorithms/occurrences.trame\']']] [r_t_contracts owner] [r_oc_structure owner]
+  [let s [r_t_session owner 'algorithms/occurrences.trame']] [r_oc_controls s] [r_t_report owner 'occurrences-controls']
+  [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+
+ [fn r_oc_work_sample v [owner:m s:m p q values:m needle:m model:m layout:m n pattern scaled:b overlap:b] [
+  [let c [getm owner 0]] [let totals [getm owner 3]] [let m [select scaled [div n 2] 7]]
+  [put64 values 0 0xa19e2d3c4b5a6978] [put64 values [mul [add n 1] 8] 0xa19e2d3c4b5a6978]
+  [for row 0 n [
+   [let value 7]
+   [if [eq pattern 0] [[if [eq [add row 1] n] [[set value 9]]]]]
+   [if [eq pattern 1] [[set value [select [eq [rem row 2] 0] 0 r_none]]]]
+   [put64 values [mul [add row 1] 8] value]
+  ]]
+  [for row 0 m [
+   [let value [select [eq pattern 1] [select [eq [rem row 2] 0] 0 r_none] [select [eq [add row 1] m] 9 7]]]
+   [put64 needle [mul row 8] value]
+  ]]
+  [let before [get64 totals 0]] [let calls [get64 totals 8]]
+  [r_oc_case s p q values [add n 2] 1 [add n 1] 3 0 0 needle m overlap r_none model layout]
+  [let ticks [sub [get64 totals 0] before]]
+  [r_need c [both [eq [sub [get64 totals 8] calls] 1] [ne ticks 0]] r_internal n m 'occurrences-work is not exactly one completed source call']
+  [let first [r_l_value s 1]] [let last [r_l_value s 2]] [let count [r_l_value s 3]]
+  [r_need c [both [eq first [get64 model 8]] [both [eq last [get64 model 16]] [eq count [get64 model 24]]]] r_divergence n m 'occurrences-work consumed tuple differs from independent brute reference']
+  [r_write_text c 1 'occurrences-work n '] [r_write_nat c 1 n] [r_write_text c 1 ' m '] [r_write_nat c 1 m]
+  [r_write_text c 1 ' needle '] [r_write_text c 1 [select scaled 'half-span' 'fixed-seven']]
+  [r_write_text c 1 ' pattern '] [r_write_text c 1 [select [eq pattern 0] 'terminal-near-match' [select [eq pattern 1] 'pure-periodic' 'absent-border-heavy']]]
+  [r_write_text c 1 ' policy '] [r_write_text c 1 [select overlap 'overlapping' 'greedy-nonoverlap']]
+  [r_write_text c 1 ' completed-calls 1 source-ticks '] [r_write_nat c 1 ticks]
+  [r_write_text c 1 ' checked-first '] [r_write_nat c 1 first] [r_write_text c 1 ' checked-last '] [r_write_nat c 1 last] [r_write_text c 1 ' checked-count '] [r_write_nat c 1 count] [r_write_text c 1 '\n'] [ret]
+ ]]
+ [fn r_library_occurrences_work v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'algorithms/occurrences.trame\']']] [r_t_contracts owner] [r_oc_structure owner]
+  [let controls [r_t_session owner 'algorithms/occurrences.trame']] [r_oc_controls controls] [r_l_drop controls]
+  [let s [r_t_session owner 'algorithms/occurrences.trame']] [r_l_call_limit s 4194304]
+  [let p [r_l_words s 2048 + 0]] [let q [r_l_words s 1024 + 0]]
+  [let values [r_alloc c 16384]] [let needle [r_alloc c 8192]] [let model [r_alloc c 56]] [let layout [r_alloc c 16384]] [let sizes [r_l_list c '!1 [64 256 1024]']]
+  [r_write_text c 1 'occurrences-work-v1: one completed match_words_u64 call per row, fuel4194304 identically for all samples; cut=[1,n+1) inside a declared n+2 span with inaccessible outer sentinels. Needle length=7 or floor(n/2).\n']
+  [r_write_text c 1 'terminal-near-match: hay=7 except final9; needle=7 except final9. pure-periodic: hay and needle alternate0,MAX. absent-border-heavy: hay=7, needle=7 except final9. Both overlap policies, same hay for each fixed/scaled pair. Setup, independent brute references, observations, consumption and printing are outside logical source ticks. No relative threshold, asymptotic proof, native speed, wall-time or joule claim. Full controls and outcomes retained.\n']
+  [for ni 0 3 [[for pattern 0 3 [[for scaled 0 2 [[for policy 0 2 [
+   [r_oc_work_sample owner s p q values needle model layout [r_l_at sizes ni] pattern [ne scaled 0] [ne policy 0]]
+  ]]]]]]]]
+  [r_t_report owner 'occurrences-work-controls']
+  [drop values] [drop needle] [drop model] [drop layout] [drop sizes] [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

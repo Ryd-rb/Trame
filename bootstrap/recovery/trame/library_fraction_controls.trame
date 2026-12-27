@@ -1,0 +1,116 @@
+!s2 (name RecoveryLibraryFractionControls decls [
+ [fn r_fr_abs u64 [bits] [[return [select [ne [lsr bits 63] 0] [subw 0 bits] bits]]]]
+ [fn r_fr_zero v [model:m status] [[r_t_result model status 0 0] [ret]]]
+ [fn r_fr_add v [a:m b:m out:m] [
+  [let carry 0] [for at 0 16 [[let sum [add [add [get8 a at] [get8 b at]] carry]] [put8 out at [rem sum 256]] [set carry [div sum 256]]]] [ret]
+ ]]
+ [fn r_fr_sub v [a:m b:m out:m] [
+  [let borrow 0] [for at 0 16 [
+   [let left [get8 a at]] [let right [add [get8 b at] borrow]]
+   [if [ge left right] [[put8 out at [sub left right]] [set borrow 0]] [[put8 out at [sub [add left 256] right]] [set borrow 1]]]
+  ]] [ret]
+ ]]
+ [fn r_fr_gcd v [num:m den:m a:m b:m quotient:m remainder:m] [
+  [copy a 0 num 0 16] [copy b 0 den 0 16]
+  [while [not [r_library_arithmetic_zero_q b]] [
+   [if [both [eq [get64 a 8] 0] [eq [get64 b 8] 0]] [
+    [let x [get64 a 0]] [let y [get64 b 0]]
+    [while [ne y 0] [[let rest [rem x y]] [set x y] [set y rest]]]
+    [r_library_arithmetic_set a x] [r_library_arithmetic_zero b] [break]
+   ]]
+   [r_library_arithmetic_divide a b quotient remainder] [copy a 0 b 0 16] [copy b 0 remainder 0 16]
+  ]] [ret]
+ ]]
+ [fn r_fr_model v [op a b c d work:m model:m] [
+  [r_fr_zero model 3] [if [either [eq b 0] [both [ne op 0] [eq d 0]]] [[ret]]]
+  [if [both [eq op 4] [eq c 0]] [[ret]]]
+  [let left [getm work 0]] [let right [getm work 1]] [let num [getm work 2]] [let den [getm work 3]]
+  [let ga [getm work 4]] [let gb [getm work 5]] [let quotient [getm work 6]] [let remainder [getm work 7]]
+  [let no [getm work 8]] [let dout [getm work 9]]
+  [let ma [r_fr_abs a]] [let mc [r_fr_abs c]] [let sa [ne [lsr a 63] 0]] [let sc [ne [lsr c 63] 0]] [let negative sa]
+  [if [eq op 5] [
+   [r_library_arithmetic_product left ma d] [r_library_arithmetic_product right mc b]
+   [let order [r_library_arithmetic_order left right]]
+   [if [ne sa sc] [[set order [select sa r_none 1]]] [[if sa [[set order [subw 0 order]]]]]]
+   [r_t_result model 0 order 0] [ret]
+  ]]
+  [if [eq op 0] [[r_library_arithmetic_set num ma] [r_library_arithmetic_set den b]]]
+  [if [either [eq op 1] [eq op 2]] [
+   [if [eq op 2] [[set sc [not sc]]]]
+   [r_library_arithmetic_product left ma d] [r_library_arithmetic_product right mc b] [r_library_arithmetic_product den b d]
+   [if [eq sa sc] [[r_fr_add left right num]] [
+    [let order [r_library_arithmetic_order left right]]
+    [if [eq order r_none] [[r_fr_sub right left num] [set negative sc]] [[r_fr_sub left right num]]]
+   ]]
+  ]]
+  [if [eq op 3] [[r_library_arithmetic_product num ma mc] [r_library_arithmetic_product den b d] [set negative [ne sa sc]]]]
+  [if [eq op 4] [[r_library_arithmetic_product num ma d] [r_library_arithmetic_product den b mc] [set negative [ne sa sc]]]]
+  [if [r_library_arithmetic_zero_q num] [[r_t_result model 0 0 1] [ret]]]
+  [r_fr_gcd num den ga gb quotient remainder]
+  [r_library_arithmetic_divide num ga no remainder] [r_library_arithmetic_divide den ga dout remainder]
+  [r_fr_zero model 2]
+  [if [either [ne [get64 no 8] 0] [ne [get64 dout 8] 0]] [[ret]]]
+  [let magnitude [get64 no 0]] [if [gt magnitude [select negative 9223372036854775808 9223372036854775807]] [[ret]]]
+  [r_t_result model 0 [select negative [subw 0 magnitude] magnitude] [get64 dout 0]] [ret]
+ ]]
+ [fn r_fr_case v [s:m op a b c d work:m model:m] [
+  [r_fr_model op a b c d work model]
+  [let name [select [eq op 0] 'fraction_reduce' [select [eq op 1] 'fraction_add' [select [eq op 2] 'fraction_sub' [select [eq op 3] 'fraction_mul' [select [eq op 4] 'fraction_div' 'fraction_order']]]]]]
+  [r_l_in s name [select [eq op 0] 'iu' 'iuiu'] a b c d 0 0 0 0]
+  [r_t_expect s [select [eq op 5] 'si' 'siu'] [get64 model 0] [get64 model 8] [get64 model 16] 0 nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_fr_small v [s:m work:m model:m] [
+  [let c [getm [getm s 0] 0]] [let nums [r_l_list c '!1 [0 1 2 3 18446744073709551615 18446744073709551614 18446744073709551613]']]
+  [for ai 0 7 [[for b 0 5 [
+   [let a [r_l_at nums ai]] [r_fr_case s 0 a b 0 1 work model]
+   [for ci 0 7 [[for d 0 5 [[for op 1 6 [[r_fr_case s op a b [r_l_at nums ci] d work model]]]]]]]
+  ]]]] [drop nums] [ret]
+ ]]
+ [fn r_fr_edges v [s:m work:m model:m] [
+  [let c [getm [getm s 0] 0]] [let nums [r_l_list c '!1 [0 1 2 9223372036854775807 9223372036854775808 18446744073709551615 18446744073709551614]']]
+  [let dens [r_l_list c '!1 [0 1 2 9223372036854775808 18446744073709551614 18446744073709551615]']]
+  [for ai 0 7 [[for bi 0 6 [[r_fr_case s 0 [r_l_at nums ai] [r_l_at dens bi] 0 1 work model]]]]]
+  [drop nums] [drop dens]
+  [let cases [r_parse_data c '!1 [[9223372036854775808 1 18446744073709551615 1] [9223372036854775808 1 1 1] [9223372036854775807 1 1 1] [9223372036854775808 18446744073709551615 9223372036854775808 18446744073709551615] [9223372036854775808 18446744073709551615 9223372036854775807 18446744073709551615] [9223372036854775807 18446744073709551615 9223372036854775807 18446744073709551615] [9223372036854775808 18446744073709551614 9223372036854775807 18446744073709551615] [9223372036854775807 2 2 9223372036854775807] [1 9223372036854775808 1 18446744073709551615] [1 18446744073709551615 1 18446744073709551614] [0 18446744073709551615 9223372036854775808 18446744073709551615] [1 18446744073709551615 0 18446744073709551615] [0 1 0 1] [9223372036854775808 9223372036854775808 1 1] [2 4 3 6] [1 3 2 6] [1 9223372036854775807 1 9223372036854775808] [9223372036854775807 18446744073709551615 9223372036854775806 18446744073709551614] [9223372036854775808 1 9223372036854775808 1]]' 0]]
+  [for ci 0 [r_node_get cases [r_root cases] 48] [
+   [let row [r_child cases [r_root cases] ci]] [let a [r_uint cases [r_child cases row 0]]] [let b [r_uint cases [r_child cases row 1]]]
+   [let v [r_uint cases [r_child cases row 2]]] [let d [r_uint cases [r_child cases row 3]]]
+   [for op 1 6 [
+    [r_fr_case s op a b v d work model] [r_fr_case s op v d a b work model]
+    [r_fr_case s op a b [subw 0 v] d work model]
+   ]]
+  ]] [r_parser_drop cases] [ret]
+ ]]
+ [fn r_fr_samples v [s:m work:m model:m] [
+  [let a 7640891576956012809] [let c 13503953896175478587]
+  [for sample 0 48 [
+   [set a [xor a [shl a 13]]] [set a [xor a [lsr a 7]]] [set a [xor a [shl a 17]]]
+   [set c [xor c [lsr c 12]]] [set c [xor c [shl c 25]]] [set c [xor c [lsr c 27]]]
+   [let b [or [xor a 11912009170470909681] 1]] [let d [or [xor c 10723151780598845931] 1]]
+   [for op 1 6 [[r_fr_case s op a b c d work model]]]
+   [r_fr_case s 0 a b 0 1 work model]
+  ]] [ret]
+ ]]
+ [fn r_fr_anchor v [c:m op a b other d status num den work:m model:m] [
+  [r_fr_model op a b other d work model]
+  [r_need c [both [eq [get64 model 0] status] [both [eq [get64 model 8] num] [eq [get64 model 16] den]]] r_internal a other 'independent exact signed fraction anchor differs'] [ret]
+ ]]
+ [fn r_fr_model_controls v [c:m work:m model:m] [
+  [r_fr_anchor c 0 9223372036854775808 9223372036854775808 0 1 0 18446744073709551615 1 work model]
+  [r_fr_anchor c 1 9223372036854775808 r_none 9223372036854775807 r_none 0 r_none r_none work model]
+  [r_fr_anchor c 2 9223372036854775808 r_none 9223372036854775808 r_none 0 0 1 work model]
+  [r_fr_anchor c 3 9223372036854775807 2 2 9223372036854775807 0 1 1 work model]
+  [r_fr_anchor c 4 9223372036854775808 1 r_none 1 2 0 0 work model]
+  [r_fr_anchor c 4 1 1 9223372036854775808 1 0 r_none 9223372036854775808 work model]
+  [r_fr_anchor c 2 1 9223372036854775808 1 r_none 2 0 0 work model]
+  [r_fr_anchor c 4 0 r_none 0 1 3 0 0 work model]
+  [r_fr_anchor c 5 2 4 3 6 0 0 0 work model] [ret]
+ ]]
+ [fn r_library_fraction v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'numbers/fraction.trame\']']] [r_t_contracts owner] [r_a_standalone owner]
+  [let s [r_t_session owner 'numbers/fraction.trame']] [let work [r_refs c 10]] [for at 0 10 [[putm work at [r_alloc c 16]]]] [let model [r_alloc c 24]]
+  [r_fr_model_controls c work model] [r_fr_small s work model] [r_fr_edges s work model] [r_fr_samples s work model]
+  [r_t_report owner 'fraction-controls'] [for at 0 10 [[drop [getm work at]]]] [drop work] [drop model]
+  [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

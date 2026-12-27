@@ -1,0 +1,115 @@
+!s1 (name JsonShape entry json_validate decls [
+  [import json_token procedure json_token_contract]
+  [fn jd_read [ptr u64] [u8] jd_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [extend [[offset i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p offset]]
+      [read [[value u8]] [load u8] [q]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn jd_write [ptr u64 u8] [] jd_write_contract [
+    [entry [[p ptr] [i u64] [x u8]] [
+      [extend [[offset i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p offset]]
+      [put [] [store u8] [q x]]
+    ] [return_entry ret []]]
+  ]]
+  [fn jd_step [u8 u8] [u8 u8] jd_step_contract [
+    [entry [[state u8] [token u8]] [
+      [finished [[end bool]] [eq] [state [u8 '1']]]
+    ] [check_entry if end [error []] [separator [state token]]]]
+    [separator [[state u8] [token u8]] [
+      [between [[colon bool]] [eq] [state [u8 '6']]]
+    ] [check_separator if colon [colon [token]] [key_test [state token]]]]
+    [colon [[token u8]] [
+      [punct [[pair bool]] [eq] [token [u8 '5']]]
+      [accept [[action u8]] [select] [pair [u8 '1'] [u8 '0']]]
+    ] [return_colon ret [action [u8 '7']]]]
+    [key_test [[state u8] [token u8]] [
+      [empty [[optional bool]] [eq] [state [u8 '5']]]
+      [next [[required bool]] [eq] [state [u8 '9']]]
+      [object [[key bool]] [or] [optional required]]
+    ] [check_key_test if key [member [optional token]] [after_test [state token]]]]
+    [member [[optional bool] [token u8]] [
+      [brace [[closing bool]] [eq] [token [u8 '4']]]
+      [empty_object [[done bool]] [and] [optional closing]]
+    ] [check_member if done [pop []] [name [token]]]]
+    [name [[token u8]] [
+      [quoted [[string bool]] [eq] [token [u8 '7']]]
+      [allow [[op u8]] [select] [string [u8 '1'] [u8 '0']]]
+    ] [return_name ret [op [u8 '6']]]]
+    [after_test [[state u8] [token u8]] [
+      [in_array [[array bool]] [eq] [state [u8 '3']]]
+      [in_object [[object bool]] [eq] [state [u8 '8']]]
+      [after_value [[completed bool]] [or] [array object]]
+    ] [check_after_test if completed [after [array token]] [value_test [state token]]]]
+    [after [[array bool] [token u8]] [
+      [terminator [[tag u8]] [select] [array [u8 '2'] [u8 '4']]]
+      [close [[stop bool]] [eq] [tag token]]
+    ] [check_after if stop [pop []] [comma [array token]]]]
+    [comma [[array bool] [token u8]] [
+      [more [[comma bool]] [eq] [token [u8 '6']]]
+      [continue [[accept u8]] [select] [comma [u8 '1'] [u8 '0']]]
+      [require [[next u8]] [select] [array [u8 '4'] [u8 '9']]]
+    ] [return_comma ret [accept next]]]
+    [value_test [[state u8] [token u8]] [
+      [new_array [[initial bool]] [eq] [state [u8 '2']]]
+      [bracket [[closed bool]] [eq] [token [u8 '2']]]
+      [empty_array [[can_close bool]] [and] [initial closed]]
+    ] [check_value_test if can_close [pop []] [value [state token]]]]
+    [value [[state u8] [token u8]] [
+      [document [[root bool]] [eq] [state [u8 '0']]]
+      [property [[in_pair bool]] [eq] [state [u8 '7']]]
+      [parent [[nested u8]] [select] [in_pair [u8 '8'] [u8 '3']]]
+      [resume [[after u8]] [select] [root [u8 '1'] nested]]
+      [scalar [[atom bool]] [le] [[u8 '7'] token]]
+      [square [[list bool]] [eq] [token [u8 '1']]]
+      [curly [[record bool]] [eq] [token [u8 '3']]]
+      [start [[container bool]] [or] [list record]]
+      [simple [[step u8]] [select] [atom [u8 '1'] [u8 '0']]]
+      [choice [[mode u8]] [select] [container [u8 '2'] step]]
+    ] [return_value ret [mode after]]]
+    [pop [] [] [return_pop ret [[u8 '3'] [u8 '0']]]]
+    [error [] [] [return_error ret [[u8 '0'] [u8 '0']]]]
+  ]]
+  [fn json_validate [ptr u64 ptr u64] [u16 u64 u64] json_validate_contract [
+    [entry [[p ptr] [n u64] [stack ptr] [cap u64]] [] [to_entry go [scan [p n stack cap [u64 '0'] [u8 '0'] [u64 '0'] [u64 '0']]]]]
+    [scan [[p ptr] [n u64] [stack ptr] [cap u64] [i u64] [state u8] [depth u64] [max u64]] [
+      [token [[s u16] [kind u8] [start u64] [end u64]] [call json_token] [p n i]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_scan if ok [transition [p n stack cap kind start end state depth max]] [terminal [s end state max]]]]
+    [terminal [[s u16] [end u64] [state u8] [max u64]] [
+      [exhausted [[eof bool]] [eq] [s [u16 '1']]]
+      [complete [[finished bool]] [eq] [state [u8 '1']]]
+      [accepted [[done bool]] [and] [eof finished]]
+      [status [[result u16]] [select] [done [u16 '0'] [u16 '4']]]
+    ] [return_terminal ret [result end max]]]
+    [transition [[p ptr] [n u64] [stack ptr] [cap u64] [kind u8] [start u64] [end u64] [state u8] [depth u64] [max u64]] [
+      [step [[action u8] [next u8]] [call jd_step] [state kind]]
+      [allowed [[legal bool]] [lt] [[u8 '0'] action]]
+    ] [check_transition if legal [apply [p n stack cap kind start end action next depth max]] [fail [start max]]]]
+    [fail [[start u64] [max u64]] [] [return_fail ret [[u16 '4'] start max]]]
+    [apply [[p ptr] [n u64] [stack ptr] [cap u64] [kind u8] [start u64] [end u64] [action u8] [next u8] [depth u64] [max u64]] [
+      [stay [[flat bool]] [eq] [action [u8 '1']]]
+    ] [check_apply if flat [scan [p n stack cap end next depth max]] [change [p n stack cap kind start end action next depth max]]]]
+    [change [[p ptr] [n u64] [stack ptr] [cap u64] [kind u8] [start u64] [end u64] [action u8] [next u8] [depth u64] [max u64]] [
+      [open [[push bool]] [eq] [action [u8 '2']]]
+    ] [check_change if push [limit [p n stack cap kind start end next depth max]] [pop [p n stack cap end depth max]]]]
+    [limit [[p ptr] [n u64] [stack ptr] [cap u64] [kind u8] [start u64] [end u64] [next u8] [depth u64] [max u64]] [
+      [increase [[count u64]] [add] [depth [u64 '1']]]
+      [room [[fits bool]] [le] [count cap]]
+    ] [check_limit if fits [push [p n stack cap kind end next depth max count]] [short [start count]]]]
+    [short [[start u64] [count u64]] [] [return_short ret [[u16 '2'] start count]]]
+    [push [[p ptr] [n u64] [stack ptr] [cap u64] [kind u8] [end u64] [next u8] [depth u64] [max u64] [count u64]] [
+      [save [] [call jd_write] [stack depth next]]
+      [array [[list bool]] [eq] [kind [u8 '1']]]
+      [enter [[state u8]] [select] [list [u8 '2'] [u8 '5']]]
+      [deeper [[higher bool]] [lt] [max count]]
+      [peak [[high u64]] [select] [higher count max]]
+    ] [to_push go [scan [p n stack cap end state count high]]]]
+    [pop [[p ptr] [n u64] [stack ptr] [cap u64] [end u64] [depth u64] [max u64]] [
+      [decrease [[prior u64]] [sub] [depth [u64 '1']]]
+      [resume [[state u8]] [call jd_read] [stack prior]]
+    ] [to_pop go [scan [p n stack cap end state prior max]]]]
+  ]]
+])

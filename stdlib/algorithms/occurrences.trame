@@ -1,0 +1,230 @@
+!s1 (name Occurrences entry match_words_u64 decls [
+  [fn oc_value [ptr u64] [u64] oc_value_contract [
+    [entry [[p ptr] [i u64]] [
+      [scale [[bytes u64]] [shl] [i [u8 '3']]]
+      [extend [[offset i128]] [cast i128] [bytes]]
+      [address [[at ptr]] [off] [p offset]]
+      [read [[word u64]] [load u64] [at]]
+    ] [return_entry ret [word]]]
+  ]]
+  [fn oc_window [u64 u64 u64] [bool] oc_window_contract [
+    [entry [[n u64] [lo u64] [hi u64]] [
+      [capacity [[fits bool]] [le] [n [u64 '2305843009213693951']]]
+      [ascending [[order bool]] [le] [lo hi]]
+      [contained [[inside bool]] [le] [hi n]]
+      [limits [[both bool]] [and] [fits order]]
+      [combine [[ok bool]] [and] [both inside]]
+    ] [return_entry ret [ok]]]
+  ]]
+  [fn find_word_u64 [ptr u64 u64 u64 u64 bool] [u16 bool u64] find_word_u64_contract [
+    [entry [[p ptr] [n u64] [lo u64] [hi u64] [x u64] [back bool]] [
+      [window [[valid bool]] [call oc_window] [n lo hi]]
+    ] [check_entry if valid [loop [p hi x back lo hi]] [bad []]]]
+    [loop [[p ptr] [hi u64] [x u64] [back bool] [a u64] [b u64]] [
+      [pending [[more bool]] [lt] [a b]]
+    ] [check_loop if more [step [p hi x back a b]] [missing [hi]]]]
+    [step [[p ptr] [hi u64] [x u64] [back bool] [a u64] [b u64]] [
+      [previous [[j u64]] [sub] [b [u64 '1']]]
+      [position [[i u64]] [select] [back j a]]
+      [probe [[y u64]] [call oc_value] [p i]]
+      [compare [[equal bool]] [eq] [x y]]
+    ] [check_step if equal [found [i]] [advance [p hi x back a b j]]]]
+    [advance [[p ptr] [hi u64] [x u64] [back bool] [a u64] [b u64] [j u64]] [
+      [next [[k u64]] [add] [a [u64 '1']]]
+      [lower [[start u64]] [select] [back a k]]
+      [higher [[end u64]] [select] [back j b]]
+    ] [to_advance go [loop [p hi x back start end]]]]
+    [found [[i u64]] [] [return_found ret [[u16 '0'] [bool +] i]]]
+    [missing [[hi u64]] [] [return_missing ret [[u16 '0'] [bool -] hi]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [bool -] [u64 '0']]]]
+  ]]
+  [fn count_word_u64 [ptr u64 u64 u64 u64] [u16 u64] count_word_u64_contract [
+    [entry [[p ptr] [n u64] [lo u64] [hi u64] [x u64]] [
+      [window [[valid bool]] [call oc_window] [n lo hi]]
+    ] [check_entry if valid [loop [p lo hi x [u64 '0']]] [bad []]]]
+    [loop [[p ptr] [i u64] [hi u64] [x u64] [total u64]] [
+      [pending [[more bool]] [lt] [i hi]]
+    ] [check_loop if more [step [p i hi x total]] [done [total]]]]
+    [step [[p ptr] [i u64] [hi u64] [x u64] [total u64]] [
+      [probe [[y u64]] [call oc_value] [p i]]
+      [compare [[equal bool]] [eq] [x y]]
+      [amount [[one u64]] [select] [equal [u64 '1'] [u64 '0']]]
+      [accumulate [[count u64]] [add] [total one]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [to_step go [loop [p j hi x count]]]]
+    [done [[total u64]] [] [return_done ret [[u16 '0'] total]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u64 '0']]]]
+  ]]
+  [fn search_n_u64 [ptr u64 u64 u64 u64 u64] [u16 bool u64] search_n_u64_contract [
+    [entry [[p ptr] [n u64] [lo u64] [hi u64] [x u64] [k u64]] [
+      [window [[valid bool]] [call oc_window] [n lo hi]]
+    ] [check_entry if valid [edge [p lo hi x k]] [bad []]]]
+    [edge [[p ptr] [lo u64] [hi u64] [x u64] [k u64]] [
+      [trivial [[empty bool]] [eq] [k [u64 '0']]]
+    ] [check_edge if empty [found [lo]] [size [p lo hi x k]]]]
+    [size [[p ptr] [lo u64] [hi u64] [x u64] [k u64]] [
+      [length [[available u64]] [sub] [hi lo]]
+      [fits [[possible bool]] [le] [k available]]
+    ] [check_size if possible [start [p lo hi x k]] [missing [hi]]]]
+    [start [[p ptr] [lo u64] [hi u64] [x u64] [k u64]] [
+      [limit [[last u64]] [sub] [hi k]]
+    ] [to_start go [probe [p lo hi x k last lo]]]]
+    [probe [[p ptr] [i u64] [hi u64] [x u64] [k u64] [last u64] [begin u64]] [
+      [read [[y u64]] [call oc_value] [p i]]
+      [compare [[equal bool]] [eq] [x y]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [check_probe if equal [extend [p j hi x k last begin]] [reset [p j hi x k last]]]]
+    [extend [[p ptr] [j u64] [hi u64] [x u64] [k u64] [last u64] [begin u64]] [
+      [progress [[length u64]] [sub] [j begin]]
+      [complete [[full bool]] [eq] [length k]]
+    ] [check_extend if full [found [begin]] [probe [p j hi x k last begin]]]]
+    [reset [[p ptr] [j u64] [hi u64] [x u64] [k u64] [last u64]] [
+      [pending [[more bool]] [le] [j last]]
+    ] [check_reset if more [probe [p j hi x k last j]] [missing [hi]]]]
+    [found [[start u64]] [] [return_found ret [[u16 '0'] [bool +] start]]]
+    [missing [[hi u64]] [] [return_missing ret [[u16 '0'] [bool -] hi]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [bool -] [u64 '0']]]]
+  ]]
+  [fn oc_suffix [ptr u64 bool] [u64 u64] oc_suffix_contract [
+    [entry [[b ptr] [m u64] [invert bool]] [] [to_entry go [loop [b m invert [u64 '0'] [u64 '1'] [u64 '0'] [u64 '1']]]]]
+    [loop [[b ptr] [m u64] [invert bool] [i u64] [j u64] [offset u64] [period u64]] [
+      [index [[at u64]] [add] [j offset]]
+      [inside [[more bool]] [lt] [at m]]
+    ] [check_loop if more [compare [b m invert i j offset period at]] [done [i period]]]]
+    [compare [[b ptr] [m u64] [invert bool] [i u64] [j u64] [offset u64] [period u64] [at u64]] [
+      [candidate [[here u64]] [add] [i offset]]
+      [first [[x u64]] [call oc_value] [b here]]
+      [second [[y u64]] [call oc_value] [b at]]
+      [same [[equal bool]] [eq] [x y]]
+    ] [check_compare if equal [extend [b m invert i j offset period]] [decide [b m invert i j x y at]]]]
+    [extend [[b ptr] [m u64] [invert bool] [i u64] [j u64] [offset u64] [period u64]] [
+      [advance [[k u64]] [add] [offset [u64 '1']]]
+      [complete [[cycle bool]] [eq] [k period]]
+      [limit [[boundary u64]] [add] [j k]]
+      [resume [[next u64]] [select] [cycle boundary j]]
+      [matched [[count u64]] [select] [cycle [u64 '0'] k]]
+    ] [to_extend go [loop [b m invert i next count period]]]]
+    [decide [[b ptr] [m u64] [invert bool] [i u64] [j u64] [x u64] [y u64] [at u64]] [
+      [greater [[high bool]] [lt] [x y]]
+      [less [[low bool]] [lt] [y x]]
+      [select_order [[better bool]] [select] [invert low high]]
+      [replace [[partner u64]] [add] [j [u64 '1']]]
+      [skip [[after u64]] [add] [at [u64 '1']]]
+      [distance [[span u64]] [sub] [after i]]
+      [best [[start u64]] [select] [better j i]]
+      [competitor [[trial u64]] [select] [better partner after]]
+      [gap [[step u64]] [select] [better [u64 '1'] span]]
+    ] [to_decide go [loop [b m invert start trial [u64 '0'] step]]]]
+    [done [[start u64] [period u64]] [] [return_done ret [start period]]]
+  ]]
+  [fn oc_factor [ptr u64] [u64 u64 u64] oc_factor_contract [
+    [entry [[b ptr] [m u64]] [
+      [ascending [[a u64] [x u64]] [call oc_suffix] [b m [bool -]]]
+      [descending [[d u64] [y u64]] [call oc_suffix] [b m [bool +]]]
+      [later [[right bool]] [lt] [a d]]
+      [critical [[cut u64]] [select] [right d a]]
+      [candidate [[period u64]] [select] [right y x]]
+    ] [to_entry go [prefix [b m cut period [u64 '0']]]]]
+    [prefix [[b ptr] [m u64] [cut u64] [period u64] [i u64]] [
+      [pending [[more bool]] [lt] [i cut]]
+    ] [check_prefix if more [compare [b m cut period i]] [periodic [cut period m]]]]
+    [compare [[b ptr] [m u64] [cut u64] [period u64] [i u64]] [
+      [mate [[j u64]] [add] [i period]]
+      [left [[a u64]] [call oc_value] [b i]]
+      [right [[bword u64]] [call oc_value] [b j]]
+      [equal [[same bool]] [eq] [a bword]]
+      [next [[k u64]] [add] [i [u64 '1']]]
+    ] [check_compare if same [prefix [b m cut period k]] [disjoint [cut m]]]]
+    [periodic [[cut u64] [period u64] [m u64]] [
+      [overlap [[keep u64]] [sub] [m period]]
+    ] [return_periodic ret [cut period keep]]]
+    [disjoint [[cut u64] [m u64]] [
+      [remaining [[len u64]] [sub] [m cut]]
+      [longer [[big bool]] [lt] [cut len]]
+      [lower [[step u64]] [select] [big len cut]]
+    ] [return_disjoint ret [cut step [u64 '0']]]]
+  ]]
+  [fn oc_tail [ptr ptr u64 u64 u64] [u64] oc_tail_contract [
+    [loop [[p ptr] [b ptr] [pos u64] [i u64] [m u64]] [
+      [pending [[more bool]] [lt] [i m]]
+    ] [check_loop if more [probe [p b pos i m]] [done [i]]]]
+    [probe [[p ptr] [b ptr] [pos u64] [i u64] [m u64]] [
+      [offset [[j u64]] [add] [pos i]]
+      [read [[x u64]] [call oc_value] [p j]]
+      [pattern [[y u64]] [call oc_value] [b i]]
+      [compare [[equal bool]] [eq] [x y]]
+      [next [[k u64]] [add] [i [u64 '1']]]
+    ] [check_probe if equal [loop [p b pos k m]] [done [i]]]]
+    [done [[i u64]] [] [return_done ret [i]]]
+  ]]
+  [fn oc_head [ptr ptr u64 u64 u64] [bool] oc_head_contract [
+    [loop [[p ptr] [b ptr] [pos u64] [i u64] [known u64]] [
+      [pending [[more bool]] [lt] [known i]]
+    ] [check_loop if more [probe [p b pos i known]] [yes []]]]
+    [probe [[p ptr] [b ptr] [pos u64] [i u64] [known u64]] [
+      [previous [[k u64]] [sub] [i [u64 '1']]]
+      [offset [[j u64]] [add] [pos k]]
+      [read [[x u64]] [call oc_value] [p j]]
+      [pattern [[y u64]] [call oc_value] [b k]]
+      [compare [[equal bool]] [eq] [x y]]
+    ] [check_probe if equal [loop [p b pos k known]] [no []]]]
+    [yes [] [] [return_yes ret [[bool +]]]]
+    [no [] [] [return_no ret [[bool -]]]]
+  ]]
+  [fn oc_matches [ptr u64 u64 ptr u64 bool] [u64 u64 u64] oc_matches_contract [
+    [entry [[p ptr] [lo u64] [hi u64] [b ptr] [m u64] [overlap bool]] [
+      [factor [[cut u64] [period u64] [keep u64]] [call oc_factor] [b m]]
+      [limit [[last u64]] [sub] [hi m]]
+    ] [to_entry go [loop [p b m overlap cut period keep last lo [u64 '0'] hi hi [u64 '0']]]]]
+    [loop [[p ptr] [b ptr] [m u64] [overlap bool] [cut u64] [period u64] [keep u64] [last u64] [pos u64] [known u64] [first u64] [recent u64] [hits u64]] [
+      [available [[more bool]] [le] [pos last]]
+    ] [check_loop if more [right [p b m overlap cut period keep last pos known first recent hits]] [done [first recent hits]]]]
+    [right [[p ptr] [b ptr] [m u64] [overlap bool] [cut u64] [period u64] [keep u64] [last u64] [pos u64] [known u64] [first u64] [recent u64] [hits u64]] [
+      [prefix [[longer bool]] [lt] [cut known]]
+      [start [[begin u64]] [select] [longer known cut]]
+      [tail [[i u64]] [call oc_tail] [p b pos begin m]]
+      [complete [[ready bool]] [eq] [i m]]
+    ] [check_right if ready [left [p b m overlap cut period keep last pos known first recent hits]] [skip [p b m overlap cut period keep last pos first recent hits i]]]]
+    [skip [[p ptr] [b ptr] [m u64] [overlap bool] [cut u64] [period u64] [keep u64] [last u64] [pos u64] [first u64] [recent u64] [hits u64] [i u64]] [
+      [compared [[terms u64]] [sub] [i cut]]
+      [shift [[jump u64]] [add] [terms [u64 '1']]]
+      [resume [[next u64]] [add] [pos jump]]
+    ] [to_skip go [loop [p b m overlap cut period keep last next [u64 '0'] first recent hits]]]]
+    [left [[p ptr] [b ptr] [m u64] [overlap bool] [cut u64] [period u64] [keep u64] [last u64] [pos u64] [known u64] [first u64] [recent u64] [hits u64]] [
+      [head [[hit bool]] [call oc_head] [p b pos cut known]]
+      [empty [[none bool]] [eq] [hits [u64 '0']]]
+      [initial [[new bool]] [and] [none hit]]
+      [earliest [[a u64]] [select] [new pos first]]
+      [latest [[z u64]] [select] [hit pos recent]]
+      [extra [[delta u64]] [select] [hit [u64 '1'] [u64 '0']]]
+      [total [[count u64]] [add] [hits delta]]
+      [greedy [[once bool]] [select] [overlap [bool -] hit]]
+      [distance [[span u64]] [select] [once m period]]
+      [remember [[same u64]] [select] [once [u64 '0'] keep]]
+      [advance [[next u64]] [add] [pos span]]
+    ] [to_left go [loop [p b m overlap cut period keep last next same a z count]]]]
+    [done [[first u64] [recent u64] [hits u64]] [] [return_done ret [first recent hits]]]
+  ]]
+  [fn match_words_u64 [ptr u64 u64 u64 ptr u64 bool] [u16 u64 u64 u64] match_words_u64_contract [
+    [entry [[p ptr] [n u64] [lo u64] [hi u64] [b ptr] [m u64] [overlap bool]] [
+      [window [[valid bool]] [call oc_window] [n lo hi]]
+      [needle [[length bool]] [le] [m [u64 '2305843009213693951']]]
+      [combine [[ok bool]] [and] [valid length]]
+    ] [check_entry if ok [edge [p lo hi b m overlap]] [bad []]]]
+    [edge [[p ptr] [lo u64] [hi u64] [b ptr] [m u64] [overlap bool]] [
+      [span [[size u64]] [sub] [hi lo]]
+      [empty [[zero bool]] [eq] [m [u64 '0']]]
+    ] [check_edge if zero [boundaries [lo hi size]] [room [p lo hi b m overlap size]]]]
+    [boundaries [[lo u64] [hi u64] [size u64]] [
+      [all [[count u64]] [add] [size [u64 '1']]]
+    ] [return_boundaries ret [[u16 '0'] lo hi count]]]
+    [room [[p ptr] [lo u64] [hi u64] [b ptr] [m u64] [overlap bool] [size u64]] [
+      [fits [[enough bool]] [le] [m size]]
+    ] [check_room if enough [run [p lo hi b m overlap]] [missing [hi]]]]
+    [run [[p ptr] [lo u64] [hi u64] [b ptr] [m u64] [overlap bool]] [
+      [matches [[first u64] [last u64] [count u64]] [call oc_matches] [p lo hi b m overlap]]
+    ] [return_run ret [[u16 '0'] first last count]]]
+    [missing [[hi u64]] [] [return_missing ret [[u16 '0'] hi hi [u64 '0']]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+])
