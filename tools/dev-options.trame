@@ -1,0 +1,18 @@
+!s2 (name LocalDevelopment decls [
+  [fn dev_options m [argv:m] [
+    [let args [x_flags argv '--installation-pin --source --target --product --effects --application --output-file --unit --tune --shader-validator --evidence' '--device --infer-effects --verify-installation']]
+    [d_check [t_pin [t_fetch args '--installation-pin']] 'external development installation pin required']
+    [if [t_contains_key args '--verify-installation'] [
+      [d_check [eq [len [t_keys args]] 2] 'installation check takes no build options']
+    ] [
+      [d_check [t_contains_key args '--evidence'] 'private evidence directory required']
+      [if [x_any args '--source --target --product'] [
+        [d_check [t_word_in [t_fetch args '--target'] 'windows-x64 kernel/1'] 'unsupported development target']
+        [d_check [not [x_any args '--application --output-file --device --unit --tune --shader-validator']] 'mixed development options']
+      ] [
+        [d_check [t_contains_key args '--application'] 'expected a local application or product']
+      ]]
+    ]]
+    [return args]
+  ]]
+])

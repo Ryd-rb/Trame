@@ -51,6 +51,11 @@ use `reconstruct.exe lower`, `bin/tramec-native.exe lower` and
 `stage_product.exe` under `installed-recovery/reconstruction`. They are
 not installed in the public kit and are not supported for application work.
 
+For **local development**, use the separately installed
+[checked development kit](bootstrap/verify/DEVELOPMENT-KIT.md).
+The public command and release policy are unchanged. Never retry a
+refused protected request as a development build.
+
 Trame-only implementation does not mean every *output* is Trame text.
 For example, the [Web target](progress/provisional/self-host/compiler-01/work/web_adapter.trame)
 emits a WebAssembly program, markup and JavaScript for the browser ABI.

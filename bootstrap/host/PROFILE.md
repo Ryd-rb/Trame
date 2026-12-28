@@ -12,7 +12,9 @@ The public `Trame` kit does not contain these producer or queue tools.
 Its [protected UM16 client](../verify/INSTALLED.md) has no configured
 service and exits 5 until an authenticated operational host is supplied
 externally. The host owns the plan, current requirements and approvals.
-No host-tool recipe is a fallback or supported application entry point.
+No host-tool recipe is a fallback. Only the separately packaged
+[development command](../verify/DEVELOPMENT-KIT.md) supports checked
+local builds without release authority.
 
 ## Inputs and trust
 

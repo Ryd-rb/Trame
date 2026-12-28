@@ -1,0 +1,15 @@
+!s2 (name DevelopmentDriver decls [
+  [fn dev_run v [argv:m] [
+    [let args [dev_options argv]]
+    [let kit [t_parent [os_self]]]
+    [let files [x_confirm kit [t_fetch args '--installation-pin']]]
+    [d_pin [os_self] [t_fetch files 'trame-dev.exe']]
+    [t_line 'Checked local development only. No release approval.']
+    [if [not [t_contains_key args '--verify-installation']] [[x_request kit argv]]]
+  ]]
+  [fn main u64 [] [
+    [let errors [refs 1]]
+    [attempt [dev_run [t_args 1 [os_argc]]] errors]
+    [return [test_status errors 0]]
+  ]]
+])

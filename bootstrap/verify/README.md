@@ -14,6 +14,25 @@ The [historical comparison driver](https://github.com/Ryd-rb/Trame/blob/38d482a3
 
 ## Existing Windows projects
 
+For current checked local builds use the separate
+[development command](DEVELOPMENT-KIT.md). It is not a release client.
+Build and independently check the `develop`, `devkit` and `launch` programs
+from the same reviewed revision with the bound startup tool. Check the
+confirmed compiler against the frozen `compiler.trc` with the original-bound
+verifier and match it to the external recovery record. From the project root:
+
+```text
+devkit PUBLIC PUBLIC-PIN CONFIRMED-EXE COMPILER-PIN DEVELOP-EXE DRIVER-PIN LAUNCH-EXE LAUNCH-PIN PLAYER-PIN DOC-PIN NEW
+```
+
+Use the protected installation pin and the reviewed SHA-256 identities
+of each tool, `progress/provisional/self-host/compiler-01/work/player.trame`
+and `bootstrap/verify/DEVELOPMENT-KIT.md`. The installer copies only
+the public library and verifier from PUBLIC. Keep the installation
+identity printed by `devkit` outside NEW. Bind the driver independently.
+
+### Historical reproduction
+
 Two different programs are named `tramec.exe`. Since `085c6bb5`, the public
 client rejects the old `build SOURCE --installation-pin …` syntax (exit 4)
 and the kit no longer includes `trame-export.exe`. Exit 5 on a valid UM16

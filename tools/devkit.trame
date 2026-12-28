@@ -1,0 +1,42 @@
+!s2 (name DevelopmentKit decls [
+  [fn dev_supply v [stage:m files:m name:m from:m pin:m] [
+    [d_check [t_pin pin] 'external component pin required']
+    [d_clone from [d_sub stage name] pin]
+    [t_insert files name pin]
+  ]]
+  [fn dev_install v [] [
+    [d_check [eq [os_argc] 12] 'devkit PUBLIC PIN COMPILER PIN DRIVER PIN LAUNCH PIN PLAYER-PIN README-PIN NEW']
+    [let base [d_full [os_arg 1]]] [let public [x_confirm base [os_arg 2]]]
+    [let dest [d_full [os_arg 11]]] [let stage [t_cat dest '.pending']]
+    [x_outside base dest] [x_outside base stage]
+    [d_check [eq [os_kind dest] 0] 'fresh development destination required']
+    [d_mkdir stage]
+    [let files [t_table]] [let names [t_keys public]]
+    [for i 0 [len names] [
+      [let name [getm names i]]
+      [if [or [t_eq name 'verify/recovery-verify.exe'] [and [t_first name 'stdlib/'] [t_last name '.trame']]] [
+        [dev_supply stage files name [d_sub base name] [t_fetch public name]]
+      ]]
+    ]]
+    [d_check [t_contains_key files 'verify/recovery-verify.exe'] 'missing independent verifier']
+    [dev_supply stage files x_compiler [os_arg 3] [os_arg 4]]
+    [dev_supply stage files 'trame-dev.exe' [os_arg 5] [os_arg 6]]
+    [dev_supply stage files 'verify/launch.exe' [os_arg 7] [os_arg 8]]
+    [dev_supply stage files 'bin/player.trame' 'progress/provisional/self-host/compiler-01/work/player.trame' [os_arg 9]]
+    [dev_supply stage files 'README.md' 'bootstrap/verify/DEVELOPMENT-KIT.md' [os_arg 10]]
+    [let contents [x_manifest stage]]
+    [x_unchanged [getm contents 1] files]
+    [let raw [getm contents 0]] [let pin [t_hash raw]]
+    [d_save [d_sub stage 'install.trc'] raw]
+    [x_unchanged [x_confirm base [os_arg 2]] public]
+    [x_unchanged [x_confirm stage pin] files]
+    [d_check [os_move stage dest] 'cannot install development kit']
+    [x_unchanged [x_confirm dest pin] files]
+    [t_line [t_cat 'Checked local development installation SHA-256 ' pin]]
+  ]]
+  [fn main u64 [] [
+    [let errors [refs 1]]
+    [attempt [dev_install] errors]
+    [return [test_status errors 0]]
+  ]]
+])
