@@ -7,7 +7,18 @@ The [campaign](../../../../../bootstrap/verify/README.md) records actual
 outcomes separately. A draft branch or matching generations cannot
 establish translation correctness.
 
-## Build and installation
+## Public application boundary
+
+The [public kit](../../../../../bootstrap/verify/INSTALLED.md) contains
+only the protected `tramec.exe` from `client.trc`, instructions, `stdlib`
+and `verify/recovery-verify.exe`. Its interface is `build OBJECTIVE
+[--source FILE] --profile UM16 --out DEST`. No service is configured;
+it exits 5 until an authenticated operational host is provided externally.
+That host owns the plan, current requirements and approvals. None of the
+private tools or non-UM16 targets below is supported for application work
+or provides a fallback for refusal.
+
+## Private reconstruction inputs
 
 Use [compiler.trc](../../../../../compiler.trc) for the complete ordered
 set of compiler inputs, including the original library code, compiler
@@ -17,22 +28,22 @@ containing the descriptor. The [client](../../../../../client.trc) has a separat
 entry, shares source files and grants no service by default. A caller
 must retain both the bytes and the partition. No downloaded crate,
 JavaScript engine, assembler, external linker or compiler plugin is an
-input to the installed compiler.
+input to the private reconstruction compiler.
 
 | Previous entry or input | Current boundary | Success and refusal cases |
 | --- | --- | --- |
 | Native lowering, portable seed, mapped compiler and generated Rust | The [historical bridge](https://github.com/Ryd-rb/Trame/blob/38d482a31bf9d7e7791bc1f37767c46226208dfe/bootstrap/portable/examples/stage0.rs) used the mapped predecessor on original files. The independent [recovery path](../../../../../bootstrap/recovery/README.md) starts at source. | Compare both C0 packages and C1 through C3 built by their checked predecessors. Reject substitutions before execution, missing entries, wrong contracts and shortened buffers. |
 | Rebuild and recheck commands, mapped sites and audit probes | `recovery freeze`, `words`, `bootstrap`, `compare`, `check-bound`, `generations`, `corpus` and the separate verification-only build | All 18 original corpus entries, original source positions, untaken arms, terminal events, damaged maps, truncated streams, repeated wrong outputs and disabled production in the verification build. |
-| RIVO installer, environment and per-process peer selection | A pinned installation, internal Trame procedures and separate verification processes. Use [export.trame](../../../../../tools/export.trame) to deliver a checked product. | Verify named originals, admitted product, fresh replay and complete staged delivery. Reject stale pins, partial or additional members, replacement and output collisions. |
-| Protected `tramec` binary | `client/1` from its own descriptor. The installed `tramec.exe` and the development `tramec-native.exe` are distinct. | The private protocol fixture checks valid requests, changed installation, invalid labels, missing service, wrong nonce, excessive output and inconsistent exit. It cannot grant release. |
-| Rust library tests, native library calls, collection labs | The installed Trame sources, `recovery libraries`, `hardware`, [paired source clients](cases/library) and [the native campaign](../../../../../bootstrap/verify/library.trame) | Exercise ordinary and boundary sizes, missing or short requests, storage reuse, rollback and type errors. The old Rust comparison data and its measurement program remain a separate historical experiment. |
+| RIVO installer, environment and per-process peer selection | A pinned installation, internal Trame procedures and separate verification processes. The campaign uses [export.trame](../../../../../tools/export.trame) through private `stage_product.exe` to stage control products, not deliver applications. | Verify named originals, admitted product, fresh replay and complete staged delivery. Reject stale pins, partial or additional members, replacement and output collisions. |
+| Protected `tramec` binary | `client/1` from its own descriptor. The public `tramec.exe` and private `reconstruct.exe`, `bin/tramec-native.exe` and `stage_product.exe` are distinct; the latter tools confer no application authority. | The private protocol fixture checks valid requests, changed installation, invalid labels, missing service, wrong nonce, excessive output and inconsistent exit. It cannot grant release. |
+| Rust library tests, native library calls, collection labs | The private reconstruction Trame sources, `recovery libraries`, `hardware`, [paired source clients](cases/library) and [the native campaign](../../../../../bootstrap/verify/library.trame) | Exercise ordinary and boundary sizes, missing or short requests, storage reuse, rollback and type errors. The old Rust comparison data and its measurement program remain a separate historical experiment. |
 
-The default installation contains the compiler, protected client, player
-and fragment sources, two browser templates, the Trame library including
-the device model, the launcher, verifier, export command, instructions
-and `install.trc`. Keep the expected digest outside the installation.
-The [installed guide](../../../../../bootstrap/verify/INSTALLED.md)
-describes the checked export and its fresh paths.
+The campaign retains its compiler, queue, stager, player, fragment sources,
+browser templates, scanner, launcher and private receipts under
+`installed-recovery/reconstruction`, separate from the public
+`installed-recovery/Trame` kit. Keep expected identities outside both.
+The [private reconstruction guide](../../../../../bootstrap/verify/RECONSTRUCTION.md)
+describes these control recipes and their fresh paths.
 
 ## Development discovery
 
@@ -48,8 +59,8 @@ tramec-native --print target-info --target linux-arm64-c/1
 
 * `trame.host/1` identifies this compiler's execution profile, not the
   OS of an optional runner. `trame.targets/1` gives only implemented
-  **build** spellings in increasing numeric order. Subcommands and
-  export-only names are not build profiles.
+  **lowering target** spellings in increasing numeric order. Subcommands and
+  stager-only names are not lowering profiles.
 * `trame.target/1` pairs the exact spelling and permanent ID with a
   product kind, feature baseline, runtime, limitation and available
   service class. These short labels summarize [TARGET.md](TARGET.md),
@@ -68,7 +79,8 @@ tramec-native --print target-info --target linux-arm64-c/1
 
 ## Development commands
 
-Use `build SOURCE --target PROFILE --out NEW`, retain the independent
+For campaign controls only, use private `bin/tramec-native.exe lower SOURCE
+--target PROFILE --out NEW`, retain the independent
 source binding, then use `check DIR --expect HASH` and
 `replay DIR --out NEW --expect HASH`. The latter two recompile the
 retained input. Only the separate verifier can validate the original

@@ -1,18 +1,18 @@
 # Trame surface applications
 
-For an all-device application, see [integer compute and device graphs](../gpu/COMPUTE.md). The `!d2` build uses `trame-export.exe --device` and keeps authoritative word arrays on the Vulkan device.
+For an all-device application, see [integer compute and device graphs](../gpu/COMPUTE.md). The `!d2` build uses `stage_product.exe --device` and keeps authoritative word arrays on the Vulkan device.
 
 `!a2` is an experimental device program for a standalone Trame application. [The clock sample](sample/main.trame) exercises the CPU compiler, GPU compiler and device bindings. The application supplies the ordered loop, inputs, state transitions, drawing commands and every shader. There is no game API, native source import or run-time script evaluation.
 
 ## Private development build
 
-Use the [Windows x64 development kit](../verify/INSTALLED.md), a Vulkan SDK
+Use the [private Windows x64 reconstruction tools](../verify/RECONSTRUCTION.md), a Vulkan SDK
 with `spirv-val` on PATH and an unused output path outside the source
 directory. From the checkout, with the verified exporter on PATH and the
 external installation digest substituted for PIN:
 
 ```text
-trame-export.exe --application bootstrap/surface/sample --output-file ../Clock.exe --evidence ../Clock-checks --installation-pin PIN
+stage_product.exe --application bootstrap/surface/sample --output-file ../Clock.exe --evidence ../Clock-checks --installation-pin PIN
 ```
 
 The Trame compiler uses baseline x64 instructions. The standalone player
@@ -88,7 +88,7 @@ Authored CPU, GPU, app and build programs use the mandatory [revision 2 source g
 
 ### Optional local feedback (Windows device development builds)
 
-Pass `--feedback TRUSTED_EDITOR.exe` to the [Trame exporter](../verify/INSTALLED.md)
+Pass `--feedback TRUSTED_EDITOR.exe` to the [Trame exporter](../verify/RECONSTRUCTION.md)
 with `--device`. The development exporter separately checks the original
 application and the [local review binding](../../progress/provisional/self-host/compiler-01/work/TARGET.md#optional-device-editor-binding-tramelocal-review1).
 Install the exact selected editor (at most 2 MiB) as

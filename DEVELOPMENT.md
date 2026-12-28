@@ -33,17 +33,23 @@ session dispatch waves
 
 The journal is the source of the current task state. Check active ownership, each recorded next action, pending review reports, dependencies and unfinished provisional reservations before editing. Inspect the requested work order with `session brief ID`. A changed shared source pin requires reopening its consumers just as a changed submitted task does. Prior reports, failed cases, submissions and corrections remain in Git. Never reset a working ledger to the archive copy.
 
-The [compiler source](progress/provisional/self-host/compiler-01/work/README.md), [ordered input list](compiler.trc) and [command inventory](progress/provisional/self-host/compiler-01/work/COMMANDS.md) describe the public development toolchain. Use a draft branch for unfinished work. Keep the independent checker under its own author. Never supply that author with a producer implementation or expected verdict.
+The [compiler source](progress/provisional/self-host/compiler-01/work/README.md), [ordered input list](compiler.trc) and [command inventory](progress/provisional/self-host/compiler-01/work/COMMANDS.md) describe the private reconstruction toolchain. Use a draft branch for unfinished work. Keep the independent checker under its own author. Never supply that author with a producer implementation or expected verdict.
 
 The [host manifest](bootstrap/host/tools.trc) is the build list for the
 Trame tools, not an installed compiler. Use `campaign` for reconstruction,
 `project`, `history`, `session` and `clean` for checkout work, and
 `collections`, `compare`, `context-cost` and `disasm` for analyses.
 The [read-only checker](bootstrap/recovery/README.md) has its own source
-selection. In an [installed kit](bootstrap/verify/INSTALLED.md),
-`tramec-native` builds locally, `tramec` is the protected client and
-`trame-export` delivers checked products. No retired compiler or wrapper
-is a fallback for any of these commands.
+selection. The [public kit](bootstrap/verify/INSTALLED.md) contains only
+the protected `tramec.exe` client, instructions, library sources and the
+read-only verifier. It accepts `build OBJECTIVE [--source FILE] --profile
+UM16 --out DEST`; no service is configured, so it exits 5 until an externally
+authenticated operational host is provided. That host owns the plan,
+current requirements and approvals. There is no queue, export or producer
+fallback. The campaign-only [reconstruction controls](bootstrap/verify/RECONSTRUCTION.md)
+use `reconstruct.exe lower`, `bin/tramec-native.exe lower` and
+`stage_product.exe` under `installed-recovery/reconstruction`. They are
+not installed in the public kit and are not supported for application work.
 
 Trame-only implementation does not mean every *output* is Trame text.
 For example, the [Web target](progress/provisional/self-host/compiler-01/work/web_adapter.trame)
@@ -92,13 +98,13 @@ Use the [reconstruction procedure](bootstrap/verify/README.md) on Windows x64. S
 campaign All --session fresh01 --start-pin SHA256 --jobs 2 --vocabulary FILE
 ```
 
-The driver rebuilds the development tools, runs Controls alongside Recovery where capacity permits and checks the startup products across the development interpreter and ordinary compiler. It binds the original modules, checks C0 before execution and compares each complete C1, C2 and C3 package and its replay. Programs rebuilds real applications. Install depends on the preceding results and repeats the self-build with the installed compiler. Keep the installation digest outside the kit.
+The driver rebuilds the development tools, runs Controls alongside Recovery where capacity permits and checks the startup products across the development interpreter and ordinary compiler. It binds the original modules, checks C0 before execution and compares each complete C1, C2 and C3 package and its replay. Programs rebuilds private application control subjects. Install depends on the preceding results and repeats the self-build with the private reconstruction producer. Its controls remain under `installed-recovery/reconstruction`; the separately checked public kit is `installed-recovery/Trame`. Keep the expected identities outside both trees.
 
 For authorized physical checks use `campaign Device --session fresh01` after application admission. Device requires a suitable GPU, validation layer and presentation session. Only run `campaign Measure --session fresh01` after successful device checks and after builds, profilers and competing work have ended.
 
 ## Native surface development
 
-Use [checked exports](bootstrap/verify/INSTALLED.md) for standalone CPU and GPU applications. The player runs on Windows x64 with Vulkan. Keep the application, kit, output path and evidence separate. Live authorization and device access are distinct from modeling ports or validating shaders.
+CPU, GPU and native-surface recipes are [private reconstruction controls](bootstrap/verify/RECONSTRUCTION.md), not supported application paths. The player controls run on Windows x64 with Vulkan. Keep control products and evidence separate. Neither modeled ports, shader validation nor successful reconstruction authorizes an application. The public interface remains protected UM16 only.
 
 ### Rechecking an unchanged recovery
 

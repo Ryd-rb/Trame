@@ -85,7 +85,7 @@ retain their exact original spelling after reconstruction. `zero` and `one`
 represent `f0` and `f1`. Quoted identifiers distinguish variables with those
 names. GPU swizzles remain unchanged.
 
-Use [the development exporter](../verify/INSTALLED.md) for `kernel/1`,
+Use [the private reconstruction stager](../verify/RECONSTRUCTION.md) for `kernel/1`,
 `graphics/1` and application exports (including build programs).
 These paths enforce the same revision boundary. Lower-level `!s1` typed UM-S
 modules and `!w1` application IR are compiler/checker interchange formats,

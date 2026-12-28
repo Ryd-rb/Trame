@@ -82,7 +82,7 @@ These programs check **application contracts**, not the compiler's own
 ## Reproduce
 
 Use the [bound Windows startup](../../bootstrap/host/PROFILE.md) and
-[installed development kit](../../bootstrap/verify/INSTALLED.md), not a
+[private reconstruction tools](../../bootstrap/verify/RECONSTRUCTION.md), not a
 candidate-supplied executable or install digest. From a clean checkout stage
 each selection below in its own fresh root: copy its listed modules preserving
 repository-relative paths; place that selection's manifest **copy** at
@@ -541,7 +541,7 @@ These identify the run, **not** a source of installation authority. All
 six host commands passed build and check. Both sets of checker controls
 (49 arithmetic, 21 memory), candidate controls and the five integrated
 groups above passed. For a direct comparison, independently build each
-source with `KIT/bin/tramec-native.exe build SOURCE --target windows-x64 --out ORDINARY`,
+source with `KIT/bin/tramec-native.exe lower SOURCE --target windows-x64 --out ORDINARY`,
 run `recovery-verify source-bound windows-x64 SOURCE ORDINARY`, compare
 all members with the checked product and replay, then run the checked
 program. Counts below are generated occurrences, required kernel roots

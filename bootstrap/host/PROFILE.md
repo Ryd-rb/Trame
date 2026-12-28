@@ -8,6 +8,12 @@ interpreter reads that original source list. This host compiler does
 not supply linked source, a parse tree, placements, opcodes, maps or
 answers to the interpreter.
 
+The public `Trame` kit does not contain these producer or queue tools.
+Its [protected UM16 client](../verify/INSTALLED.md) has no configured
+service and exits 5 until an authenticated operational host is supplied
+externally. The host owns the plan, current requirements and approvals.
+No host-tool recipe is a fallback or supported application entry point.
+
 ## Inputs and trust
 
 [tools.trc](tools.trc) lists named groups and programs. Use a reviewed
@@ -36,8 +42,9 @@ linker, SDK header or runtime library enters this mapping. `build` and
 product independently. Keep expected hashes outside the installation.
 A match says nothing on its own about the correctness of a translation.
 
-The installed top-level [project compiler](../verify/INSTALLED.md#incremental-project-builds)
-adds a development-only host closure. It uses the system SQLite interface
+The private [reconstruction queue](../verify/RECONSTRUCTION.md#incremental-project-builds),
+`reconstruct.exe`, adds a campaign-only host closure. Its lowering verb is
+`lower`, not `build`; it is not installed in the public kit. It uses the system SQLite interface
 in a private local directory. Its two backend programs are fixed by the
 installation, not by requests. The worker verifies their digests on open,
 keeps non-write-shared, non-delete-shared read handles until shutdown and
@@ -45,10 +52,10 @@ checks the volume and file identity at each launch. Each child has its own
 job, logs and scratch directory. The private command context is reclaimed
 between work batches; only byte results cross back to the caller.
 
-The version 4 store is private to the installation pin. Each ticket can
-pin a reviewed [effect contract](../verify/INSTALLED.md#checked-effect-contracts)
+The version 4 store is private to the reconstruction pin. Each ticket can
+pin a reviewed [effect contract](../verify/RECONSTRUCTION.md#checked-effect-contracts)
 in the same transaction that attaches it to the shared work. Even a cache
-hit must store a new policy. The compiler key and worker cost cover the
+hit must store a new policy. The reconstruction key and worker cost cover the
 ordinary pinned source, not a caller's policy: the client checks the
 verified product against the saved bytes on every collection. No existing
 store is upgraded in place.
@@ -285,7 +292,7 @@ There are three reconstruction routes from that packet.
    calls `boot_emit` with that pointer, used bytes and capacity. A
    returned zero or nonzero error word invalidates all outputs. The
    successful interval begins at byte 444596224 (0x1a800000).
-3. Have the ordinary self-built `tramec` build [lift.trc](lift.trc)
+3. Have the private self-built producer lower [lift.trc](lift.trc)
    for `windows-x64` and independently verify the complete result
    before executing it. In a private empty directory with the original
    `start.in`, this executable must create `start.exe`. The

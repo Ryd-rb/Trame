@@ -1,10 +1,10 @@
-!s2 (name LocalProjectCompiler decls [
+!s2 (name PrivateReconstructionQueue decls [
   [fn q_usage v [] [
-    [t_line 'tramec build SOURCE --out NEW | check SOURCE | submit SOURCE | batch LIST']
-    [t_line 'tramec wait TICKET --out NEW | status TICKET | cancel TICKET | stats | drain']
-    [t_line 'tramec effects SOURCE prints a contract. Use trame.project/2 or --effects FILE on build, check or submit.']
+    [t_line 'reconstruct lower SOURCE --out NEW | check SOURCE | submit SOURCE | batch LIST']
+    [t_line 'reconstruct wait TICKET --out NEW | status TICKET | cancel TICKET | stats | drain']
+    [t_line 'reconstruct effects SOURCE prints a contract. Use trame.project/2 or --effects FILE on lower, check or submit.']
     [t_line 'Use --installation-pin PIN for every command. Options: --queue PRIVATE-DIR, --target windows-x64.']
-    [t_line 'Default queue: .trame-build in the current project. Development only; use trame-export for checked delivery.']
+    [t_line 'Default queue: .trame-build in the current project. Private reconstruction only. No application build or approval.']
   ]]
   [fn q_driver m [kit:m pin:m] [
     [d_check [t_pin pin] 'expected an external installation pin']
@@ -17,7 +17,7 @@
     [for i 0 [len rows] [
       [let row [j_items [getm rows i]]]
       [d_check [eq [len row] 3] 'installation file record']
-      [if [t_eq [j_string [getm row 0]] 'tramec.exe'] [
+      [if [t_eq [j_string [getm row 0]] 'reconstruct.exe'] [
         [let tool [j_string [getm row 2]]]
         [d_check [t_pin tool] 'invalid project compiler pin']
         [d_pin [os_self] tool]
@@ -64,7 +64,7 @@
     [if [not [t_eq [getm status 0] 'ready']] [
       [if infer [[raise [q_report token status]]]]
       [t_line [q_report token status]]
-      [raise [t_cat 'build did not complete ' token]]
+      [raise [t_cat 'lower did not complete ' token]]
     ]]
     [let result [q_collect db root kit pin status dest infer]]
     [if infer [[t_line result] [ret]]]
@@ -99,7 +99,7 @@
     [if [t_eq command 'batch'] [[q_batch db root kit pin tool [d_full subject]] [ret]]]
     [if [ne dest nil] [[q_output root kit dest]]]
     [let token subject]
-    [if [t_word_in command 'build check submit effects'] [
+    [if [t_word_in command 'lower check submit effects'] [
       [let receipt [os_q_scope 'submit' db root [t_triple [d_full subject] pin effects]]]
       [if [not [t_eq command 'effects']] [[t_line receipt]]]
       [set token [t_part receipt 0 64]]
@@ -126,7 +126,7 @@
       [d_check [and [t_pin subject] [t_eq [t_leaf root] pin]] 'incompatible project queue']
       [d_check [eq [os_kind [d_sub root 'queue.db']] 1] 'worker needs an existing queue']
     ] [
-      [d_check [t_word_in command 'build check submit batch wait status cancel drain stats effects'] 'unknown project command']
+      [d_check [t_word_in command 'lower check submit batch wait status cancel drain stats effects'] 'unknown project command']
       [let noarg [t_word_in command 'stats drain']]
       [let start [select noarg 1 2]]
       [d_check [ge [len args] start] 'expected a source or ticket']
@@ -135,15 +135,15 @@
       [set pin [t_fetch flags '--installation-pin']]
       [d_check [t_pin pin] 'expected the installation digest']
       [if [t_contains_key flags '--target'] [
-        [d_check [and [t_word_in command 'build submit batch check effects'] [t_eq [t_fetch flags '--target'] 'windows-x64']] 'unsupported project target']
+        [d_check [and [t_word_in command 'lower submit batch check effects'] [t_eq [t_fetch flags '--target'] 'windows-x64']] 'unsupported project target']
       ]]
-      [let output [t_word_in command 'build wait']]
-      [d_check [eq output [t_contains_key flags '--out']] 'only build and wait require --out NEW']
+      [let output [t_word_in command 'lower wait']]
+      [d_check [eq output [t_contains_key flags '--out']] 'only lower and wait require --out NEW']
       [if output [[set dest [d_full [t_fetch flags '--out']]]]]
       [let base [select [t_contains_key flags '--queue'] [t_fetch flags '--queue'] '.trame-build']]
       [set root [d_full [d_sub [d_sub base 'compiler-v1'] pin]]]
       [if [t_contains_key flags '--effects'] [
-        [d_check [t_word_in command 'build check submit'] '--effects requires build, check or submit; wait uses the ticket policy']
+        [d_check [t_word_in command 'lower check submit'] '--effects requires lower, check or submit; wait uses the ticket policy']
         [let path [d_full [t_fetch flags '--effects']]]
         [x_outside root path]
         [set effects [d_read path 4194304]]

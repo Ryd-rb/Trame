@@ -1,8 +1,16 @@
 # Clean development reconstruction
 
 [The Trame campaign](../../tools/verify.trame) drives the
-source bootstrap, independent checker, negative controls and application
-replays. Use the same frozen revision for every route. The [historical comparison driver](https://github.com/Ryd-rb/Trame/blob/38d482a31bf9d7e7791bc1f37767c46226208dfe/tools/verify.mjs) built a second stage zero and compared both complete chains. Reproduce that comparison in its original checkout. The current recovery and application routes have no dependency on that binary.
+source bootstrap, independent checker, negative controls and private product
+replays. Use the same frozen revision for every route. These controls are
+not application authority or a fallback for the protected public command.
+The [public kit](INSTALLED.md) has only the UM16 client, instructions,
+library sources and read-only verifier; no host service is configured, so
+its build command exits 5 until an externally authenticated operational
+host is supplied. The host owns the plan, current requirements and
+approvals. Native, web, GPU and other targets below remain private controls.
+
+The [historical comparison driver](https://github.com/Ryd-rb/Trame/blob/38d482a31bf9d7e7791bc1f37767c46226208dfe/tools/verify.mjs) built a second stage zero and compared both complete chains. Reproduce that comparison in its original checkout. The current recovery and application routes have no dependency on that binary.
 
 ## Prerequisites and use
 
@@ -104,21 +112,29 @@ report a drain time. Check the sample counts, units and ordered timing
 summaries; these checks establish neither a speed target nor a performance win.
 
 Install requires Controls, Recovery and Programs to pass with
-the same input and tool identities. It stages a kit in a new consumer
-directory, checks its inventory and repeats a complete self-build from
-source using only the installed executable and the read-only verifier.
-It compares that result and a replay with the checked C3, exercises an
-installed library and the service-free client, then uses the shipped
-export command for single-source and multi-module programs, the scheduled
-store, the WebAssembly package and preview, the clock, its tuned build
-and the device application. The freight export compares both physical
-source files, their descriptor and the ordered byte and length records.
-Stale module pins and repeated paths must leave the destination absent.
-Each export has a separate input snapshot and evidence directory. The
-kit is published to `private/self-host-SESSION/installed-recovery/Trame`
-only after these checks. Keep the installation digest separately. See
-[installed instructions](INSTALLED.md) for export and replay details.
-The installation is a public development build. Device, the historical
+the same input and tool identities. It stages private controls under
+`private/self-host-SESSION/installed-recovery/reconstruction`, checks
+their inventory and repeats a complete self-build from source using the
+private producer and read-only verifier. It compares that result and a
+replay with checked C3, exercises private library and service-free client
+controls, then uses private `stage_product.exe` for single-source and
+multi-module programs, the scheduled store, WebAssembly and preview,
+clock, tuned build and device controls. The freight staging control
+compares both physical source files, their descriptor and the ordered
+byte and length records. Stale pins and repeated paths must leave the
+destination absent. Each control has its own input snapshot and evidence.
+The queue is `reconstruct.exe`, with verb `lower`, not `build`; the
+private producer is `bin/tramec-native.exe lower`. None is supported for
+application work or installed in the public kit. See the
+[private reconstruction recipes](RECONSTRUCTION.md).
+
+The separately checked public kit remains
+`private/self-host-SESSION/installed-recovery/Trame`. Its complete
+contents are `tramec.exe` from `client.trc`, `README.md`, `stdlib` and
+`verify/recovery-verify.exe`: no queue, producer, stager, player, launcher
+or configured service. Its [public instructions](INSTALLED.md) describe
+only the protected UM16 request and status-5 refusal. Keep expected
+identities outside both trees. Reconstruction, Device, the historical
 bridge comparison and protected release obligations remain separate.
 
 The launcher verifies the selected executable's SHA-256 through a held
@@ -155,7 +171,7 @@ executable, a fresh directory and the same complete source manifest.
 Application fixtures and their tools enter only at the Programs stage. A bounded binary pipe connects the producer to original-source
 interpretation. Both process exits and exact stream completion are
 required. The complete observation count must be nonzero and identical
-for C0, each successor and the installed self-build. Matching counts do
+for C0, each successor and the private reconstruction self-build. Matching counts do
 not replace the ordered stream comparison. Each checked package is compared
 with C0 before becoming the next compiler. Rebuilding the same error still
 fails independent admission. Only the toolchain's local development
@@ -170,7 +186,7 @@ end. Changed, shortened and extended observations must fail.
 For the [optional device review export](../surface/README.md#optional-local-feedback-windows-device-development-builds),
 check the ordinary application before binding an explicitly selected
 editor. Check the separate export again against those original inputs.
-The installed controls use an unrelated checked executable as opaque
+The private reconstruction controls use an unrelated checked executable as opaque
 binding bytes. They never install or launch it as an editor. The controls
 reject a substituted binding, an unextended file and a changed call bound.
 Player trials exercise gesture expiry, one-shot acknowledgment, probe
@@ -191,7 +207,7 @@ pinned fixture open and matches the child image by volume and file identity
 before continuing its initial loader event. It rejects missing, additional
 or substituted children. The checker separately requires the externally
 selected client descriptor before the client can execute. No test fixture
-is installed with an application or the ordinary compiler.
+is installed in the public kit or grants application authority.
 
 The fixture handles only the public request shapes used by this campaign.
 It cannot approve a build, grant service access or authorize publication.
@@ -220,7 +236,7 @@ directories. There is no JavaScript execution step. The immutable public
 verdict binds the role graph including these bytes. The parent records
 the actual independently built inventory executable separately.
 
-Programs invokes the installed compiler on all five original roles,
+Programs invokes the private reconstruction producer on all five original roles,
 then sends the same inputs to the separate `trame-inventory` process by
 file and length-framed stdin. The two independent results must agree,
 including all streams and the original frozen stage records. The public

@@ -65,10 +65,20 @@ The minified column removes optional layout from the archived records. Most of t
 
 The [generation rules](implementation/profile/um16.trc) omit worked solutions. The [public model exercise](implementation/formalizer-demo/INTERFACE.md) shows two exact prompts and unedited replies, with separate clause maps and concrete critic challenges.
 
+## Application authority
+
+The [public command](bootstrap/verify/INSTALLED.md) accepts only
+`build OBJECTIVE [--source FILE] --profile UM16 --out DEST`. Its protected
+client has no configured service and exits 5 until an authenticated
+operational host is supplied externally. That host owns the plan, current
+requirements and approvals. A source file or public example cannot grant
+those rights. Private reconstruction controls are not an application
+fallback.
+
 ## Other source profiles
 
 The [UM-S example](examples/put.trame) uses `!s1` for named values, typed blocks and an explicit memory store. The [application example](examples/palette.trame) uses `!w1` for a typed event-driven program. Both need independent profile-specific proofs. All examples are public test data and confer no approval.
 
-For closed Windows programs and structured CPU kernels, [effect contracts](bootstrap/verify/INSTALLED.md#checked-effect-contracts) bound reads, writes, returned pointer aliases and possible faults across calls. The separate `trame.effects/1` record neither changes the source grammar nor grants permissions.
+For private reconstruction controls of closed Windows programs and structured CPU kernels, [effect contracts](bootstrap/verify/RECONSTRUCTION.md#checked-effect-contracts) bound reads, writes, returned pointer aliases and possible faults across calls. The separate `trame.effects/1` record neither changes the source grammar nor grants permissions.
 
 The [development guide](DEVELOPMENT.md) explains how to check live implementation status. The historical design, event journal and review evidence preserve their original byte identities.

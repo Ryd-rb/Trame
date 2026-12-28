@@ -1,4 +1,12 @@
-# tramec development compiler
+# Private compiler reconstruction
+
+The public [`tramec.exe` command](../../../../../bootstrap/verify/INSTALLED.md)
+is only the protected UM16 client from `client.trc`. It accepts
+`build OBJECTIVE [--source FILE] --profile UM16 --out DEST` and exits 5
+while no authenticated operational host is configured. The externally
+provided host owns the plan, current requirements and approvals. The
+producer and regression tools described below are not installed with that
+client and are not supported for application work or as a fallback.
 
 The [input list](../../../../../compiler.trc) specifies the complete Windows x64 compiler. Follow [Decision 0009](../../../../0009-self-hosting.md). The separate source interpreter builds C0. Each admitted compiler rebuilds every module from source. The independent development verifier compares ordered execution events and checks the resulting files and original inputs.
 
@@ -9,8 +17,8 @@ See [checkpoint 36](../checkpoint-0036.json) for the first successful self-build
 The [command and dependency inventory](COMMANDS.md) links the old entry
 points to their implementations and controls. Start with the
 [reconstruction campaign](../../../../../bootstrap/verify/README.md) for
-the independent source bootstrap and the [installed guide](../../../../../bootstrap/verify/INSTALLED.md)
-for standalone application export.
+the independent source bootstrap and the [private reconstruction guide](../../../../../bootstrap/verify/RECONSTRUCTION.md)
+for campaign-only control recipes.
 
 * [driver.trame](driver.trame) is the pure compiler entry. It links original
   modules and lowers the portable words. [shell.trame](shell.trame) handles
@@ -57,15 +65,18 @@ source modules. The last module supplies the pure entry. The separate
 and initially grants no service. They share the original reader,
 [compact tree](compact_tree.trame), [digest](sha.trame) and byte writers.
 
-The development compiler accepts `build compiler.trc --target windows-x64
---out NEW` and `build client.trc --target client/1 --out NEW`. Both write
+The private `bin/tramec-native.exe` accepts `lower compiler.trc --target
+windows-x64 --out NEW` and `lower client.trc --target client/1 --out NEW`. Both write
 an eleven-member package. The protected command has its own entry
 [cl_main](client_main.trame), [argument decoder](client_argv.trame),
 [invocation rules](client_args.trame), [installation checks](client_identity.trame),
 [bounded process transport](client_process.trame) and
-[reply validation](client_shape.trame). Its only installed service is the
-one fixed in an externally approved descriptor. A development client cannot
-stand in for the protected service. No live service was selected here.
+[reply validation](client_shape.trame). Any service must be fixed in an
+externally approved descriptor. A development client or protocol fixture
+cannot stand in for the authenticated operational host. No live service
+was selected here. The queue `reconstruct.exe lower` and private
+`stage_product.exe` remain in `installed-recovery/reconstruction`, not the
+public `Trame` kit.
 
 The compiler and client manifests track implementation edits. Refresh
 source and partition identities when changing a client dependency and the
@@ -94,11 +105,11 @@ The [feedback contract](TARGET.md#device-root-and-surface-feedback)
 specifies the numeric fields and limits. Use `--train RUNS.trc` after
 the usual surface output arguments to build a counter-instrumented
 program. Have that product independently checked against its original
-directory and installed player before executing its sole command
+directory and private reconstruction player before executing its sole command
 `--train`. Save stdout as a binary file. A second surface build with
 `--tune FEEDBACK.trc` consumes those exact bytes. Independently check
 the new product too, run its `--train` command to compare every sum
-and require the normal application replays before export.
+and require the normal application replays before private staging.
 
 [feedback.trame](feedback.trame) binds the source and length table.
 [feedback_layout.trame](feedback_layout.trame) assigns the original

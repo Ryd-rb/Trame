@@ -157,6 +157,18 @@
     [t_insert docs 'proposal.admission' [j_encode [t_fetch proposal 'admission']]]
     [s_retain endpoint 'proposal' docs]
   ]]
+  [fn s_build_inputs v [plan:m mode:m fixed:m prior:m selected:m state] [
+    [if [t_eq [s_method plan mode 1] 'fixed'] [
+      [d_check [ne fixed nil] 'missing fixed program']
+      [j_assert_pin [j_get plan 'fixed'] 'source' fixed]
+    ] [[d_check [eq fixed nil] 'unexpected fixed source']]]
+    [d_check [or [eq state v_opened] [ne prior nil]] 'missing approved build plan']
+    [if [ne prior nil] [[d_check [t_eq prior [j_encode plan]] 'different approved build plan']]]
+    [d_check [or [eq state v_opened] [ne selected nil]] 'missing approved build source']
+    [if [and [ne fixed nil] [ne selected nil]] [
+      [d_check [t_eq fixed selected] 'different approved fixed source']
+    ]]
+  ]]
   [fn s_build_operation m [op:m lease:m] [
     [let run [t_fetch lease 'reservation']] [let id [getm run 0]]
     [let db [t_fetch lease 'vault']] [let services [t_fetch lease 'services']]
@@ -179,9 +191,11 @@
     [let closed 'Generation permanently closed.']
     [if [s_present db run 'job.scoring'] [[return [s_failure id 5 'command.unresolved' closed]]]]
     [let state [v_status db run]] [let gate [t_lookup lease 'gate']] [let ticket nil]
+    [let plan [t_fetch lease 'plan']]
+    [s_build_inputs plan [j_str [s_identity run] 'mode'] fixed [s_optional db run 'job.builder.plan'] [s_optional db run 'source'] state]
     [if [eq state v_opened] [
       [let errors [refs 1]]
-      [let selected [attempt [s_builders db run history [t_fetch lease 'plan'] fixed services] errors]]
+      [let selected [attempt [s_builders db run history plan fixed services] errors]]
       [if [ne [getm errors 0] nil] [
         [if [s_present db run 'job.unresolved'] [
           [return [s_failure id 5 'proof.open' 'The approved job budget is exhausted. A new approved run is required.']]

@@ -176,7 +176,12 @@
     ]]
     [d_check [eq [len items] [len [t_split required 32]]] 'missing independent approval']
   ]]
+  [fn s_build_authority v [gate:m] [
+    [d_check [ne gate nil] 'current approvals required']
+    [d_check [t_eq [t_lookup gate 'domain'] 'operational'] 'operational build authority required']
+  ]]
   [fn s_approved v [bundle:m services:m gate:m] [
+    [s_build_authority gate]
     [let trial [t_lookup [t_fetch bundle 'roles'] 'trial']]
     [let subject [t_fetch bundle 'subject']]
     [s_gate gate subject trial]

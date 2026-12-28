@@ -103,6 +103,17 @@
     [x_unchanged [v_product [v_p 'products/wide']] first]
     [v_check 'retained' [t_pair 'check' 'products/wide']]
   ]]
+  [fn v_raw_build_refused v [label:m target:m] [
+    [let source [t_three 'inputs/' label '.trame']]
+    [v_store source '!s1 (name Public entry run decls [[fn run [] [u32] closed [[start [] [] [out ret [[u32 \'5\']]]]]]])']
+    [let dir [d_sub 'products' label]]
+    [let args [v_build_args source target dir]]
+    [putm args 0 'build']
+    [v_exit label v_compiler args '2']
+    [x_silent v_ctx label]
+    [d_try [eq [os_kind [v_p dir]] 0] 'raw build published a product' target]
+    [d_try [eq [os_kind [v_p [t_cat dir '.pending']]] 0] 'raw build left a pending product' target]
+  ]]
   [fn v_refusals v [] [
     [let members [v_words 'program.exe origins.bin map.bin sites.tsv code.words linked.trame']]
     [let errors [refs 1]]
@@ -119,5 +130,9 @@
     [v_observe 'unexpected-file' errors]
     [attempt [v_occupied] errors]
     [v_observe 'occupied' errors]
+    [attempt [v_raw_build_refused 'raw-build-windows' 'windows-x64'] errors]
+    [v_observe 'raw-build-windows' errors]
+    [attempt [v_raw_build_refused 'raw-build-cross' 'linux-x64-c/1'] errors]
+    [v_observe 'raw-build-cross' errors]
   ]]
 ])
