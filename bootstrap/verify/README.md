@@ -12,6 +12,35 @@ approvals. Native, web, GPU and other targets below remain private controls.
 
 The [historical comparison driver](https://github.com/Ryd-rb/Trame/blob/38d482a31bf9d7e7791bc1f37767c46226208dfe/tools/verify.mjs) built a second stage zero and compared both complete chains. Reproduce that comparison in its original checkout. The current recovery and application routes have no dependency on that binary.
 
+## Existing Windows projects
+
+Two different programs are named `tramec.exe`. Since `085c6bb5`, the public
+client rejects the old `build SOURCE --installation-pin …` syntax (exit 4)
+and the kit no longer includes `trame-export.exe`. Exit 5 on a valid UM16
+request means the protected host is missing. Configuring that host would
+not add a Windows target. Neither error diagnoses your source.
+
+For a project built with the earlier **development** toolchain, keep that
+version and its external installation pin together. Use an absolute kit
+path in the project's build settings, not the first `tramec.exe` on PATH.
+For example, with the verified [027f781e kit](https://github.com/Ryd-rb/Trame/blob/027f781e12b19b55298ee0e176aeb3c2f1a0c161/bootstrap/verify/INSTALLED.md)
+and fresh paths, choose the command matching the original project:
+
+```powershell
+# $kit is the verified development directory; $pin is from its installation report.
+& "$kit\tramec.exe" build modules.trc --out build --installation-pin $pin
+& "$kit\trame-export.exe" --application clock --output-file Clock.exe --evidence checks --installation-pin $pin
+```
+
+The first also accepts a single `.trame` file. The second takes an
+application directory; keep the output and evidence outside it. Preserve
+`--device` for device projects and any required effect policy. If the kit
+is missing, follow [that revision's reconstruction instructions](https://github.com/Ryd-rb/Trame/blob/027f781e12b19b55298ee0e176aeb3c2f1a0c161/bootstrap/verify/README.md)
+in a separate checkout. Never mix kit files or derive trust from the
+candidate inventory. These checks reproduce development builds only.
+Do not retry a refused protected request with another tool or treat a
+development product as an approved executable.
+
 ## Prerequisites and use
 
 Use an ordinary, private, quiescent Windows x64 checkout with full

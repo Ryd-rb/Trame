@@ -4,7 +4,11 @@ For an all-device application, see [integer compute and device graphs](../gpu/CO
 
 `!a2` is an experimental device program for a standalone Trame application. [The clock sample](sample/main.trame) exercises the CPU compiler, GPU compiler and device bindings. The application supplies the ordered loop, inputs, state transitions, drawing commands and every shader. There is no game API, native source import or run-time script evaluation.
 
-## Private development build
+## Reconstruct the sample
+
+If your project's `README.trame` names `trame-export.exe`, see
+[existing Windows projects](../verify/README.md#existing-windows-projects).
+The command below is a campaign control, not an installed application command.
 
 Use the [private Windows x64 reconstruction tools](../verify/RECONSTRUCTION.md), a Vulkan SDK
 with `spirv-val` on PATH and an unused output path outside the source

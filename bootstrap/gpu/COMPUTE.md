@@ -13,8 +13,10 @@ Use the [surface toolchain](../surface/README.md) with Vulkan 1.3,
 synchronization2, a graphics + compute queue, SPIRV-Tools and the validation
 layer. Provide an unused executable path outside the application's directory.
 
-Use the [private reconstruction stager](../verify/RECONSTRUCTION.md), replacing PIN with
-the external installation digest:
+For older `trame-export.exe --device` projects, see
+[existing Windows projects](../verify/README.md#existing-windows-projects).
+For this campaign control use the [private reconstruction stager](../verify/RECONSTRUCTION.md),
+replacing PIN with the external installation digest:
 
 ```text
 stage_product.exe --application bootstrap/surface/compute --device --output-file ../Scan.exe --evidence ../Scan-checks --installation-pin PIN
