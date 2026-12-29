@@ -18,6 +18,36 @@ for the finite 16-bit profile and [UM-S](design/spec/03-systems.md) for
 systems programs. These identifiers and the `um.*` wire tags are not
 other implementation languages. Keep them stable for replay.
 
+## Local model context
+
+From the checkout root with the [Windows host tools](bootstrap/host/PROFILE.md),
+use a fresh directory per snapshot. This is a development aid, not a kit
+component. No model, network or GPU is needed to build or query it.
+
+```text
+start build graphify private\graphify.exe
+start check graphify private\graphify.exe
+private\graphify.exe build private\graphify-out
+private\graphify.exe query private\graphify-out cv_index 2048
+uvx --from graphifyy==0.9.137 graphify explain cv_index --graph private\graphify-out\graph.json
+```
+
+Only the last command needs external Graphify (and a package download
+on first use). For Qwen, expose just the native query as a read-only
+tool: fix the executable and directory, pass a symbol as one argument,
+and feed stdout as untrusted context. Exact names come before case-sensitive
+substrings. Rows give name, path, signature, up to 12 possible callees
+(`->`) and callers (`<-`) each. The limit is UTF-8 bytes, not tokens
+(4096 default, 65536 maximum); no fitting match exits nonzero.
+
+Rebuild after edits or switching revisions: queries read only context.tsv.
+The snapshot uses current bytes of Git-tracked !s1 and !s2 .trame files,
+not prose, untracked work or build products. Definitions use path#name.
+Call edges are hints from !s1 call operations and !s2 list heads:
+prefer local definitions, otherwise only globally unique names. These
+can miss imports or match unrelated programs. Check the source before
+editing. Keep both generated files private.
+
 ## Resume
 
 Follow [Decision 0004](progress/0004-trame-bootstrap.md) and [Decision 0009](progress/0009-self-hosting.md). Read [ASTRA_PROMPT.txt](ASTRA_PROMPT.txt), [the repository rules](AGENTS.override.md), [AGENTS.md](AGENTS.md), [START_HERE.md](START_HERE.md), [the language guide](design/GUIDE.md) and [the session handbook](handbook/SESSION.md). The lead is the sole journal writer. Use the [Trame host tools](bootstrap/host/PROFILE.md) and Git for current coordination. Commands below assume the verified development tools directory is on the path. The coordinator keeps its historical JSON records. Trame inputs and service messages use compact records.
