@@ -94,6 +94,17 @@
  ]]
  [fn r_native_copy v [target:m count] [
   [if [eq count 0] [[ret]]]
+  [if [le count 8] [
+   [for index 0 [sub count 1] [
+    [let offset [mul index 16]]
+    [r_native_hex target '410f1045'] [r_native_byte target offset]
+    [r_native_hex target '410f1146'] [r_native_byte target offset]
+   ]]
+   [let offset [mul [sub count 1] 16]]
+   [r_native_hex target '498946'] [r_native_byte target offset]
+   [r_native_hex target '498956'] [r_native_byte target [add offset 8]]
+   [ret]
+  ]]
   [r_native_hex target '4c89ee4c89f7b9'] [r_native_u32 target [mul count 2]]
   [r_native_hex target 'f348a5'] [ret]
  ]]

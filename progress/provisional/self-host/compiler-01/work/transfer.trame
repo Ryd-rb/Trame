@@ -153,14 +153,38 @@
       [s0 [[empty bool]] [eq] [count [u64 '0']]]
     ] [s1 if empty [done [pos]] [move [q cap pos count]]]]
     [move [[q ptr] [cap u64] [pos u64] [count u64]] [
+      [guard [[start u64]] [call xguard] [q cap pos count]]
+      [bound [[small bool]] [le] [count [u64 '8']]]
+    ] [choose if small [short [q cap start count]] [emit [q cap start count]]]]
+    [short [[q ptr] [cap u64] [pos u64] [count u64]] [
+      [tail [[last u64]] [sub] [count [u64 '1']]]
       [sizing [[measure bool]] [eq] [cap [u64 '0']]]
-    ] [mode if measure [size [pos]] [emit [q cap pos count]]]]
-    [size [[pos u64]] [
-      [length [[end u64]] [add] [pos [u64 '31']]]
+    ] [mode if measure [size [pos last]] [cell [q cap pos last [u64 '0']]]]]
+    [size [[pos u64] [last u64]] [
+      [span [[copies u64]] [mul] [last [u64 '10']]]
+      [length [[bytes u64]] [add] [copies [u64 '8']]]
+      [total [[end u64]] [add] [pos bytes]]
     ] [sized ret [end]]]
-    [emit [[q ptr] [cap u64] [pos u64] [count u64]] [
+    [cell [[q ptr] [cap u64] [pos u64] [last u64] [i u64]] [
+      [check [[done bool]] [eq] [i last]]
+    ] [step if done [held [q cap pos i]] [staged [q cap pos last i]]]]
+    [staged [[q ptr] [cap u64] [pos u64] [last u64] [i u64]] [
+      [index [[d u64]] [shl] [i [u8 '36']]]
+      [read [[load u64]] [or] [d [u64 '1158680385']]]
+      [write [[store u64]] [or] [d [u64 '1175523137']]]
+      [pull [[a u64]] [call xnum] [q cap pos load [u64 '5']]]
+      [push [[b u64]] [call xnum] [q cap a store [u64 '5']]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [again go [cell [q cap b last j]]]]
+    [held [[q ptr] [cap u64] [pos u64] [i u64]] [
+      [offset [[d u64]] [shl] [i [u8 '28']]]
+      [low [[lo u64]] [or] [d [u64 '4622665']]]
+      [high [[hi u64]] [or] [d [u64 '139888969']]]
+      [first [[a u64]] [call xnum] [q cap pos lo [u64 '4']]]
+      [second [[end u64]] [call xnum] [q cap a hi [u64 '4']]]
+    ] [copied ret [end]]]
+    [emit [[q ptr] [cap u64] [start u64] [count u64]] [
       [s2 [[words u64]] [mul] [count [u64 '2']]]
-      [s3 [[start u64]] [call xguard] [q cap pos count]]
       [s4 [[a u64]] [call xbytes] [q cap start [u128 '52345039764752716'] [u64 '7']]]
       [s5 [[b u64]] [call xnum] [q cap a words [u64 '4']]]
       [s6 [[end u64]] [call xbytes] [q cap b [u128 '10832115'] [u64 '3']]]

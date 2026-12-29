@@ -48,8 +48,15 @@ uninitialized, integer, shift, boolean. Faults consume no tick.
   JE short +10 (740a), MOV ECX,kind (b9 imm32), CALL 0x4000.
   Kinds 0..4 are step, true, false, load and store. A transfer stages
   every argument in order in X via A before writing V. After the guard
-  copy nonempty tuples with MOV RSI,X (4c89ee), MOV RDI,V (4c89f7),
-  MOV ECX,2*count and REP MOVSQ (f348a5). DF is clear throughout.
+  copy nonempty tuples as follows. For 1..8 cells, copy each cell
+  before the last in order via XMM0 with MOVUPS (410f1045 d, 410f1146 d),
+  where d = 16*i is an explicit byte, even at zero. Store the last
+  directly from RAX:RDX (498946 d, 498956 d+8). Staging leaves both
+  halves live; neither the R11 guard nor the call frame setup changes
+  them. The largest displacement is 120. X still holds every cell,
+  including the root result. For 9..256 cells use MOV RSI,X (4c89ee),
+  MOV RDI,V (4c89f7), MOV ECX,2*count and REP MOVSQ (f348a5).
+  DF is clear throughout.
 * An unconditional edge stages, guards, copies, commits and jumps to
   the target. An if loads A, TEST RAX,RAX (4885c0), JZ false, then
   emits true and false edge sequences in that order. Both edge
@@ -80,10 +87,20 @@ halves against the saved pair (4c39c8 JNE fault 10, 4c39d2 JNE fault 10)
 and trims again for a signed destination. For a checked cast crossing
 signs test the high sign first (4885d2 JS fault 10). Bits is identity.
 
-For checked add and subtract sign-extend both signed inputs first.
-Use 4801c8 4c11c2 or 4829c8 4c19c2. The checked forms fault on OF
-(signed) or carry (unsigned) before checking the width. Wrapping forms
-trim only. Bitwise pair operations use 4821c8 4c21c2, 4831c8 4c31c2,
+Checked add, subtract and multiply below 128 operate at the declared
+width. Prefix 16 with 66 and 64 with 48; no prefix for 8 or 32.
+Add/sub use 01c8/29c8 (byte: 00c8/28c8). Multiply uses the implicit
+accumulator form, f7e1 unsigned or f7e9 signed (byte: f6e1/f6e9).
+Immediately branch to fault 10 on carry/borrow (unsigned) or OF
+(signed). Neither the result store nor the commit precedes this test.
+Add/sub preserve the zero bits above the operand. A successful unsigned
+product has zero upper half; signed products may have sign bits there.
+For either byte product use 0fb6c0 to discard AH; for larger signed
+products use 31d2. No further normalization is needed.
+
+At 128 bits checked add/sub use 4801c8 4c11c2 or 4829c8 4c19c2 then
+the same fault branch. Wrapping forms at all widths use these pair
+operations and trim only. Bitwise pair operations use 4821c8 4c21c2, 4831c8 4c31c2,
 4809c8 4c09c2 and 48f7d0 48f7d2 respectively for and, xor, or and inv.
 Only inv requires trimming. Select is 4885c0 490f44c9 4d0f44c2 4889c8
 4c89c2. Equality XORs the two pairs, ORs halves (4809d0) and uses SETE.
@@ -102,8 +119,7 @@ TEST CL,64 (f6c140) JNZ large. Small SHL is 480fa5c2 48d3e0, LSR
 4889d0 48c1fa3f 48d3f8. The processor masks CL to six bits.
 
 For multiply below 128, wrapping uses 480fafc1 then trim. Checked
-multiply extends both operands if signed and uses MUL RCX (48f7e1)
-or IMUL RCX (48f7e9) then checks width. For narrow division and
+multiply is specified above. For narrow division and
 remainder test RCX (4885c9 JZ fault 10). Unsigned uses 48f7f1 then
 4889d0 for rem and 31d2 for either. Signed extends both operands.
 At 64 bits only, guard the minimum divided by negative one with

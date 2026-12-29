@@ -1,0 +1,27 @@
+!s1 (name TupleBoundary entry main decls [
+  [fn shuffle [u64 u64 u64 u64 u64 u64 bool u128] [u64 u64 u64 u64 u64 u64 bool u128] shuffle_contract [
+    [entry [[a u64] [b u64] [c u64] [d u64] [e u64] [f u64] [reverse bool] [wide u128]] [
+    ] [choose if reverse [mix [b c d e f a reverse wide]] [mix [f a b c d e reverse wide]]]]
+    [mix [[a u64] [b u64] [c u64] [d u64] [e u64] [f u64] [reverse bool] [wide u128]] [
+    ] [carry go [full [a b c d e f reverse wide wide]]]]
+    [full [[a u64] [b u64] [c u64] [d u64] [e u64] [f u64] [reverse bool] [x u128] [y u128]] [
+      [both [[ok bool]] [eq] [x y]]
+      [check [[value u128]] [select] [ok y [u128 '0']]]
+    ] [send ret [a b c d e f reverse value]]]
+  ]]
+  [fn main [] [u32] main_contract [
+    [entry [] [
+      [left [[a u64] [b u64] [c u64] [d u64] [e u64] [f u64] [r bool] [x u128]] [call shuffle] [[u64 '1'] [u64 '2'] [u64 '3'] [u64 '4'] [u64 '5'] [u64 '6'] [bool +] [u128 '18446744073709551623']]]
+      [tag [[back bool]] [inv] [r]]
+      [right [[u u64] [v u64] [w u64] [i u64] [j u64] [k u64] [s bool] [y u128]] [call shuffle] [a b c d e f back x]]
+      [first [[p bool]] [eq] [u [u64 '1']]]
+      [last [[q bool]] [eq] [k [u64 '6']]]
+      [middle [[m bool]] [eq] [w [u64 '3']]]
+      [halves [[t bool]] [eq] [y [u128 '18446744073709551623']]]
+      [ends [[z bool]] [and] [p q]]
+      [parts [[n bool]] [and] [m t]]
+      [all [[ok bool]] [and] [z n]]
+      [result [[exit u32]] [select] [ok [u32 '83'] [u32 '0']]]
+    ] [done ret [exit]]]
+  ]]
+])

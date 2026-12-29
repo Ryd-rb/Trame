@@ -70,6 +70,23 @@
   [let metadata [getm instruction 0]] [let opcode [get64 metadata r_ins_opcode]]
   [let code [select [eq [get64 metadata r_ins_arguments] 0] 0 [r_argument_type instruction 0]]]
   [let width [select [eq code 2] 128 [r_type_width code]]]
+  [if [both [both [ge width 8] [le width 64]] [both [ge opcode 8] [le opcode 10]]] [
+   [if [eq width 16] [[r_native_byte target 0x66]]]
+   [if [eq width 64] [[r_native_byte target 0x48]]]
+   [if [eq opcode 10] [
+    [r_native_byte target [select [eq width 8] 0xf6 0xf7]]
+    [r_native_byte target [select [r_type_signed code] 0xe9 0xe1]]
+   ] [
+    [r_native_byte target [select [eq opcode 8] [select [eq width 8] 0x00 0x01] [select [eq width 8] 0x28 0x29]]]
+    [r_native_byte target 0xc8]
+   ]]
+   [r_native_fail target [select [r_type_signed code] 0x80 0x82] 10]
+   [if [eq opcode 10] [
+    [if [eq width 8] [[r_native_hex target '0fb6c0']]]
+    [if [both [ge width 16] [r_type_signed code]] [[r_native_hex target '31d2']]]
+   ]]
+   [ret]
+  ]]
   [if [either [either [eq opcode 8] [eq opcode 9]] [either [eq opcode 13] [eq opcode 14]]] [
    [let checked [either [eq opcode 8] [eq opcode 9]]]
    [if checked [[r_native_extend target code 0] [r_native_extend target code 1]]]
