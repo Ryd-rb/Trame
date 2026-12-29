@@ -132,11 +132,8 @@
       [s7 [[end u64]] [call xnum] [q cap d high [u64 '4']]]
     ] [s8 ret [end]]]
   ]]
-  [fn xstage [ptr u64 u64 ptr u64] [u64 u64] xstage_contract [
-    [entry [[q ptr] [cap u64] [pos u64] [c ptr] [i u64]] [
-    ] [s0 go [next [q cap pos c i [u64 '0']]]]]
-    [next [[q ptr] [cap u64] [pos u64] [c ptr] [i u64] [k u64]] [
-      [s1 [[v u64]] [call get_word] [c i]]
+  [fn xstage_tail [ptr u64 u64 ptr u64 u64 u64] [u64 u64] xstage_tail_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [c ptr] [i u64] [k u64] [v u64]] [
       [s2 [[done bool]] [eq] [v [u64 '0']]]
     ] [s3 if done [finish [pos k]] [move [q cap pos c i k v]]]]
     [move [[q ptr] [cap u64] [pos u64] [c ptr] [i u64] [k u64] [v u64]] [
@@ -144,9 +141,17 @@
       [s5 [[b u64]] [call xsave] [q cap a k [bool +]]]
       [s6 [[j u64]] [call nadvance_tag] [i v]]
       [s7 [[next u64]] [add] [k [u64 '1']]]
-    ] [s8 go [next [q cap b c j next]]]]
+      [s1 [[tag u64]] [call get_word] [c j]]
+      [test [[done bool]] [eq] [tag [u64 '0']]]
+    ] [s8 if done [finish [b next]] [move [q cap b c j next tag]]]]
     [finish [[pos u64] [k u64]] [
     ] [s9 ret [pos k]]]
+  ]]
+  [fn xstage [ptr u64 u64 ptr u64] [u64 u64] xstage_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [c ptr] [i u64]] [
+      [read [[v u64]] [call get_word] [c i]]
+      [stage [[at u64] [count u64]] [call xstage_tail] [q cap pos c i [u64 '0'] v]]
+    ] [finish ret [at count]]]
   ]]
   [fn xcopy [ptr u64 u64 u64] [u64] xcopy_contract [
     [entry [[q ptr] [cap u64] [pos u64] [count u64]] [
@@ -192,6 +197,104 @@
     [done [[pos u64]] [
     ] [s8 ret [pos]]]
   ]]
+  [fn xsnapshot [ptr u64 u64 ptr ptr u64 bool bool] [u64 u64 u64] xsnapshot_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [args u64] [allow bool] [edge bool]] [
+    ] [begin go [scan [q cap pos c w args allow edge [u64 '0'] [u128 '0']]]]]
+    [scan [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [i u64] [allow bool] [edge bool] [n u64] [slots u128]] [
+      [read [[tag u64]] [call get_word] [c i]]
+      [local [[slot bool]] [le] [[u64 '16'] tag]]
+      [limit [[room bool]] [lt] [n [u64 '6']]]
+      [check [[fits bool]] [and] [slot room]]
+      [test [[more bool]] [and] [allow fits]]
+    ] [choose if more [pack [q cap pos c w i edge n slots tag]] [prefix [q cap pos c i edge n slots tag [u64 '0'] [u64 '1']]]]]
+    [pack [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [i u64] [edge bool] [n u64] [slots u128] [tag u64]] [
+      [decode [[src u64]] [sub] [tag [u64 '16']]]
+      [type [[ty u64]] [call nget] [w [u64 '6'] i]]
+      [bits [[width u64]] [call nwidth] [ty]]
+      [scalar [[narrow bool]] [le] [width [u64 '64']]]
+      [high [[flag u64]] [select] [narrow [u64 '65536'] [u64 '0']]]
+      [annotate [[slot u64]] [or] [src flag]]
+      [extend [[value u128]] [cast u128] [slot]]
+      [index [[d u64]] [mul] [n [u64 '17']]]
+      [distance [[shift u8]] [cast u8] [d]]
+      [position [[field u128]] [shl] [value shift]]
+      [insert [[packed u128]] [or] [slots field]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [increment [[next u64]] [add] [n [u64 '1']]]
+    ] [again go [scan [q cap pos c w j [bool +] edge next packed]]]]
+    [prefix [[q ptr] [cap u64] [pos u64] [c ptr] [i u64] [edge bool] [n u64] [slots u128] [tag u64] [k u64] [mask u64]] [
+      [end [[done bool]] [eq] [k n]]
+      [eligible [[fast bool]] [eq] [tag [u64 '0']]]
+    ] [path if done [finish [q cap pos c i n tag mask fast]] [cell [q cap pos c i edge n slots tag k mask fast]]]]
+    [cell [[q ptr] [cap u64] [pos u64] [c ptr] [i u64] [edge bool] [n u64] [slots u128] [tag u64] [k u64] [mask u64] [fast bool]] [
+      [low [[word u128]] [and] [slots [u128 '65535']]]
+      [unpack [[src u64]] [cast u64] [word]]
+      [annotation [[flag u128]] [and] [slots [u128 '65536']]]
+      [compact [[narrow bool]] [lt] [[u128 '0'] flag]]
+      [drop [[rest u128]] [lsr] [slots [u8 '17']]]
+      [step [[next u64]] [add] [k [u64 '1']]]
+    ] [route if fast [load [q cap pos c i edge n rest tag k mask src next narrow]] [save [q cap pos c i edge n rest tag k mask src next]]]]
+    [save [[q ptr] [cap u64] [pos u64] [c ptr] [i u64] [edge bool] [n u64] [rest u128] [tag u64] [k u64] [mask u64] [src u64] [next u64]] [
+      [restore [[v u64]] [add] [src [u64 '16']]]
+      [fetch [[a u64]] [call xoperand_tag] [q cap pos c i [u64 '0'] v]]
+      [write [[b u64]] [call xsave] [q cap a k [bool +]]]
+    ] [continue go [prefix [q cap b c i edge n rest tag next mask]]]]
+    [load [[q ptr] [cap u64] [pos u64] [c ptr] [i u64] [edge bool] [n u64] [rest u128] [tag u64] [k u64] [mask u64] [src u64] [next u64] [narrow bool]] [
+      [match [[same bool]] [eq] [src k]]
+      [identity [[skip bool]] [and] [edge same]]
+      [small [[short bool]] [lt] [src [u64 '8']]]
+      [vector [[full u64]] [select] [short [u64 '1175457601'] [u64 '2249199425']]]
+      [qword [[half u64]] [select] [short [u64 '1182666561'] [u64 '2256408385']]]
+      [opcode [[op u64]] [select] [narrow half full]]
+      [f3 [[lead u64]] [select] [narrow [u64 '1'] [u64 '0']]]
+      [omitPrefix [[extra u64]] [select] [skip [u64 '0'] lead]]
+      [mandatory [[base u64]] [call xnum] [q cap pos [u64 '243'] extra]]
+      [width [[len u64]] [select] [short [u64 '5'] [u64 '8']]]
+      [size [[bytes u64]] [select] [skip [u64 '0'] len]]
+      [register [[reg u64]] [shl] [k [u8 '27']]]
+      [offset [[disp u64]] [shl] [src [u8 '36']]]
+      [address [[prefix u64]] [or] [op reg]]
+      [encode [[bits u64]] [or] [prefix disp]]
+      [emit [[at u64]] [call xnum] [q cap base bits bytes]]
+      [shift [[lane u8]] [cast u8] [k]]
+      [bit [[flag u64]] [shl] [[u64 '1'] lane]]
+      [sentinel [[stop u64]] [shl] [flag [u8 '1']]]
+      [used [[stores u64]] [or] [mask stop]]
+      [omit [[cleared u64]] [xor] [stores flag]]
+      [record [[bitsOut u64]] [select] [skip cleared stores]]
+    ] [repeat go [prefix [q cap at c i edge n rest tag next bitsOut]]]]
+    [finish [[q ptr] [cap u64] [pos u64] [c ptr] [i u64] [n u64] [tag u64] [mask u64] [fast bool]] [
+    ] [tail if fast [ready [pos n mask]] [stage [q cap pos c i n tag]]]]
+    [stage [[q ptr] [cap u64] [pos u64] [c ptr] [i u64] [n u64] [tag u64]] [
+      [fallback [[at u64] [count u64]] [call xstage_tail] [q cap pos c i n tag]]
+    ] [staged ret [at count [u64 '0']]]]
+    [ready [[pos u64] [n u64] [mask u64]] [
+    ] [registers ret [pos n mask]]]
+  ]]
+  [fn xdeliver [ptr u64 u64 u64 u64] [u64] xdeliver_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [n u64] [mask u64]] [
+      [check [[staged bool]] [le] [mask [u64 '1']]]
+    ] [path if staged [copy [q cap pos n]] [guard [q cap pos n mask]]]]
+    [copy [[q ptr] [cap u64] [pos u64] [n u64]] [
+      [fallback [[end u64]] [call xcopy] [q cap pos n]]
+    ] [copied ret [end]]]
+    [guard [[q ptr] [cap u64] [pos u64] [n u64] [mask u64]] [
+      [full [[at u64]] [call xguard] [q cap pos n]]
+    ] [begin go [store [q cap at mask [u64 '0']]]]]
+    [store [[q ptr] [cap u64] [pos u64] [mask u64] [k u64]] [
+      [lane [[bit u64]] [and] [mask [u64 '1']]]
+      [size [[bytes u64]] [mul] [bit [u64 '5']]]
+      [register [[reg u64]] [shl] [k [u8 '27']]]
+      [offset [[disp u64]] [shl] [k [u8 '36']]]
+      [opcode [[op u64]] [or] [reg [u64 '1175523137']]]
+      [encode [[bits u64]] [or] [op disp]]
+      [emit [[at u64]] [call xnum] [q cap pos bits bytes]]
+      [shift [[rest u64]] [lsr] [mask [u8 '1']]]
+      [advance [[next u64]] [add] [k [u64 '1']]]
+      [sentinel [[done bool]] [eq] [rest [u64 '1']]]
+    ] [step if done [finish [at]] [store [q cap at rest next]]]]
+    [finish [[pos u64]] [] [sent ret [pos]]]
+  ]]
   [fn xblock_rva [ptr ptr u64 u64] [u64] xblock_rva_contract [
     [entry [[w ptr] [map ptr] [cap u64] [block u64]] [
       [s0 [[sizing bool]] [eq] [cap [u64 '0']]]
@@ -219,8 +322,8 @@
     [entry [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [edge u64] [kind u64]] [
       [s0 [[block u64]] [call get_word] [c edge]]
       [s1 [[args u64]] [add] [edge [u64 '1']]]
-      [s2 [[a u64] [k u64]] [call xstage] [q cap pos c args]]
-      [s3 [[b u64]] [call xcopy] [q cap a k]]
+      [s2 [[a u64] [k u64] [mask u64]] [call xsnapshot] [q cap pos c w args [bool +] [bool +]]]
+      [s3 [[b u64]] [call xdeliver] [q cap a k mask]]
       [s4 [[d u64]] [call xcommit] [q cap b kind]]
       [s5 [[target u64]] [call xblock_rva] [w map cap block]]
       [s6 [[end u64]] [call xbranch] [q cap d [u64 '233'] target]]
@@ -280,18 +383,18 @@
       [s14 [[end u64]] [call xedge] [q cap pos c w map args [u64 '0']]]
     ] [s15 ret [end [u64 '0']]]]
     [function [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [args u64] [op u64]] [
-      [s16 [[a u64] [count u64]] [call xstage] [q cap pos c args]]
       [s17 [[call bool]] [eq] [op [u64 '33']]]
+      [s16 [[a u64] [count u64] [mask u64]] [call xsnapshot] [q cap pos c w args call [bool -]]]
       [mode [[measure bool]] [eq] [cap [u64 '0']]]
-    ] [size if measure [length [q a count call]] [emit [q cap a c w map pc count call]]]]
-    [length [[q ptr] [pos u64] [count u64] [call bool]] [
-      [copy [[at u64]] [call xcopy] [q [u64 '0'] pos count]]
+    ] [size if measure [length [q a count mask call]] [emit [q cap a c w map pc count mask call]]]]
+    [length [[q ptr] [pos u64] [count u64] [mask u64] [call bool]] [
+      [copy [[at u64]] [call xdeliver] [q [u64 '0'] pos count mask]]
       [fixed [[n u64]] [select] [call [u64 '67'] [u64 '32']]]
       [total [[end u64]] [add] [at n]]
     ] [sized ret [end [u64 '0']]]]
-    [emit [[q ptr] [cap u64] [a u64] [c ptr] [w ptr] [map ptr] [pc u64] [count u64] [call bool]] [
-    ] [s18 if call [call [q cap a c w map pc count]] [return [q cap a count]]]]
-    [call [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [count u64]] [
+    [emit [[q ptr] [cap u64] [a u64] [c ptr] [w ptr] [map ptr] [pc u64] [count u64] [mask u64] [call bool]] [
+    ] [s18 if call [call [q cap a c w map pc count mask]] [return [q cap a count]]]]
+    [call [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [count u64] [mask u64]] [
       [s19 [[raw u64]] [call get_word] [c pc]]
       [s20 [[f u64]] [lsr] [raw [u8 '8']]]
       [s21 [[target u64]] [call xfunction_rva] [w map cap f]]
@@ -303,7 +406,7 @@
       [s27 [[d u64]] [add] [r [u64 '4']]]
       [s28 [[e u64]] [call xbytes] [q cap d [u128 '61434328417418007387198753101'] [u64 '12']]]
       [s29 [[g u64]] [call xnum] [q cap e disp [u64 '4']]]
-      [s30 [[h u64]] [call xcopy] [q cap g count]]
+      [s30 [[h u64]] [call xdeliver] [q cap g count mask]]
       [s31 [[i u64]] [call xcommit] [q cap h [u64 '0']]]
       [s32 [[end u64]] [call xbranch] [q cap i [u64 '233'] target]]
       [s33 [] [call xpatch] [q cap r end]]

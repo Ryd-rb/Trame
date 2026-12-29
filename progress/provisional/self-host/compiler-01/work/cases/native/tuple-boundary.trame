@@ -9,6 +9,18 @@
       [check [[value u128]] [select] [ok y [u128 '0']]]
     ] [send ret [a b c d e f reverse value]]]
   ]]
+  [fn cycle [u64 u64 u64 bool u128 u128] [u64 u64 u64 u64 u128] cycle_contract [
+    [entry [[a u64] [b u64] [c u64] [left bool] [x u128] [y u128]] [
+    ] [rotate if left [mix [b c a a x y]] [mix [c a b c y x]]]]
+    [mix [[a u64] [b u64] [c u64] [d u64] [x u128] [y u128]] [
+    ] [stay go [same [a b c d x y]]]]
+    [same [[a u64] [b u64] [c u64] [d u64] [x u128] [y u128]] [
+    ] [expand go [seven [a b c d x y x]]]]
+    [seven [[a u64] [b u64] [c u64] [d u64] [x u128] [y u128] [z u128]] [
+      [test [[equal bool]] [eq] [x z]]
+      [pick [[wide u128]] [select] [equal y [u128 '0']]]
+    ] [out ret [a b c d wide]]]
+  ]]
   [fn main [] [u32] main_contract [
     [entry [] [
       [left [[a u64] [b u64] [c u64] [d u64] [e u64] [f u64] [r bool] [x u128]] [call shuffle] [[u64 '1'] [u64 '2'] [u64 '3'] [u64 '4'] [u64 '5'] [u64 '6'] [bool +] [u128 '18446744073709551623']]]
@@ -21,7 +33,19 @@
       [ends [[z bool]] [and] [p q]]
       [parts [[n bool]] [and] [m t]]
       [all [[ok bool]] [and] [z n]]
-      [result [[exit u32]] [select] [ok [u32 '83'] [u32 '0']]]
+      [forward [[aa u64] [bb u64] [cc u64] [dd u64] [xx u128]] [call cycle] [a b c r x y]]
+      [reverse [[ra u64] [rb u64] [rc u64] [rd u64] [rr u128]] [call cycle] [aa bb cc back xx x]]
+      [one [[ma bool]] [eq] [ra a]]
+      [two [[mb bool]] [eq] [rb b]]
+      [three [[mc bool]] [eq] [rc c]]
+      [copies [[md bool]] [eq] [dd rd]]
+      [high [[me bool]] [eq] [rr x]]
+      [ab [[pair bool]] [and] [ma mb]]
+      [cd [[more bool]] [and] [mc md]]
+      [abcd [[allslots bool]] [and] [pair more]]
+      [wide [[same bool]] [and] [allslots me]]
+      [both [[pass bool]] [and] [ok same]]
+      [result [[exit u32]] [select] [pass [u32 '83'] [u32 '0']]]
     ] [done ret [exit]]]
   ]]
 ])

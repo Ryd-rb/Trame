@@ -92,6 +92,31 @@
   ]]
   [ret]
  ]]
+ [fn r_native_local_tuple b [operands:m] [
+  [let count [div [len operands] 32]]
+  [if [either [eq count 0] [gt count 6]] [[return -]]]
+  [for index 0 count [
+   [if [eq [get64 operands [add [mul index 32] 8]] r_none] [[return -]]]
+  ]]
+  [return +]
+ ]]
+ [fn r_native_tuple_registers v [target:m operands:m storing:b edge:b] [
+  [for index 0 [div [len operands] 32] [
+   [let local [get64 operands [add [mul index 32] 8]]]
+   [if [both edge [eq local index]] [[continue]]]
+   [let cell [select storing index local]]
+   [let code [get64 operands [mul index 32]]]
+   [let narrow [both [r_type_scalar code] [both [ne code 7] [ne code 12]]]]
+   [if [both [not storing] narrow] [[r_native_hex target 'f3410f7e']] [
+    [r_native_hex target '410f'] [r_native_byte target [select storing 0x11 0x10]]
+   ]]
+   [r_native_byte target [add [select [lt cell 8] 0x46 0x86] [mul index 8]]]
+   [if [lt cell 8] [[r_native_byte target [mul cell 16]]] [
+    [r_native_u32 target [mul cell 16]]
+   ]]
+  ]]
+  [ret]
+ ]]
  [fn r_native_copy v [target:m count] [
   [if [eq count 0] [[ret]]]
   [if [le count 8] [

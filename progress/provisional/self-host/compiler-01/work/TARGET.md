@@ -46,8 +46,27 @@ uninitialized, integer, shift, boolean. Faults consume no tick.
   identically using X as base. Displacements are always four bytes.
 * Commit with DEC RBX (48ffcb), CMP byte [G],0 (41803f00),
   JE short +10 (740a), MOV ECX,kind (b9 imm32), CALL 0x4000.
-  Kinds 0..4 are step, true, false, load and store. A transfer stages
-  every argument in order in X via A before writing V. After the guard
+  Kinds 0..4 are step, true, false, load and store.
+* For an edge or call with 1..6 arguments, all locals, snapshot cell i
+  in XMMi (i from zero) instead of X. On edges only, omit both moves
+  when source slot s equals i. Load in argument order before frame
+  setup or guarding. For bool and integers through 64 bits, MOVQ
+  XMMi,[V+16*s] (f3410f7e) supplies the canonical zero high word,
+  including for signed values. For pointers and 128-bit integers load
+  both words with MOVUPS (410f10). Use ModRM 46+8*i and disp8 for
+  s < 8, else 86+8*i and disp32. Guard the full count
+  even for an identity edge. Store in order after the guard: MOVUPS
+  [V+16*i],XMMi (410f11, ModRM 46+8*i and disp8). Include zero
+  displacements. The frame sequence and guard preserve XMM0..5;
+  no value is live across a trace or service call. Calls write a new
+  V window even for equal slot numbers. All reads precede all writes,
+  including cycles, repeated sources and both halves of a pointer.
+  The emitter caches up to six validated 16-bit slot indices with one
+  width flag apiece. Sizing reads each tag once even on fallback. The
+  store mask has bit i for each moved cell and a sentinel at the tuple
+  length; masks 0 and 1 select staging and the empty tuple respectively.
+* Otherwise, including every return, stage every argument in order
+  in X via A before writing V. After the guard
   copy nonempty tuples as follows. For 1..8 cells, copy each cell
   before the last in order via XMM0 with MOVUPS (410f1045 d, 410f1146 d),
   where d = 16*i is an explicit byte, even at zero. Store the last

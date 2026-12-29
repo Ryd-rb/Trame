@@ -1,7 +1,14 @@
 !s2 (name RecoveryNativeBody decls [
  [fn r_native_edge v [target:m function:m edge:m kind] [
   [let operands [getm edge 1]] [let count [div [len operands] 32]]
-  [r_native_stage target operands] [r_native_guard target count] [r_native_copy target count]
+  [let localTuple [r_native_local_tuple operands]]
+  [if localTuple [[r_native_tuple_registers target operands - +]] [
+   [r_native_stage target operands]
+  ]]
+  [r_native_guard target count]
+  [if localTuple [[r_native_tuple_registers target operands + +]] [
+   [r_native_copy target count]
+  ]]
   [r_native_commit target kind]
   [let block [r_block [getm target 0] function [get64 [getm edge 0] 0]]]
   [r_native_jump target [get64 [getm block 0] r_block_ordinal] +] [ret]
@@ -61,13 +68,19 @@
         [r_native_counted_edge target function instruction [select reverse 0 1] selected plan]
        ] [
         [if [eq opcode 33] [
-         [r_native_stage target [getm instruction 3]]
+         [let operands [getm instruction 3]] [let localTuple [r_native_local_tuple operands]]
+         [if localTuple [[r_native_tuple_registers target operands - -]] [
+          [r_native_stage target operands]
+         ]]
          [r_native_hex target '4d8d9f004000004d39dc'] [r_native_fail target 0x83 3]
          [r_native_hex target '4d8934244c8d1d'] [let continuation [r_native_relative target 0 -]]
          [r_native_hex target '4d895c24084983c4104981c6']
          [r_native_u32 target [mul [get64 metadata r_ins_destination] 16]]
          [r_native_guard target [get64 metadata r_ins_arguments]]
-         [r_native_copy target [get64 metadata r_ins_arguments]] [r_native_commit target 0]
+         [if localTuple [[r_native_tuple_registers target operands + -]] [
+          [r_native_copy target [get64 metadata r_ins_arguments]]
+         ]]
+         [r_native_commit target 0]
          [let ordinal [get64 metadata r_ins_qualifier]]
          [if [eq ordinal [get64 [getm target 5] 0]] [[r_native_jump target 0x2400 -]] [
           [let callee [r_function program ordinal]] [let first [r_block program callee 0]]
