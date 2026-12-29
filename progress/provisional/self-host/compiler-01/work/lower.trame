@@ -13,14 +13,15 @@
   [import nadvance_tag procedure nadvance_tag_contract]
   [import xnum procedure xnum_contract]
   [import nwidth procedure nwidth_contract]
-  [fn xcmp_mem [ptr u64 u64 u64 u64 u64 bool] [u64] xcmp_mem_contract [
-    [entry [[q ptr] [cap u64] [pos u64] [tag u64] [width u64] [opcode u64] [immediate bool]] [
+  [import xbranch procedure xbranch_contract]
+  [fn xslot [ptr u64 u64 u64 u64 u64 u64] [u64] xslot_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [tag u64] [width u64] [opcode u64] [field u64]] [
       [decode [[slot u64]] [sub] [tag [u64 '16']]]
       [offset [[disp u64]] [mul] [slot [u64 '16']]]
       [short [[small bool]] [lt] [slot [u64 '8']]]
       [size [[n u64]] [select] [small [u64 '1'] [u64 '4']]]
       [mode [[base u64]] [select] [small [u64 '70'] [u64 '134']]]
-      [field [[reg u64]] [select] [immediate [u64 '56'] [u64 '8']]]
+      [register [[reg u64]] [shl] [field [u8 '3']]]
       [encode [[modrm u64]] [or] [base reg]]
       [place [[hi u64]] [shl] [modrm [u8 '8']]]
       [body [[op u64]] [or] [hi opcode]]
@@ -58,7 +59,7 @@
       [literal [[i u64]] [select] [lhs j args]]
     ] [path if both [locals [q cap start op ty width byte a b]] [constant [q cap start op ty width byte a b rhs c i]]]]
     [locals [[q ptr] [cap u64] [pos u64] [op u64] [ty u64] [width u64] [byte bool] [a u64] [b u64]] [
-      [load [[at u64]] [call xcmp_mem] [q cap pos a [u64 '64'] [u64 '139'] [bool -]]]
+      [load [[at u64]] [call xslot] [q cap pos a [u64 '64'] [u64 '139'] [u64 '1']]]
     ] [compare go [reg [q cap at op ty width byte b]]]]
     [constant [[q ptr] [cap u64] [pos u64] [op u64] [ty u64] [width u64] [byte bool] [a u64] [b u64] [rhs bool] [c ptr] [i u64]] [
       [next [[j u64]] [add] [i [u64 '1']]]
@@ -74,7 +75,7 @@
     ] [route if imm [immediate [q cap pos op ty width byte a v]] [wide [q cap pos op ty width byte a b rhs v]]]]
     [immediate [[q ptr] [cap u64] [pos u64] [op u64] [ty u64] [width u64] [byte bool] [a u64] [v u64]] [
       [form [[code u64]] [select] [byte [u64 '128'] [u64 '131']]]
-      [cmp [[at u64]] [call xcmp_mem] [q cap pos a width code [bool +]]]
+      [cmp [[at u64]] [call xslot] [q cap pos a width code [u64 '7']]]
       [value [[end u64]] [call xnum] [q cap at v [u64 '1']]]
     ] [immflag go [flag [q cap end op ty]]]]
     [wide [[q ptr] [cap u64] [pos u64] [op u64] [ty u64] [width u64] [byte bool] [a u64] [b u64] [rhs bool] [v u64]] [
@@ -82,11 +83,11 @@
       [rcx [[end u64]] [call xnum] [q cap at v [u64 '8']]]
     ] [order if rhs [reg [q cap end op ty width byte b]] [mem [q cap end op ty width a]]]]
     [mem [[q ptr] [cap u64] [pos u64] [op u64] [ty u64] [width u64] [a u64]] [
-      [cmpl [[end u64]] [call xcmp_mem] [q cap pos a width [u64 '57'] [bool -]]]
+      [cmpl [[end u64]] [call xslot] [q cap pos a width [u64 '57'] [u64 '1']]]
     ] [memflag go [flag [q cap end op ty]]]]
     [reg [[q ptr] [cap u64] [pos u64] [op u64] [ty u64] [width u64] [byte bool] [b u64]] [
       [direction [[code u64]] [select] [byte [u64 '58'] [u64 '59']]]
-      [cmpr [[end u64]] [call xcmp_mem] [q cap pos b width code [bool -]]]
+      [cmpr [[end u64]] [call xslot] [q cap pos b width code [u64 '1']]]
     ] [regflag go [flag [q cap end op ty]]]]
     [flag [[q ptr] [cap u64] [pos u64] [op u64] [ty u64]] [
       [sign [[signed bool]] [le] [[u64 '8'] ty]]
@@ -97,6 +98,67 @@
       [ordered [[cc u64]] [select] [less x y]]
       [condition [[set u64]] [select] [equal [u64 '12620815'] cc]]
       [boolean [[end u64]] [call xnum] [q cap pos set [u64 '3']]]
+    ] [done ret [end]]]
+  ]]
+  [fn ximm_checked [ptr u64 u64 ptr u64 u64 u64] [u64] ximm_checked_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [c ptr] [args u64] [op u64] [ty u64]] [
+      [lhs [[a u64]] [call get_word] [c args]]
+      [advance [[j u64]] [add] [args [u64 '1']]]
+      [rhs [[b u64]] [call get_word] [c j]]
+      [slot [[local bool]] [le] [[u64 '16'] a]]
+      [type [[literal bool]] [eq] [b ty]]
+      [form [[shape bool]] [and] [local literal]]
+      [bits [[width u64]] [call nwidth] [ty]]
+      [scalar [[narrow bool]] [le] [width [u64 '64']]]
+      [use [[eligible bool]] [and] [shape narrow]]
+    ] [test if eligible [constant [q cap pos c j op ty width a]] [fallback [pos]]]]
+    [constant [[q ptr] [cap u64] [pos u64] [c ptr] [j u64] [op u64] [ty u64] [width u64] [a u64]] [
+      [next [[i u64]] [add] [j [u64 '1']]]
+      [read [[raw u64]] [call get_word] [c i]]
+      [extra [[unused u64]] [sub] [[u64 '64'] width]]
+      [amount [[shift u8]] [cast u8] [unused]]
+      [mask [[mask u64]] [lsr] [[u64 '18446744073709551615'] shift]]
+      [trim [[v u64]] [and] [raw mask]]
+      [product_op [[mul bool]] [eq] [op [u64 '10']]]
+      [quad [[unsigned64 bool]] [eq] [ty [u64 '6']]]
+      [small [[fits bool]] [le] [v [u64 '4294967295']]]
+      [product [[scale bool]] [and] [unsigned64 fits]]
+      [byte [[byte bool]] [eq] [width [u64 '8']]]
+      [positive [[short bool]] [le] [v [u64 '127']]]
+      [sum [[imm bool]] [or] [byte short]]
+      [select [[fast bool]] [select] [mul scale imm]]
+    ] [path if fast [emit [q cap pos op ty width a v mul byte]] [fallback [pos]]]]
+    [fallback [[pos u64]] [
+    ] [skip ret [pos]]]
+    [emit [[q ptr] [cap u64] [pos u64] [op u64] [ty u64] [width u64] [a u64] [v u64] [mul bool] [byte bool]] [
+    ] [route if mul [scale [q cap pos a v]] [sum [q cap pos op ty width a v byte]]]]
+    [scale [[q ptr] [cap u64] [pos u64] [a u64] [v u64]] [
+      [place [[hi u64]] [shl] [v [u8 '8']]]
+      [mov [[code u64]] [or] [hi [u64 '184']]]
+      [factor [[at u64]] [call xnum] [q cap pos code [u64 '5']]]
+      [multiply [[end u64]] [call xslot] [q cap at a [u64 '64'] [u64 '247'] [u64 '4']]]
+    ] [carry go [fault [q cap end [u64 '33295']]]]]
+    [sum [[q ptr] [cap u64] [pos u64] [op u64] [ty u64] [width u64] [a u64] [v u64] [byte bool]] [
+      [clear [[start u64]] [call xnum] [q cap pos [u64 '53809'] [u64 '2']]]
+      [load [[at u64]] [call xslot] [q cap start a [u64 '64'] [u64 '139'] [u64 '0']]]
+      [half [[word bool]] [eq] [width [u64 '16']]]
+      [full [[wide bool]] [eq] [width [u64 '64']]]
+      [prefix [[marker bool]] [or] [word wide]]
+      [size [[n u64]] [select] [marker [u64 '1'] [u64 '0']]]
+      [rex [[prefix u64]] [select] [wide [u64 '72'] [u64 '102']]]
+      [first [[head u64]] [call xnum] [q cap at prefix n]]
+      [add [[plus bool]] [eq] [op [u64 '8']]]
+      [al [[small u64]] [select] [plus [u64 '4'] [u64 '44']]]
+      [acc [[large u64]] [select] [plus [u64 '49283'] [u64 '59523']]]
+      [opcode [[bits u64]] [select] [byte small large]]
+      [length [[len u64]] [select] [byte [u64 '1'] [u64 '2']]]
+      [operation [[body u64]] [call xnum] [q cap head bits len]]
+      [value [[end u64]] [call xnum] [q cap body v [u64 '1']]]
+      [sign [[signed bool]] [le] [[u64 '8'] ty]]
+      [condition [[cond u64]] [select] [signed [u64 '32783'] [u64 '33295']]]
+    ] [overflow go [fault [q cap end cond]]]]
+    [fault [[q ptr] [cap u64] [pos u64] [cond u64]] [
+      [guard [[end u64]] [call xbranch] [q cap pos cond [u64 '12448']]]
     ] [done ret [end]]]
   ]]
   [fn xinputs [ptr u64 u64 ptr u64] [u64] xinputs_contract [
@@ -175,9 +237,19 @@
       [s26 [[ty u64]] [call get_word] [w where]]
       [offset [[i u64]] [subw] [op [u64 '23']]]
       [range [[cmp bool]] [le] [i [u64 '2']]]
-    ] [s27 if cmp [compare [q cap pos c args op locals ty]] [maybe [q cap pos c pc args op locals ty]]]]
+      [index [[j u64]] [subw] [op [u64 '8']]]
+      [math [[checked bool]] [le] [j [u64 '2']]]
+      [try [[direct bool]] [or] [cmp checked]]
+    ] [s27 if direct [special [q cap pos c args op locals ty cmp]] [maybe [q cap pos c pc args op locals ty]]]]
+    [special [[q ptr] [cap u64] [pos u64] [c ptr] [args u64] [op u64] [locals u64] [ty u64] [cmp bool]] [
+    ] [dispatch if cmp [compare [q cap pos c args op locals ty]] [math [q cap pos c args op locals ty]]]]
+    [math [[q ptr] [cap u64] [pos u64] [c ptr] [args u64] [op u64] [locals u64] [ty u64]] [
+      [immediate [[end u64]] [call ximm_checked] [q cap pos c args op ty]]
+    ] [result go [lowered [q cap pos c args op locals ty end]]]]
     [compare [[q ptr] [cap u64] [pos u64] [c ptr] [args u64] [op u64] [locals u64] [ty u64]] [
       [direct [[end u64]] [call xcmp_scalar] [q cap pos c args op ty]]
+    ] [finish go [lowered [q cap pos c args op locals ty end]]]]
+    [lowered [[q ptr] [cap u64] [pos u64] [c ptr] [args u64] [op u64] [locals u64] [ty u64] [end u64]] [
       [used [[fast bool]] [lt] [pos end]]
     ] [path if fast [output [q cap end op locals]] [emit [q cap pos c args op locals ty [u64 '0']]]]]
     [maybe [[q ptr] [cap u64] [pos u64] [c ptr] [pc u64] [args u64] [op u64] [locals u64] [ty u64]] [

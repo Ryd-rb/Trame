@@ -117,6 +117,21 @@ product has zero upper half; signed products may have sign bits there.
 For either byte product use 0fb6c0 to discard AH; for larger signed
 products use 31d2. No further normalization is needed.
 
+For a local A and literal B the following forms replace both input
+loads and the operation, after the same guard. Use explicit disp8
+for slots below 8, else disp32. Retain the full store and commit.
+
+* Checked add/sub through 64 bits, B in 0..127 or any byte operand:
+  clear EDX (31d2), MOV RAX,[V+16*A] (498b /r), then ADD/SUB imm8
+  (04/2c for byte; otherwise 83 c0/e8 with the same width prefixes).
+  Only byte operations accept 128..255, since 83 sign-extends.
+  Branch immediately on carry/borrow or signed overflow as above.
+  The original unused bits in A stay zero, as does the upper word.
+* Checked u64 multiply by B in 0..4294967295: MOV EAX,imm32 (b8)
+  zero-extends the factor. MUL qword [V+16*A] (49f7 /4) reads the
+  other operand and writes RDX:RAX. JC fault 10 rejects exactly a
+  nonzero high word, leaving the full canonical cell on success.
+
 At 128 bits checked add/sub use 4801c8 4c11c2 or 4829c8 4c19c2 then
 the same fault branch. Wrapping forms at all widths use these pair
 operations and trim only. Bitwise pair operations use 4821c8 4c21c2, 4831c8 4c31c2,

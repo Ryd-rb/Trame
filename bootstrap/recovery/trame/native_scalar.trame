@@ -66,7 +66,7 @@
   ]]
   [ret]
  ]]
- [fn r_native_compare_memory v [target:m slot register] [
+ [fn r_native_memory_modrm v [target:m slot register] [
   [r_native_byte target [add [select [lt slot 8] 0x46 0x86] [mul register 8]]]
   [if [lt slot 8] [[r_native_byte target [mul slot 16]]] [[r_native_u32 target [mul slot 16]]]]
   [ret]
@@ -93,28 +93,57 @@
   [r_native_hex target '31c031d2']
   [if [ne right r_none] [
    [if [ne left r_none] [
-    [r_native_hex target '498b'] [r_native_compare_memory target left 1]
+    [r_native_hex target '498b'] [r_native_memory_modrm target left 1]
    ] [
     [r_native_hex target '48b9'] [r_native_u64 target [r_native_compare_literal operands 16 width]]
    ]]
    [r_native_compare_prefix target width]
    [r_native_byte target [select [eq width 8] 0x3a 0x3b]]
-   [r_native_compare_memory target right 1]
+   [r_native_memory_modrm target right 1]
   ] [
    [let value [r_native_compare_literal operands 48 width]]
    [if [either [le value 127] [eq width 8]] [
     [r_native_compare_prefix target width]
     [r_native_byte target [select [eq width 8] 0x80 0x83]]
-    [r_native_compare_memory target left 7] [r_native_byte target [and value 255]]
+    [r_native_memory_modrm target left 7] [r_native_byte target [and value 255]]
    ] [
     [r_native_hex target '48b9'] [r_native_u64 target value]
     [r_native_compare_prefix target width] [r_native_byte target 0x39]
-    [r_native_compare_memory target left 1]
+    [r_native_memory_modrm target left 1]
    ]]
   ]]
   [r_native_byte target 0x0f]
   [r_native_byte target [select [eq opcode 24] 0x94 [select [eq opcode 23] [select [r_type_signed code] 0x9c 0x92] [select [r_type_signed code] 0x9e 0x96]]]]
   [r_native_byte target 0xc0] [return +]
+ ]]
+ [fn r_native_arithmetic b [target:m instruction:m] [
+  [let opcode [get64 [getm instruction 0] r_ins_opcode]]
+  [if [either [lt opcode 8] [gt opcode 10]] [[return -]]]
+  [let operands [getm instruction 3]] [let left [get64 operands 8]]
+  [if [either [eq left r_none] [ne [get64 operands 40] r_none]] [[return -]]]
+  [let code [r_argument_type instruction 0]]
+  [if [not [r_type_scalar code]] [[return -]]]
+  [let width [r_type_width code]]
+  [if [either [lt width 8] [gt width 64]] [[return -]]]
+  [let value [r_native_compare_literal operands 48 width]]
+  [if [eq opcode 10] [
+   [if [either [ne code 6] [gt value 0xffffffff]] [[return -]]]
+   [r_native_byte target 0xb8] [r_native_u32 target value]
+   [r_native_hex target '49f7'] [r_native_memory_modrm target left 4]
+   [r_native_fail target 0x82 10] [return +]
+  ]]
+  [if [both [ne width 8] [gt value 127]] [[return -]]]
+  [r_native_hex target '31d2498b'] [r_native_memory_modrm target left 0]
+  [if [eq width 8] [
+   [r_native_byte target [select [eq opcode 8] 0x04 0x2c]]
+  ] [
+   [if [eq width 16] [[r_native_byte target 0x66]]]
+   [if [eq width 64] [[r_native_byte target 0x48]]]
+   [r_native_byte target 0x83] [r_native_byte target [select [eq opcode 8] 0xc0 0xe8]]
+  ]]
+  [r_native_byte target [and value 255]]
+  [r_native_fail target [select [r_type_signed code] 0x80 0x82] 10]
+  [return +]
  ]]
  [fn r_native_scalar v [target:m instruction:m] [
   [let metadata [getm instruction 0]] [let opcode [get64 metadata r_ins_opcode]]
