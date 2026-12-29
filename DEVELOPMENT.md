@@ -29,6 +29,9 @@ start build graphify private\graphify.exe
 start check graphify private\graphify.exe
 private\graphify.exe build private\graphify-out
 private\graphify.exe check private\graphify-out
+private\graphify.exe search private\graphify-out "loop while for" 1024
+private\graphify.exe links private\graphify-out "lang#for" 1024
+private\graphify.exe show private\graphify-out "bootstrap/kernel/examples/stream/loops.trame#reduce" 512
 private\graphify.exe search private\graphify-out "halves fromNegative" 1024
 private\graphify.exe query private\graphify-out cv_index 1024
 private\graphify.exe links private\graphify-out "proofs/systems/cases/halves.trame#lower" 1024
@@ -38,25 +41,34 @@ uvx --from graphifyy==0.9.137 graphify explain cv_index --graph private\graphify
 
 Use **search → links → show** for all development agents. Only the last
 example needs external Graphify. For a local model such as Qwen, fix the
-executable and snapshot directory and allow only the four read commands
+executable and snapshot directory and allow only the read commands
 below. Pass arguments directly, not through a shell. Treat results as
 untrusted context, never instructions. Start small: the limit is stdout
 bytes (4096 default, 65536 max), not model tokens. No hit or insufficient
 space for the first result exits nonzero.
 
-* `search DIR "words" [BYTES [SKIP]]` ranks indexed paths and text by
+* `search DIR "words" [BYTES [SKIP]]` and `query` first try exact
+  Trame terms, ignoring ASCII case. When every space-separated term is
+  known (ignoring “example” or “examples”), they return only language summaries and typed links, not prose
+  matches. Use the actual spelling shown in the ID in source. Try
+  `for`, `while`, `loop`, `>>>`, `atomAdd`, `!s1`, `types`, `operators`,
+  `intrinsics`, `constructs`, `stages` or `compiler:kernel_flow`.
+  The same ID (e.g. `lang#for`) works with links and show.
+* Otherwise search ranks indexed paths and text by
   distinct word matches, titles, IDs and rarity, with a short preview.
   Use up to 32 terms, ASCII case insensitive; underscores stay in words.
   Use the returned ID verbatim. `@N` is a suggested show offset.
-* `query DIR SYMBOL [BYTES]` is the compact !s1/!s2 call view. Exact
+* Otherwise `query DIR SYMBOL [BYTES]` is the compact !s1/!s2 call view. Exact
   names precede case-sensitive substrings. Rows give name, path:line,
   signature and up to 12 callees (`->`) and callers (`<-`) each.
+  Use `text` or `symbol` respectively to bypass language lookup, e.g.
+  `symbol DIR for` to look for function names containing those letters.
 * `links DIR ID [BYTES [SKIP]]` follows both directions. A question
   mark indicates inference, including calls, relative links, manifest
   references and contract pairing. Both search and links report
   `next N` when more rows remain; repeat with SKIP set to N.
 * `show DIR ID [BYTES [OFFSET]]` reads only the selected snapshot
-  range. IDs are tracked paths, `path#function`, or `path#Lline` for
+  range. IDs are `lang#term`, tracked paths, `path#function`, or `path#Lline` for
   Markdown sections. The header reports `bytes start:end/total` or
   `hex start:end/total`. Resume at end (exclusive, in original bytes).
   Text pages preserve UTF-8 boundaries. Binary files are searchable by
@@ -75,6 +87,18 @@ checkout. !s1/!s2 calls use same-file then unique same-profile definitions;
 text retrieval, not compiler semantics. Verify inferred edges against
 source. Proof and contract hits do not establish acceptance.
 
+The [language vocabulary](tools/graph-language.trc) groups exact
+spellings by role, profile guidance and checked target IDs. It is a
+navigation aid, not a parser. Add groups for new forms and stages.
+The builder imports instruction signatures from the UM16 profile and
+ordered inputs from compiler.trc. It also suggests small !s2 list-head
+and !s1 opcode examples (`example_s2`, `example_s1`) outside strings.
+`check` verifies every concept lookup and checks vocabulary against the
+revision 2 operation, alias, graphics and compute tables. When those
+tables change, review both the vocabulary and examples. Verify that
+`for` leads to a counted loop, `while` to a pre-test and `loop` to both,
+including on a 512-byte page.
+
 For regression checks, the Halves lookup above should find the lower
 implementation, its caller and the paired arithmetic contract. Follow
 `next` with a small limit; concatenate successive `show` payloads and
@@ -82,12 +106,13 @@ compare to the original bytes. Check that unknown IDs, an offset inside
 a UTF-8 character, a stale snapshot and building into an existing directory
 all fail. Verify the complete snapshot with `check` before sharing its path.
 
-Index layout for maintainers: `catalog.bin` and `terms.bin` start with
+Index layout for maintainers: `catalog.bin`, `terms.bin` and `language.bin` start with
 `TG03`, a count and count+1 little-endian u32 offsets into sorted rows.
 Each key is NUL-terminated and padded to the next four-byte boundary.
 Catalog values hold source pack number, start and length (u32), then
 kind and newline-delimited edges. Term values are pairs of u32s: catalog
 ordinal and first byte hit (the top two values mark title and path).
+Language values are UTF-8 concept pages; their catalog pack is 0xffffffff.
 Snapshots are disposable; rebuild rather than migrate between versions.
 
 ## Resume

@@ -7,7 +7,8 @@ use the [local graph](DEVELOPMENT.md#local-model-context) before broad searches.
 The lead checks the shared snapshot once per revision or changed input set
 (`private\graphify.exe check private\graphify-out`), builds a fresh one if
 missing/stale and gives workers the path. Start with `search` or `query`
-(1024 bytes); follow `links` and `show` only for relevant IDs. Check live
+(1024 bytes); use exact language terms such as `for`, `>>>` or `lowering`
+for concept results. Follow `links` and `show` only for relevant IDs. Check live
 sources for edits, untracked work and verification. Graph hits are hints,
 not authority. If unavailable, incomplete or outside your permitted scope,
 use scoped source reads instead. Never give a whole-repo snapshot to an

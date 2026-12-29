@@ -6,6 +6,7 @@
     [let p [t_pair data [t_num 4]]]
     [let contract nil] [let function nil] [let current nil] [let begin 0] [let first 0]
     [let depth 0] [let calls nil] [let line 1]
+    [let operand 0] [let operations nil]
     [while [lt [j_pos p] [len data]] [
       [let c [j_next p]]
       [if [eq c 10] [[set line [add line 1]]]]
@@ -21,6 +22,8 @@
         [d_try [gt depth 0] 'extra closing bracket in' path]
         [if [and [eq depth 2] [ne calls nil]] [
           [gi_child current path function 'function' first begin [j_pos p] [getm [t_fetch defs current] 1]]
+          [let heads [t_keys operations]]
+          [for i 0 [len heads] [[gl_example profile [getm heads i] current]]]
           [if [not structured] [
             [let paired [t_cat [t_part path 0 [sub [len path] 6]] '.trc']]
             [let record [t_lookup gi_entries paired]]
@@ -34,6 +37,13 @@
       ]]
       [if [ne c 91] [[continue]]]
       [set depth [add depth 1]]
+      [if [not structured] [
+        [if [eq depth 6] [[set operand 0]]]
+        [if [eq depth 7] [
+          [set operand [add operand 1]]
+          [if [ne operand 2] [[continue]]]
+        ]]
+      ]]
       [if [and [ne depth 2] [or [eq calls nil] [and [not structured] [ne depth 7]]]] [[continue]]]
       [let start [j_pos p]]
       [j_gap p]
@@ -50,6 +60,7 @@
         [if [not structured] [[set contract [t_three [t_cat '[' name] ' ' [j_string [getm sig 4]]]]]]
         [set current id] [set function name] [set begin [sub start 1]] [set first line]
         [set calls [t_table]]
+        [set operations [select structured calls [t_table]]]
         [let location [t_three path ':' [t_number line]]]
         [t_insert defs id [t_four [t_pair location profile] [t_part header 3 [len header]] calls [t_list]]]
         [let key [t_cat profile name]]
@@ -58,6 +69,7 @@
       ] [
         [if [ne calls nil] [
           [if structured [[t_store calls op op]] [
+            [t_store operations op op]
             [if [t_eq op 'call'] [
               [j_gap p]
               [if [not [j_char [j_here p]]] [[j_go p start] [continue]]]
@@ -86,6 +98,7 @@
     [set gi_entries [t_table]] [set gi_nodes [t_list]] [set gi_edges [t_buffer]]
     [d_mkdir dir]
     [gi_files dir paths]
+    [gl_init]
     [let defs [t_table]] [let names [t_table]]
     [for i 0 [len paths] [
       [let path [getm paths i]]
@@ -109,7 +122,8 @@
       [let calls [t_keys [getm row 2]]] [let resolved [t_list]]
       [for k 0 [len calls] [
         [let name [getm calls k]]
-        [let candidates [t_lookup names [t_cat [getm [getm row 0] 1] name]]]
+        [let profile [getm [getm row 0] 1]]
+        [let candidates [t_lookup names [t_cat profile name]]]
         [if [eq candidates nil] [[continue]]]
         [let dst [t_three path '#' name]]
         [if [not [t_contains_key defs dst]] [
@@ -132,6 +146,7 @@
       [t_put out 10]
     ]]
     [d_save [t_path dir 'context.tsv'] [t_take out]]
+    [gl_build dir]
     [let graph [t_buffer]]
     [t_add graph '{"directed":true,"multigraph":false,"graph":{},"nodes":']
     [j_append graph [j_a [t_items gi_nodes]] + 0]
@@ -164,7 +179,7 @@
   ]]
   [fn gi_run v [] [
     [let n [os_argc]]
-    [d_check [and [ge n 3] [le n 6]] 'build NEW_DIR | check DIR | query/search/links/show DIR TERM [BYTES [OFFSET]]']
+    [d_check [and [ge n 3] [le n 6]] 'build NEW_DIR | check DIR | query/search/text/symbol/links/show DIR TERM [BYTES [OFFSET]]']
     [let mode [os_arg 1]] [let dir [os_arg 2]]
     [set gi_packs [t_table]]
     [if [and [eq n 3] [t_eq mode 'build']] [[gi_build dir] [ret]]]
@@ -174,12 +189,13 @@
     [let budget [select [ge n 5] [t_unsigned [os_arg 4]] 4096]]
     [let offset [select [eq n 6] [t_unsigned [os_arg 5]] 0]]
     [d_check [and [ne [len term] 0] [le budget 65536]] 'expected term and at most 65536 bytes']
-    [if [t_eq mode 'query'] [
-      [d_check [eq offset 0] 'query takes no offset']
+    [if [both [t_word_in mode 'query search'] [gl_search dir term budget offset]] [[ret]]]
+    [if [t_word_in mode 'query symbol'] [
+      [d_check [eq offset 0] 'symbol lookup takes no offset']
       [gi_query dir term budget] [ret]
     ]]
     [let db [gi_open dir 'catalog.bin']]
-    [if [t_eq mode 'search'] [[gi_search dir db term budget offset] [ret]]]
+    [if [t_word_in mode 'search text'] [[gi_search dir db term budget offset] [ret]]]
     [d_check [t_word_in mode 'links show'] 'unknown graph command']
     [let meta [gi_lookup db term]]
     [d_check [ne meta nil] 'unknown graph ID']
