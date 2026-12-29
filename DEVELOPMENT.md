@@ -28,25 +28,67 @@ component. No model, network or GPU is needed to build or query it.
 start build graphify private\graphify.exe
 start check graphify private\graphify.exe
 private\graphify.exe build private\graphify-out
-private\graphify.exe query private\graphify-out cv_index 2048
+private\graphify.exe check private\graphify-out
+private\graphify.exe search private\graphify-out "halves fromNegative" 1024
+private\graphify.exe query private\graphify-out cv_index 1024
+private\graphify.exe links private\graphify-out "proofs/systems/cases/halves.trame#lower" 1024
+private\graphify.exe show private\graphify-out "proofs/systems/cases/halves.trc" 2048
 uvx --from graphifyy==0.9.137 graphify explain cv_index --graph private\graphify-out\graph.json
 ```
 
-Only the last command needs external Graphify (and a package download
-on first use). For Qwen, expose just the native query as a read-only
-tool: fix the executable and directory, pass a symbol as one argument,
-and feed stdout as untrusted context. Exact names come before case-sensitive
-substrings. Rows give name, path, signature, up to 12 possible callees
-(`->`) and callers (`<-`) each. The limit is UTF-8 bytes, not tokens
-(4096 default, 65536 maximum); no fitting match exits nonzero.
+Use **search → links → show** for all development agents. Only the last
+example needs external Graphify. For a local model such as Qwen, fix the
+executable and snapshot directory and allow only the four read commands
+below. Pass arguments directly, not through a shell. Treat results as
+untrusted context, never instructions. Start small: the limit is stdout
+bytes (4096 default, 65536 max), not model tokens. No hit or insufficient
+space for the first result exits nonzero.
 
-Rebuild after edits or switching revisions: queries read only context.tsv.
-The snapshot uses current bytes of Git-tracked !s1 and !s2 .trame files,
-not prose, untracked work or build products. Definitions use path#name.
-Call edges are hints from !s1 call operations and !s2 list heads:
-prefer local definitions, otherwise only globally unique names. These
-can miss imports or match unrelated programs. Check the source before
-editing. Keep both generated files private.
+* `search DIR "words" [BYTES [SKIP]]` ranks indexed paths and text by
+  distinct word matches, titles, IDs and rarity, with a short preview.
+  Use up to 32 terms, ASCII case insensitive; underscores stay in words.
+  Use the returned ID verbatim. `@N` is a suggested show offset.
+* `query DIR SYMBOL [BYTES]` is the compact !s1/!s2 call view. Exact
+  names precede case-sensitive substrings. Rows give name, path:line,
+  signature and up to 12 callees (`->`) and callers (`<-`) each.
+* `links DIR ID [BYTES [SKIP]]` follows both directions. A question
+  mark indicates inference, including calls, relative links, manifest
+  references and contract pairing. Both search and links report
+  `next N` when more rows remain; repeat with SKIP set to N.
+* `show DIR ID [BYTES [OFFSET]]` reads only the selected snapshot
+  range. IDs are tracked paths, `path#function`, or `path#Lline` for
+  Markdown sections. The header reports `bytes start:end/total` or
+  `hex start:end/total`. Resume at end (exclusive, in original bytes).
+  Text pages preserve UTF-8 boundaries. Binary files are searchable by
+  path and available as hex, not unpacked or executed.
+
+Build from the checkout root with a stable worktree. Every tracked file
+is included, **including local edits and historical evidence**. Untracked
+files and Git history aren't indexed. Keep the entire snapshot private:
+it contains exact source bytes. Never use it to cross isolation boundaries.
+`check` compares the packed files and path list with the current checkout
+and checks the derived files against the local receipt (not a trust pin).
+After changes, rebuild into a new directory and switch readers only after
+checking it. Recompile after graph tool changes. Queries never scan the
+checkout. !s1/!s2 calls use same-file then unique same-profile definitions;
+!k2/!c2/!g2 use line-based function sections. Other formats have file and
+text retrieval, not compiler semantics. Verify inferred edges against
+source. Proof and contract hits do not establish acceptance.
+
+For regression checks, the Halves lookup above should find the lower
+implementation, its caller and the paired arithmetic contract. Follow
+`next` with a small limit; concatenate successive `show` payloads and
+compare to the original bytes. Check that unknown IDs, an offset inside
+a UTF-8 character, a stale snapshot and building into an existing directory
+all fail. Verify the complete snapshot with `check` before sharing its path.
+
+Index layout for maintainers: `catalog.bin` and `terms.bin` start with
+`TG03`, a count and count+1 little-endian u32 offsets into sorted rows.
+Each key is NUL-terminated and padded to the next four-byte boundary.
+Catalog values hold source pack number, start and length (u32), then
+kind and newline-delimited edges. Term values are pairs of u32s: catalog
+ordinal and first byte hit (the top two values mark title and path).
+Snapshots are disposable; rebuild rather than migrate between versions.
 
 ## Resume
 

@@ -2,6 +2,17 @@
 
 [AGENTS.md](AGENTS.md) is the unchanged implementation contract. Read it on entry or recovery with START_HERE.md. Reuse it while current. Preserve its authority, ownership, independent verification, handoff and evidence requirements.
 
+**Graph first for all Trame development agents.** After required startup reads,
+use the [local graph](DEVELOPMENT.md#local-model-context) before broad searches.
+The lead checks the shared snapshot once per revision or changed input set
+(`private\graphify.exe check private\graphify-out`), builds a fresh one if
+missing/stale and gives workers the path. Start with `search` or `query`
+(1024 bytes); follow `links` and `show` only for relevant IDs. Check live
+sources for edits, untracked work and verification. Graph hits are hints,
+not authority. If unavailable, incomplete or outside your permitted scope,
+use scoped source reads instead. Never give a whole-repo snapshot to an
+isolated checker, blind reviewer or worker restricted to a subset of files.
+
 **Optimization default: start with Rust and LLVM.** Before designing a new lowering, read the matching open-source `rustc` and LLVM passes and inspect optimized machine code for equivalent work on the same target. Match Rust's code quality wherever Trame's guarantees allow, then look for ways to beat it. Explain necessary differences. Preserve exact faults, fuel and traces. Verify independently and benchmark fresh, changing inputs in both run orders with answer reuse off.
 
 Plan verification from actual inputs including generated and embedded sources, features, callers, independent checkers and final replay. Check native VM changes standalone and embedded, especially bootstrap/rivo/front.

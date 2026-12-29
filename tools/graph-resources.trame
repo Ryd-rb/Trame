@@ -1,0 +1,184 @@
+!s2 (name GraphResources decls [
+  [global gi_entries m]
+  [global gi_nodes m]
+  [global gi_edges m]
+  [global gi_count u64]
+  [fn gi_min u64 [a b] [[return [select [lt a b] a b]]]]
+  [fn gi_number v [out:m n] [
+    [let data [t_reserve out 4]]
+    [put32 data [t_size out] n] [t_count out [add [t_size out] 4]]
+  ]]
+  [fn gi_region v [id:m path:m label:m kind:m line part start size data:m sig:m] [
+    [let meta [new 12]]
+    [put32 meta 0 part] [put32 meta 4 start] [put32 meta 8 size]
+    [t_insert gi_entries id [t_four meta kind data [t_buffer]]]
+    [let n [j_map]]
+    [j_text n 'id' id] [j_text n 'label' label]
+    [j_text n 'source_file' path] [j_text n 'kind' kind]
+    [if [ne sig nil] [[j_text n 'signature' sig]]]
+    [j_number n 'bytes' size]
+    [j_text n 'file_type' [select [t_word_in kind 'source function'] 'code' 'document']]
+    [if [ne line 0] [[j_text n 'source_location' [t_three path ':' [t_number line]]]]]
+    [t_push gi_nodes n]
+  ]]
+  [fn gi_edge v [src:m dst:m rel:m confidence:m] [
+    [if [ne gi_count 0] [[t_put gi_edges 44]]]
+    [set gi_count [add gi_count 1]]
+    [t_add gi_edges '{"source":'] [j_append_text gi_edges src +]
+    [t_add gi_edges ',"target":'] [j_append_text gi_edges dst +]
+    [t_add gi_edges ',"relation":'] [j_append_text gi_edges rel +]
+    [t_add gi_edges ',"confidence":'] [j_append_text gi_edges confidence +] [t_put gi_edges 125]
+    [let marker [select [t_eq confidence 'INFERRED'] '?' '']]
+    [let a [getm [t_fetch gi_entries src] 3]]
+    [let b [getm [t_fetch gi_entries dst] 3]]
+    [t_add a '-> '] [t_add a rel] [t_add a marker] [t_put a 32] [t_add a dst] [t_put a 10]
+    [t_add b '<- '] [t_add b rel] [t_add b marker] [t_put b 32] [t_add b src] [t_put b 10]
+  ]]
+  [fn gi_child v [id:m path:m name:m kind:m line start end sig:m] [
+    [let file [t_fetch gi_entries path]]
+    [let meta [getm file 0]]
+    [let data [slice [getm file 2] start [sub end start]]]
+    [gi_region id path name kind line [get32 meta 0] [add [get32 meta 4] start] [len data] data sig]
+    [gi_edge path id [select [t_eq kind 'section'] 'contains' 'defines'] 'EXTRACTED']
+  ]]
+  [fn gi_kind m [path:m data:m] [
+    [if [either [not [os_utf8 data]] [lt [t_find data 0 0] [len data]]] [[return 'binary']]]
+    [if [t_last path '.trame'] [[return 'source']]]
+    [if [t_last path '.md'] [[return 'doc']]]
+    [if [t_contains path 'contract.'] [[return 'contract']]]
+    [if [t_last path '.trc'] [
+      [if [t_contains data 'format trame.arithmetic/'] [[return 'contract']]]
+      [if [t_first path 'proofs/'] [[return 'proof-record']]]
+      [return 'record']
+    ]]
+    [if [t_last path '.json'] [[return 'json']]]
+    [return 'text']
+  ]]
+  [fn gi_paths m [] [
+    [let raw [os_git [t_pair 'ls-files' '-z'] 67108864 nil]]
+    [os_history_finish]
+    [d_check [both [ne [len raw] 0] [eq [get8 raw [sub [len raw] 1]] 0]] 'expected tracked files']
+    [let paths [t_split [slice raw 0 [sub [len raw] 1]] 0]]
+    [for i 0 [len paths] [
+      [let path [getm paths i]]
+      [d_try [and [t_relative path] [eq [t_find path 0 35] [len path]]] 'unsupported tracked path' path]
+      [d_try [eq [os_kind path] 1] 'expected regular file' path]
+    ]]
+    [return paths]
+  ]]
+  [fn gi_pack_path m [dir:m part] [[return [t_path dir [t_three 'source-' [t_number part] '.bin']]]]]
+  [fn gi_files v [dir:m paths:m] [
+    [let part 0] [let out [t_buffer]]
+    [for i 0 [len paths] [
+      [let path [getm paths i]]
+      [let data [d_bytes path]]
+      [if [ge [t_size out] 2097152] [
+        [d_save [gi_pack_path dir part] [t_take out]]
+        [set out [t_buffer]] [set part [add part 1]]
+      ]]
+      [gi_region path path [t_leaf path] [gi_kind path data] 0 part [t_size out] [len data] data nil]
+      [t_add out data]
+    ]]
+    [d_save [gi_pack_path dir part] [t_take out]]
+  ]]
+  [fn gi_local m [path:m link:m] [
+    [let dir [t_parent path]]
+    [while [t_first link '../'] [
+      [if [t_eq dir '.'] [[return nil]]]
+      [set dir [t_parent dir]] [set link [t_part link 3 [len link]]]
+    ]]
+    [if [t_first link './'] [[set link [t_part link 2 [len link]]]]]
+    [return [select [t_eq dir '.'] link [d_sub dir link]]]
+  ]]
+  [fn gi_ref v [seen:m path:m dst:m rel:m confidence:m] [
+    [if [either [eq dst nil] [t_eq dst path]] [[ret]]]
+    [if [both [t_contains_key gi_entries dst] [not [t_contains_key seen dst]]] [
+      [gi_edge path dst rel confidence] [t_insert seen dst dst]
+    ]]
+  ]]
+  [fn gi_record_links v [path:m data:m seen:m] [
+    [if [not [t_contains data '.']] [[ret]]]
+    [let pos 0]
+    [while [lt pos [len data]] [
+      [let start pos]
+      [while [both [lt pos [len data]] [j_more [get8 data pos]]] [[set pos [add pos 1]]]]
+      [if [ge [sub pos start] 4] [
+        [let token [slice data start [sub pos start]]]
+        [if [t_contains token '.'] [
+          [gi_ref seen path token 'references' 'INFERRED']
+          [if [not [t_contains_key gi_entries token]] [
+            [gi_ref seen path [gi_local path token] 'references' 'INFERRED']
+          ]]
+        ]]
+      ]]
+      [set pos [add pos 1]]
+    ]]
+  ]]
+  [fn gi_doc_links v [path:m data:m seen:m] [
+    [let pos 0]
+    [while + [
+      [let start [add 2 [t_seek data pos '](']]]
+      [if [ge start [len data]] [[break]]]
+      [let end [t_find data start 41]]
+      [if [eq end [len data]] [[break]]]
+      [let link [slice data start [sub end start]]]
+      [let target [slice link 0 [t_find link 0 35]]]
+      [if [and [ne [len target] 0] [not [t_contains target ':']]] [
+        [gi_ref seen path [gi_local path target] 'links_to' 'INFERRED']
+      ]]
+      [set pos [add end 1]]
+    ]]
+  ]]
+  [fn gi_related v [path:m data:m kind:m] [
+    [let seen [t_table]]
+    [if [t_eq kind 'doc'] [[gi_doc_links path data seen]]]
+    [if [or [t_last path '.trc'] [t_last path '.json']] [[gi_record_links path data seen]]]
+    [if [t_eq kind 'source'] [
+      [let stem [t_part path 0 [sub [len path] 6]]]
+      [gi_ref seen path [t_cat stem '.trc'] 'paired_record' 'INFERRED']
+      [gi_ref seen path [t_cat stem '.contract.trc'] 'paired_contract' 'INFERRED']
+      [gi_ref seen path [gi_local path 'contract.json'] 'nearby_contract' 'INFERRED']
+      [gi_ref seen path [gi_local path 'contract.trc'] 'nearby_contract' 'INFERRED']
+    ]]
+    [gi_ref seen path [gi_local path 'README.md'] 'nearby_doc' 'INFERRED']
+  ]]
+  [fn gi_sections v [path:m data:m doc:b] [
+    [let pos 0] [let line 0] [let fence nil]
+    [let name nil] [let start 0] [let first 0]
+    [while [le pos [len data]] [
+      [set line [add line 1]]
+      [let end [t_find data pos 10]]
+      [let at pos]
+      [while [both [lt at end] [j_space [get8 data at]]] [[set at [add at 1]]]]
+      [let head nil]
+      [if doc [
+        [if [ne fence nil] [
+          [if [t_at data at fence] [[set fence nil]]]
+        ] [
+          [if [or [t_at data at '~~~'] [t_at data at '```']] [[set fence [slice data at 3]]]]
+          [let title at]
+          [while [both [lt title end] [eq [get8 data title] 35]] [[set title [add title 1]]]]
+          [if [both [and [gt title at] [lt title end]] [eq [get8 data title] 32]] [
+            [set head [t_part data [add title 1] end]]
+          ]]
+        ]]
+      ] [
+        [if [t_at data at 'fn '] [
+          [let n [add at 3]]
+          [while [both [lt n end] [not [j_space [get8 data n]]]] [[set n [add n 1]]]]
+          [set head [t_part data [add at 3] n]]
+        ]]
+      ]]
+      [let boundary [and [not doc] [both [lt at end] [eq at pos]]]]
+      [if [or boundary [or [ne head nil] [eq pos [len data]]]] [
+        [if [ne name nil] [
+          [let key [select doc [t_cat 'L' [t_number first]] name]]
+          [gi_child [t_three path '#' key] path name [select doc 'section' 'function'] first start pos nil]
+        ]]
+        [set name head] [set start pos] [set first line]
+      ]]
+      [if [eq pos [len data]] [[break]]]
+      [set pos [gi_min [len data] [add end 1]]]
+    ]]
+  ]]
+])
