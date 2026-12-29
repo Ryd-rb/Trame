@@ -1,5 +1,7 @@
 # Trame and Rust collection performance
 
+[Windows x64 scalar comparisons](results/compare-z2/README.md): 1.041x median speedup over the snapshot compiler. Rust led 99 of 99 rows.
+
 [Windows x64 local tuple snapshots](results/snapshot-z2/README.md): 2.278x median speedup over the staged compiler. Rust still led all 99 rows.
 
 [Windows x64 checked arithmetic and staged transfers](results/staged-z2/README.md): 1.37x median speedup over the previous Trame compiler. Rust still led all 99 rows.

@@ -122,7 +122,28 @@ the same fault branch. Wrapping forms at all widths use these pair
 operations and trim only. Bitwise pair operations use 4821c8 4c21c2, 4831c8 4c31c2,
 4809c8 4c09c2 and 48f7d0 48f7d2 respectively for and, xor, or and inv.
 Only inv requires trimming. Select is 4885c0 490f44c9 4d0f44c2 4889c8
-4c89c2. Equality XORs the two pairs, ORs halves (4809d0) and uses SETE.
+4c89c2.
+
+For integer LT, EQ and LE through 64 bits, or bool EQ, with at least
+one local, replace the paired operand loads and operation, but keep
+the guard, full store and commit. Clear EAX and EDX (31c0 31d2).
+Compare at operand width (bool uses a byte), so signed predicates
+see the original sign bit. Literal bits above the type width are zero.
+
+* If B is local, MOV RCX,[V+16*A] (498b /r) for local A, otherwise
+  MOV RCX,imm64 (48b9). CMP C,[V+16*B] (3a byte, 3b otherwise).
+* If B is a literal fitting in 0..127 or the comparison is byte sized
+  with literal B, CMP [V+16*A],imm8 (80 /7 byte, 83 /7 otherwise).
+  This avoids sign-extending 128..255 into a wider comparison.
+  For other literals B, MOV RCX,imm64 then CMP [V+16*A],C (39).
+* Prefix CMP with 41 for byte or dword, 6641 for word, 49 for qword.
+  C is CL/CX/ECX/RCX for 8/16/32/64 bits. Use explicit disp8
+  for slots below 8 and disp32 otherwise, including on MOV.
+  SETcc AL (0f cc c0) uses 94 for EQ, 92/96 for unsigned LT/LE and
+  9c/9e for signed LT/LE. The other 127 result bits are already zero.
+
+For two literals, pointers or 128-bit operands retain the paired loads.
+Equality XORs the two pairs, ORs halves (4809d0) and uses SETE.
 For ordered integer comparisons sign-extend signed operands. LT subtracts
 B from A then uses SETB or SETL. LE subtracts A from B (4829c1 4919d0)
 then uses SETAE or SETGE. SETcc writes AL then 0fb6c0 31d2.

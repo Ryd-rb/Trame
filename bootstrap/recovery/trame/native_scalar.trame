@@ -66,6 +66,56 @@
   ]]
   [ret]
  ]]
+ [fn r_native_compare_memory v [target:m slot register] [
+  [r_native_byte target [add [select [lt slot 8] 0x46 0x86] [mul register 8]]]
+  [if [lt slot 8] [[r_native_byte target [mul slot 16]]] [[r_native_u32 target [mul slot 16]]]]
+  [ret]
+ ]]
+ [fn r_native_compare_prefix v [target:m width] [
+  [if [eq width 16] [[r_native_byte target 0x66]]]
+  [r_native_byte target [select [eq width 64] 0x49 0x41]] [ret]
+ ]]
+ [fn r_native_compare_literal u64 [operands:m offset width] [
+  [let value [get64 operands offset]]
+  [if [lt width 64] [[set value [and value [sub [shl 1 width] 1]]]]]
+  [return value]
+ ]]
+ [fn r_native_compare b [target:m instruction:m] [
+  [let opcode [get64 [getm instruction 0] r_ins_opcode]]
+  [if [either [lt opcode 23] [gt opcode 25]] [[return -]]]
+  [let code [r_argument_type instruction 0]]
+  [if [not [r_type_scalar code]] [[return -]]]
+  [if [either [eq code 7] [eq code 12]] [[return -]]]
+  [let operands [getm instruction 3]]
+  [let left [get64 operands 8]] [let right [get64 operands 40]]
+  [if [both [eq left r_none] [eq right r_none]] [[return -]]]
+  [let width [select [eq code 1] 8 [r_type_width code]]]
+  [r_native_hex target '31c031d2']
+  [if [ne right r_none] [
+   [if [ne left r_none] [
+    [r_native_hex target '498b'] [r_native_compare_memory target left 1]
+   ] [
+    [r_native_hex target '48b9'] [r_native_u64 target [r_native_compare_literal operands 16 width]]
+   ]]
+   [r_native_compare_prefix target width]
+   [r_native_byte target [select [eq width 8] 0x3a 0x3b]]
+   [r_native_compare_memory target right 1]
+  ] [
+   [let value [r_native_compare_literal operands 48 width]]
+   [if [either [le value 127] [eq width 8]] [
+    [r_native_compare_prefix target width]
+    [r_native_byte target [select [eq width 8] 0x80 0x83]]
+    [r_native_compare_memory target left 7] [r_native_byte target [and value 255]]
+   ] [
+    [r_native_hex target '48b9'] [r_native_u64 target value]
+    [r_native_compare_prefix target width] [r_native_byte target 0x39]
+    [r_native_compare_memory target left 1]
+   ]]
+  ]]
+  [r_native_byte target 0x0f]
+  [r_native_byte target [select [eq opcode 24] 0x94 [select [eq opcode 23] [select [r_type_signed code] 0x9c 0x92] [select [r_type_signed code] 0x9e 0x96]]]]
+  [r_native_byte target 0xc0] [return +]
+ ]]
  [fn r_native_scalar v [target:m instruction:m] [
   [let metadata [getm instruction 0]] [let opcode [get64 metadata r_ins_opcode]]
   [let code [select [eq [get64 metadata r_ins_arguments] 0] 0 [r_argument_type instruction 0]]]

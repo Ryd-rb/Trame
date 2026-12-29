@@ -90,8 +90,10 @@
         ] [
          [let results [get64 metadata r_ins_results]]
          [if [ne results 0] [[r_native_guard target [add [get64 metadata r_ins_destination] results]]]]
-         [for ai 0 [get64 metadata r_ins_arguments] [[r_native_load target [getm instruction 3] [mul ai 32] ai]]]
-         [r_native_scalar target instruction]
+         [if [not [r_native_compare target instruction]] [
+          [for ai 0 [get64 metadata r_ins_arguments] [[r_native_load target [getm instruction 3] [mul ai 32] ai]]]
+          [r_native_scalar target instruction]
+         ]]
          [if [ne results 0] [[r_native_store target [get64 metadata r_ins_destination] -]]]
          [r_native_commit target [select [eq opcode 31] 3 [select [eq opcode 32] 4 0]]]
         ]]
