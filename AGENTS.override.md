@@ -21,3 +21,7 @@ Plan verification from actual inputs including generated and embedded sources, f
 Freeze each substantial batch. Start independent checks together within CPU and memory limits, likely integration failures first. Isolate writable targets, caches, temp files and logs. Preserve single-thread requirements. Record dependencies or resource limits behind serialization or earlier checks. During verification review, collect evidence or work independently without touching frozen inputs. Isolate timings from builds and profilers.
 
 Log each attempt’s input identity, command, settings, start/end, stage durations, exit status and failure diagnostics. Investigate sustained delays with evidence. Batch fixes. After changes rerun affected checks and dependents. Reuse only results bound to unchanged inputs and tools. Join every job and verify exact integrated artifacts before success, push or cleanup. See [scheduling](DEVELOPMENT.md#verification-scheduling).
+
+- Before committing to the public repository, follow [the privacy checks](CONTRIBUTING.md).
+  Use a public alias and GitHub noreply address. Keep personal contact details,
+  account names, machine paths and unsanitized logs out of new changes and Git metadata.
