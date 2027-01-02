@@ -21,7 +21,7 @@ groups, 2/2 branch directions. [Write a test](../sdk/cards/testing.md).
 <!-- languages:start -->
 🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦
 
-🟦 **Trame 100.0%** · 1,710 files · 15,005,786 bytes
+🟦 **Trame 100.0%** · 1,725 files · 15,072,904 bytes
 <!-- languages:end -->
 
 [Updated on push](workflows/languages.yml) by tracked source bytes, including `.trame`. Compact records, documentation and archives are excluded.
