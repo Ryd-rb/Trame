@@ -1,0 +1,19 @@
+!s1 (name Gather entry run decls [
+ [fn run [ptr ptr u8 i128 i128] [u8] GatherBody [
+  [head [[p ptr] [q ptr] [n u8] [d i128] [e i128]] [
+   [more [[m bool]] [lt] [[u8 '0'] n]]]
+   [test if m [body [p q n d e]] [out [n]]]]
+  [body [[p ptr] [q ptr] [n u8] [d i128] [e i128]] [
+   [read [[w u16]] [load u16] [p]]
+   [match [[stop bool]] [eq] [w [u16 '65534']]]]
+   [leave if stop [out [n]] [copy [p q n d e w]]]]
+  [copy [[p ptr] [q ptr] [n u8] [d i128] [e i128] [w u16]] [
+   [bump [[v u16]] [addw] [w [u16 '1']]]
+   [mask [[lo u16]] [and] [v [u16 '255']]]
+   [byte [[b u8]] [cast u8] [lo]]
+   [write [] [store u8] [q b]]
+   [advance [[a ptr]] [off] [p d]]
+   [next [[z ptr]] [off] [q [i128 '1']]]
+   [dec [[r u8]] [sub] [n [u8 '1']]]]
+   [back go [head [a z r e e]]]]
+  [out [[n u8]] [] [done ret [n]]]]]])

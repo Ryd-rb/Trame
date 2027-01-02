@@ -183,6 +183,11 @@ historical receipts stay under their original authority.
 
 ## Optimization research
 
+The [native performance queue](PERFORMANCE.md) is the priority until both
+runtime controls pass. Its [task graph](PERFORMANCE.trc) and optional
+[watcher prompt](WATCHER.md) coordinate local work only. This is separate
+from the implementation journal and protected admission.
+
 Read [the retained optimizations](OPTIMIZATIONS.md) on current main before
 each research session. After reviewing a batch, merge duplicates by target
 and add only newly selected ideas checked against source. Update the same

@@ -1,0 +1,17 @@
+!s2 (name RuntimeReport decls [
+  [fn run u64 [] [
+    [d_check [eq [os_argc] 3] 'analyze PLAN MATRIX']
+    [let plan [d_read [d_full [os_arg 1]] 4194304]]
+    [let data [d_read [d_full [os_arg 2]] 4194304]]
+    [let report [analyze [j_compact plan] [j_compact data] [t_hash plan]]]
+    [j_text report 'matrix' [t_hash data]]
+    [t_line [j_encode report]]
+    [return [select [j_flag report 'passed'] 0 1]]
+  ]]
+  [fn main u64 [] [
+    [let error [refs 1]]
+    [let code [attempt [run] error]]
+    [if [ne [getm error 0] nil] [[t_fail [t_cat 'unsupported: ' [getm error 0]] 2]]]
+    [return code]
+  ]]
+])

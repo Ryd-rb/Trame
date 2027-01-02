@@ -1,0 +1,53 @@
+!s2 (name B04Wire decls [
+  [const b_cap 16777216]
+  [const b_frame 'TRMB04R1']
+  [const b_clock 'TRMB04Q1']
+  [fn b_valid b [r:m] [
+    [if [eq r nil] [[return -]]]
+    [if [not [t_first r b_frame]] [[return -]]]
+    [if [lt [len r] 64] [[return -]]]
+    [if [gt [get64 r 40] 1] [[return -]]]
+    [return [and [eq [get64 r 48] [sub [len r] 64]]
+      [and [gt [get64 r 16] 0] [and [lt [get64 r 32] 32]
+        [and [gt [get64 r 56] 0] [le [get64 r 56] b_cap]]]]]]
+  ]]
+  [fn b_same_shape b [a:m b:m] [
+    [return [eq [compare a 0 b 0 64] [cast i64 0]]]
+  ]]
+  [fn b_files b [r:m] [[return [eq [get64 r 40] 1]]]]
+  [fn b_file_shape b [r:m] [
+    [let n [get64 r 24]]
+    [let rounds [get64 r 16]]
+    [if [or [eq n 0] [or [gt n 65567] [gt rounds 4096]]] [[return -]]]
+    [let bytes [mul [mul n rounds] 2]]
+    [return [and [eq [get64 r 32] 0] [and [eq [get64 r 48] bytes]
+      [eq [get64 r 56] [mul bytes 2]]]]]
+  ]]
+  [fn b_raw m [prefix:m i] [[return [t_three prefix [t_number i] '.bin']]]]
+  [fn b_read m [dir:m file:m cap] [
+    [let path [t_path dir file]]
+    [let val [os_read path cap]]
+    [drop path]
+    [return val]
+  ]]
+  [fn b_write v [dir:m file:m data:m] [
+    [let path [t_path dir file]]
+    [t_check [os_create path data] [t_cat 'cannot publish ' file]]
+    [drop path]
+  ]]
+  [fn b_mkdir m [dir:m name:m] [
+    [let path [t_path dir name]]
+    [t_check [os_mkdir path] [t_cat 'cannot create fresh directory ' name]]
+    [return path]
+  ]]
+  [fn b_log v [log:m key:m n] [
+    [let value [t_number n]]
+    [t_put log 32] [t_add log key] [t_put log 32] [t_add log value] [drop value]
+  ]]
+  [fn b_elapsed u64 [a b] [[return [select [ge b a] [sub b a] 0]]]]
+  [fn b_error u64 [span ep ppm residual] [
+    [let part [add [mul [div span 1000000] ppm]
+      [div [add [mul [rem span 1000000] ppm] 999999] 1000000]]]
+    [return [add [add [add 2 [mul 2 ep]] residual] part]]
+  ]]
+])

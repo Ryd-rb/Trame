@@ -1,0 +1,86 @@
+!s2 (name LocalTaskHost decls [
+  [const tq_home '.git/trame-performance']
+  [const tq_file '.git/trame-performance/state.trc']
+  [const tq_lock '.git/trame-performance/plan.sha256']
+  [const tq_work 'private/perf-work']
+  [fn rt_tq_try m [] [
+    [let p [rt_existing tq_lock 1]]
+    [if [eq p nil] [[return nil]]]
+    [let h [CreateFileW [address p] 0x80000000 0 0 3 0x00200000 0]]
+    [if [eq h rt_invalid] [[return nil]]]
+    [let info [new 56]]
+    [d_check [eq [rt_type h info] 1] 'invalid queue lock']
+    [let pin [rt_snapshot h info 64 -]]
+    [d_check [t_pin pin] 'invalid plan pin']
+    [return pin]
+  ]]
+  [fn os_tq_open m [] [
+    [d_check [eq [os_kind tq_home] 2] 'no queue here; never auto-initialize']
+    [for i 0 400 [
+      [let pin [rt_tq_try]]
+      [if [ne pin nil] [[return pin]]]
+      [os_pause 50]
+    ]]
+    [raise 'queue missing, redirected or busy; reconcile before retry']
+  ]]
+  [fn os_tq_store v [data:m] [
+    [let tmp [d_sub tq_home [t_cat 'pending-' [t_hex [os_random 16]]]]]
+    [d_save tmp data]
+    [let src [rt_existing tmp 1]]
+    [let dst [rt_existing tq_file 1]]
+    [d_check [and [ne src nil] [ne dst nil]] 'invalid state path']
+    [rt_ensure [rt_ok [MoveFileExW [address src] [address dst] 9]] 'state update failed; retain pending record']
+    [d_identical [d_read tq_file 4194304] data 'queue readback']
+  ]]
+  [fn rt_tq_git m [dir:m args:m] [
+    [let argv [t_list]]
+    [if [ne dir nil] [
+      [d_check [and [d_inside tq_work dir] [eq [os_kind dir] 2]] 'invalid task worktree']
+      [t_push argv '-C'] [t_push argv dir]
+    ]]
+    [t_extend argv args]
+    [return [rt_history_command + [t_items argv] 4194304 nil]]
+  ]]
+  [fn os_tq_head m [dir:m branch:m clean:b] [
+    [let top [d_line [rt_tq_git dir [t_pair 'rev-parse' '--show-toplevel']]]]
+    [d_check [d_equal_path top [select [eq dir nil] '.' dir]] 'run from checkout root']
+    [let name [d_line [rt_tq_git dir [t_pair 'branch' '--show-current']]]]
+    [d_try [t_eq name branch] 'expected branch' branch]
+    [if clean [
+      [let changes [rt_tq_git dir [t_four 'status' '--porcelain=v1' '--untracked-files=all' '--ignore-submodules=none']]]
+      [d_try [eq [len changes] 0] 'dirty checkout; preserve work on' branch]
+    ]]
+    [return [d_line [rt_tq_git dir [t_pair 'rev-parse' 'HEAD']]]]
+  ]]
+  [fn os_tq_tree v [dir:m branch:m base:m] [
+    [d_check [and [d_inside tq_work dir] [eq [os_kind dir] 0]] 'worktree must be fresh']
+    [d_check [and [t_first branch 'perf-task/'] [d_ascii_name [t_leaf branch] 96]] 'bad task branch']
+    [let args [t_list]]
+    [t_extend args [t_four 'worktree' 'add' '--no-track' '-b']]
+    [t_extend args [t_triple branch dir base]]
+    [let unused [rt_tq_git nil [t_items args]]]
+  ]]
+  [fn os_tq_base m [left:m right:m] [
+    [return [d_line [rt_tq_git nil [t_triple 'merge-base' left right]]]]
+  ]]
+  [fn os_tq_parent m [tip:m] [
+    [return [d_line [rt_tq_git nil [t_four 'rev-list' '--parents' '-1' tip]]]]
+  ]]
+  [fn os_tq_diff m [base:m tip:m] [
+    [let args [t_list]]
+    [t_extend args [t_split 'diff --raw --no-abbrev --no-renames --no-ext-diff -z' 32]]
+    [t_extend args [t_triple base tip '--']]
+    [return [rt_tq_git nil [t_items args]]]
+  ]]
+  [fn os_tq_history m [base:m tip:m] [
+    [let args [t_list]]
+    [t_extend args [t_split 'log --format= --name-only --no-renames -z' 32]]
+    [t_extend args [t_pair [t_three base '..' tip] '--']]
+    [return [rt_tq_git nil [t_items args]]]
+  ]]
+  [fn os_tq_ff v [tip:m] [
+    [d_check [eq [len tip] 40] 'expected exact Git revision']
+    [for i 0 40 [[d_check [t_hexchar [get8 tip i]] 'bad commit']]]
+    [let unused [rt_tq_git nil [t_four 'merge' '--ff-only' '--no-edit' tip]]]
+  ]]
+])

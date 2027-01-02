@@ -1,0 +1,85 @@
+!1 (format trame.scalar-boundary/1
+ arithmetic (
+  path [run.narrow run.wrap run.scale run.quot run.rest run.carry run.up run.down run.sign run.done]
+  rows [
+   [zero ['-128' '0' '1073741824' '-8' '-3' '3' '340282366920938463463374607431768211455' '0' '-128' '0']
+    10 0 ['-127' '65534' '-2147483648' '2' '-2' '18446744073709551616'
+          '340282366920938463463374607431768211455' '340282366920938463463374607431768211455' '-128']]
+   [one ['126' '1' '-7' '-8' '-3' '3' '18446744073709551619' '1' '-3' '1']
+    10 0 ['127' '65535' '14' '2' '-2' '36893488147419103236' '36893488147419103238' '9223372036854775809' '-2']]
+   [belowHalf ['0' '2' '1' '8' '-3' '-3' '18446744073709551619' '63' '-128' '7']
+    10 0 ['1' '0' '-2' '-2' '2' '36893488147419103236' '170141183460469231759357419826448433152' '2' '-1']]
+   [half ['0' '2' '1' '8' '-3' '-3' '18446744073709551619' '64' '-128' '7']
+    10 0 ['1' '0' '-2' '-2' '2' '36893488147419103236' '55340232221128654848' '1' '-1']]
+   [last ['0' '2' '1' '8' '-3' '-3' '170141183460469231731687303715884105729' '127' '127' '7']
+    10 0 ['1' '0' '-2' '-2' '2' '170141183460469231750134047789593657346' '170141183460469231731687303715884105728' '1' '0']]
+   [narrowFault ['127' '0' '1073741825' '-9223372036854775808' '-1' '-1' '1' '128' '-128' '8'] 0 10 []]
+   [mulFault ['0' '0' '1073741825' '-9223372036854775808' '-1' '-1' '1' '128' '-128' '8'] 2 10 []]
+   [divZero ['0' '0' '1' '8' '0' '1' '1' '0' '0' '0'] 3 10 []]
+   [divMin ['0' '0' '1' '-9223372036854775808' '-1' '-1' '1' '0' '0' '0'] 3 10 []]
+   [remZero ['0' '0' '1' '8' '1' '0' '1' '0' '0' '0'] 4 10 []]
+   [remMin ['0' '0' '1' '-9223372036854775808' '1' '-1' '1' '0' '0' '0'] 4 10 []]
+   [wideLimit ['0' '0' '1' '8' '1' '1' '1' '128' '-128' '0'] 6 11 []]
+   [wideMax ['0' '0' '1' '8' '1' '1' '1' '255' '-128' '0'] 6 11 []]
+   [byteLimit ['0' '0' '1' '8' '1' '1' '1' '0' '-128' '8'] 8 11 []]
+   [byteMasked ['0' '0' '1' '8' '1' '1' '1' '0' '-128' '64'] 8 11 []]])
+ flow (
+  paths (
+   early [
+    [run.cmp 0]
+    [run.choose 1 run.early [a b take h n k w s x tag]]
+    [run.fast 0 exit [a b take h n k w s x tag]]]
+   nested [
+    [run.cmp 0]
+    [run.choose 2 run.work [b a take h n k w s x tag]]
+    [run.enter 0 mid.start [b w a n s x]]
+    [mid.enter 0 leaf.start [a s b]]
+    [leaf.inc 0]
+    [leaf.fold 0]
+    [leaf.done 0 mid.extend [folded advanced]]
+    [mid.extend 0]
+    [mid.reinterpret 0]
+    [mid.adjust 0]
+    [mid.done 0 run.noise [folded adjusted]]
+    [run.noise 0]]
+   yes [
+    [run.route 1 run.done [folded a opposite h n k adjusted s x tag]]
+    [run.finish 0 exit [folded a opposite h n k adjusted s x tag]]]
+   no [
+    [run.route 2 run.done [a folded opposite h n k adjusted s x tag]]
+    [run.finish 0 exit [a folded opposite h n k adjusted s x tag]]])
+  rows [
+   [early ['-5' '12' + '4609' '-123456' '18364758544493064720' '36893488147419103234'
+     '9223372036854775807' '231' '305419896'] [early] 3 0 (take +)]
+   [taken ['-5' '12' - '4609' '-123456' '18364758544493064720' '36893488147419103234'
+     '-4' '231' '305419896'] [nested yes] 14 0
+    (take + folded '-9' advanced '-3' adjusted '36893488147419103231' opposite -)]
+   [untaken ['19' '-7' - '65281' '456789' '81985529216486895' '18446744073709551619'
+     '41' '129' '2271560481'] [nested no] 14 0
+    (take - folded '-22' advanced '42' adjusted '18446744073709551661' opposite +)]
+   [leafFault ['-5' '12' - '4609' '-123456' '18364758544493064720' '36893488147419103234'
+     '9223372036854775807' '231' '305419896'] [nested yes] 4 10 (take +)]])
+ reject [
+  [narrowFault 0 code 10]
+  [mulFault 2 attempted run.scale]
+  [divMin 4 code 0]
+  [remMin 5 next run.carry]
+  [wideLimit 7 code 10]
+  [byteMasked 10 ticks 10]
+  [half 10 resultAt [6 '18446744073709551619']]
+  [early 2 target [2 run.work]]
+  [taken 3 transferAt [3 1 '2']]
+  [taken 14 transferAt [13 0 '12']]
+  [untaken 14 kind [13 1]]
+  [taken 14 target [7 run.noise]]
+  [untaken 13 omit 13]
+  [leafFault 5 omit 4]
+  [leafFault 5 attempted mid.enter]
+  [leafFault 4 attempted leaf.inc]]
+ edits [
+  [wrongTarget flow run.choose trueTarget work early 2 target]
+  [wideClobber flow run.enter operand [1 [u128 '2']] taken 3 transferAt]
+  [staleSlot flow run.route trueOperand [0 a] taken 14 transferAt]
+  [badColdReturn flow run.fast operand [0 h] taken 0 admission]
+  [badColdEdge flow run.choose trueTarget missing taken 0 admission]
+  [bareOp flow run.cmp op lt early 0 admission]])

@@ -1,0 +1,18 @@
+!s2 (name B04Clock decls [
+  [api kernel32.dll QueryPerformanceCounter 1]
+  [api kernel32.dll QueryPerformanceFrequency 1]
+  [fn b_tick u64 [slot:m] [
+    [require [rt_ok [QueryPerformanceCounter [address slot]]] 6]
+    [let n [get64 slot 0]]
+    [require [lt n 0x8000000000000000] 6]
+    [return n]
+  ]]
+  [fn b_freq u64 [] [
+    [let slot [new 8]]
+    [require [rt_ok [QueryPerformanceFrequency [address slot]]] 6]
+    [let n [get64 slot 0]]
+    [drop slot]
+    [require [and [gt n 0] [lt n 0x8000000000000000]] 6]
+    [return n]
+  ]]
+])

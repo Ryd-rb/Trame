@@ -1,5 +1,9 @@
 # Optimization queue
 
+Dispatch native performance work through the [local queue](PERFORMANCE.md).
+The candidates below are inputs to its ownership audit, not a second list
+of claimable tasks.
+
 [Retained work](OPTIMIZATIONS.md) · In priority order. Benefits are hypotheses until measured. Keep exact replay, independent checks and refusal behavior; record results in Git, not here.
 
 ## Awaiting integration

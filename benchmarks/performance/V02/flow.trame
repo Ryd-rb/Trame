@@ -1,0 +1,26 @@
+!s1 (name FlowBoundary entry run decls [
+ [fn run [i8 i8 bool u16 i32 u64 u128 i64 u8 u32]
+  [i8 i8 bool u16 i32 u64 u128 i64 u8 u32] FlowBody [
+  [start [[a i8] [b i8] [stop bool] [h u16] [n i32] [k u64] [w u128] [s i64] [x u8] [tag u32]] [
+   [cmp [[take bool]] [lt] [a b]]]
+   [choose if stop [early [a b take h n k w s x tag]] [work [b a take h n k w s x tag]]]]
+  [early [[a i8] [b i8] [take bool] [h u16] [n i32] [k u64] [w u128] [s i64] [x u8] [tag u32]] []
+   [fast ret [a b take h n k w s x tag]]]
+  [work [[a i8] [b i8] [take bool] [h u16] [n i32] [k u64] [w u128] [s i64] [x u8] [tag u32]] [
+   [enter [[ra i8] [rw u128]] [call mid] [a w b n s x]]
+   [noise [[opposite bool]] [lt] [a b]]]
+   [route if take [done [ra b opposite h n k rw s x tag]] [done [b ra opposite h n k rw s x tag]]]]
+  [done [[a i8] [b i8] [f bool] [h u16] [n i32] [k u64] [w u128] [s i64] [x u8] [tag u32]] []
+   [finish ret [a b f h n k w s x tag]]]]]
+ [fn mid [i8 u128 i8 i32 i64 u8] [i8 u128] MidBody [
+  [start [[a i8] [w u128] [b i8] [n i32] [s i64] [x u8]] [
+   [enter [[u i8] [t i64]] [call leaf] [b s a]]
+   [extend [[d i128]] [cast i128] [t]]
+   [reinterpret [[bits128 u128]] [bits u128] [d]]
+   [adjust [[rw u128]] [addw] [w bits128]]]
+   [done ret [u rw]]]]]
+ [fn leaf [i8 i64 i8] [i8 i64] LeafBody [
+  [start [[b i8] [s i64] [a i8]] [
+   [inc [[t i64]] [add] [s [i64 '1']]]
+   [fold [[u i8]] [xor] [b a]]]
+   [done ret [u t]]]]]])
