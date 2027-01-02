@@ -5,11 +5,11 @@ The [optional SDK tools](sdk/README.md) are separate from compiler reconstructio
 Run `trame-ai test sdk/examples --coverage` for the [source-test example](sdk/cards/testing.md).
 The root README is the original kit handoff, not the current SDK entry point.
 
+[Public README](.github/README.md) · [Examples](examples/README.md) · [Progress and roadmap](progress/ROADMAP.md) · [Share the examples](#share-the-examples)
+
 **Mandatory testing rule** — [Batch changes before testing](AGENTS.override.md). Finish all work that can proceed before running the checks together. Group follow-up fixes the same way. [Run independent verification in parallel](#verification-scheduling) and continue useful work while it runs.
 
 **Standing owner rule** — Minimize the total tokens needed to produce a correct, independently checked result. Apply [Decision 0007](progress/0007-token-efficiency.md) to every change, including Trame code, proofs, agent inputs, responses, diagnostics and retries. Keep every guarantee and exact artifact binding.
-
-See the [post-migration comparison with Rust](progress/RUST-PARITY.md) for the capability audit, proposed roadmap and acceptance workloads. It is not a release report.
 
 Start with [Trame 1.5 source and records](COMPACT.md) and [Decision 0001](progress/0001-compact.md). The owner replaced JSON across every live Trame format. The original delivery and coordinator records remain historical data. Accepted components and current transfer obligations are tracked by the journal. During migration, all reopened components require fresh acceptance. Never issue old JSON records to a current service, silently convert approved inputs or credit an old approval.
 
@@ -22,6 +22,39 @@ retain the original universal machine terminology: [UM16](design/spec/02-um16.md
 for the finite 16-bit profile and [UM-S](design/spec/03-systems.md) for
 systems programs. These identifiers and the `um.*` wire tags are not
 other implementation languages. Keep them stable for replay.
+
+## Share the examples
+
+For a first look, share the [public README](.github/README.md) or make a small
+offline example pack. The root and `progress/` READMEs belong to the
+[original handoff](KIT-SHA256); the [live roadmap](progress/ROADMAP.md)
+tracks current work. Do not zip a working directory or include local kits,
+review notes, benchmark logs or the Git database.
+
+Run in PowerShell from a clean checkout, with a new destination. The named
+examples come from Git; `--add-file` reads the three listed working files.
+The command disables line-ending conversion just for this archive so the
+source still matches the replay record.
+
+```powershell
+git -c core.autocrlf=false archive --format=zip --prefix=Trame/ --output=../Trame-examples.zip `
+  --add-file=progress/provisional/wasm/module-03/work/results/binary.wasm `
+  --add-file=progress/provisional/wasm/module-03/work/results/split-replay.trc `
+  --add-file=progress/provisional/self-host/compiler-01/work/cases/native/calendar.trame `
+  HEAD:examples README.md split.trame split.contract.trc split.objective.trc rgb565.trame put.trame palette.trame
+```
+
+Inspect the ten files and run the [example check](examples/README.md)
+from the unpacked folder before sharing. This is a demonstration, not an
+installation, an approval or a recovery backup.
+
+For general browsing, [archive exclusions](progress/.gitattributes) keep
+historical reviews, raw logs, a dependency listing and a compressed archive
+with local paths out of new `git archive` exports. Open `.github/README.md`
+in a full source snapshot. These rules do **not** sanitize clones or Git
+history. Use a full, private clone with the original evidence for
+verification or recovery. Follow the [privacy checks](CONTRIBUTING.md)
+before publishing any changes.
 
 ## Local model context
 
@@ -266,4 +299,4 @@ Use `history check` to validate the 18 closed provisional attempts offline. Thei
 
 The [retention record](progress/retirement.json) binds the reference and original approvals. Only those old submissions may draw retired files from Git for digest reconstruction. New claims, edits and reviews cover their own live files. The final [comparison revision](https://github.com/Ryd-rb/Trame/tree/38d482a31bf9d7e7791bc1f37767c46226208dfe) contains the temporary bootstrap and its checks. Use that exact revision in a separate checkout to reproduce the bridge comparison. Older instructions for Rust and Node in evidence, benchmark reports and the frozen handbook refer to their respective historical revisions.
 
-Reproduce each old result with its exact tested revision, full dependency closure, locks and toolchain. The reservation's `claim.base` gives its starting point. Some attempts use historical implementation dependencies and other archived attempts. See [the retained guide](https://github.com/Ryd-rb/Trame/blob/38d482a31bf9d7e7791bc1f37767c46226208dfe/DEVELOPMENT.md#repository-weight) for that mapping. Keep the archive alongside any source export.
+Reproduce each old result with its exact tested revision, full dependency closure, locks and toolchain. The reservation's `claim.base` gives its starting point. Some attempts use historical implementation dependencies and other archived attempts. See [the retained guide](https://github.com/Ryd-rb/Trame/blob/38d482a31bf9d7e7791bc1f37767c46226208dfe/DEVELOPMENT.md#repository-weight) for that mapping. Keep the original archive alongside any private recovery export. A [public snapshot](#share-the-examples) is not a recovery export.

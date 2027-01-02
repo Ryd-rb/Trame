@@ -4,7 +4,7 @@ Map a name to a **job**, not to a promise of equivalent behavior. [Lexical opera
 
 ## What this covers
 
-Snapshot on 2026-12-27. The 27 rows below place **184 names across five surfaces**, including methods that are not stable or are not portable. The same spelling on two receiver types counts twice. Overloads count once. These refine [C09 and D02](../ROADMAP.md#capability-matrix-and-task-list), not additional top-level inventory entries.
+Snapshot on 2026-12-27. The 27 rows below place **184 names across five surfaces**, including methods that are not stable or are not portable. The same spelling on two receiver types counts twice. Overloads count once. These refine [C09 and D02](../../progress/STDLIB.md#capability-matrix-and-task-list), not additional top-level inventory entries.
 
 * **Rust:** Methods sections on [Path](https://doc.rust-lang.org/stable/std/path/struct.Path.html) (43) and [PathBuf](https://doc.rust-lang.org/stable/std/path/struct.PathBuf.html) (22), excluding inherited listings, constructors and trait sections. The index includes nightly-only entries. In this snapshot those are Path's `absolute`, `as_path`, `normalize_lexically` and the six trailing-separator methods across both types. The PathBuf method `as_path` is separate.
 * **C++:** [working-draft path class](https://eel.is/c++draft/fs.class.path), 50 named member functions. No constructors, destructor, operators, constants or types. A draft inventory, **not** a C++23 implementation checklist.

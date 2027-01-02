@@ -54,4 +54,4 @@ Snapshot on 2026-12-27. Grouped independently by job. A dash means no assignment
 * [Python 3.15 sequences](https://docs.python.org/3.15/builtins/stdtypes.html#common-sequence-operations): **11** different names from the common and [mutable](https://docs.python.org/3.15/builtins/stdtypes.html#mutable-sequence-types) methods and [list sorting](https://docs.python.org/3.15/builtins/stdtypes.html#list.sort). Operators such as membership, slicing or repetition are not method rows.
 * [Go slices](https://pkg.go.dev/slices#pkg-index): **40** package functions. Built-ins and iterator types are not in that index.
 
-For other surfaces see the [iterator](PORTING.md), [integer](../numbers/PORTING.md) and [text](../text/PORTING.md) maps and the [main comparison](../ROADMAP.md).
+For other surfaces see the [iterator](PORTING.md), [integer](../numbers/PORTING.md) and [text](../text/PORTING.md) maps and the [main comparison](../../progress/STDLIB.md).

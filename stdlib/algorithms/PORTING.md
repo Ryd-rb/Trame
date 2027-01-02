@@ -1,6 +1,6 @@
 # Porting iteration without losing an item
 
-Choose what happens to the first element you **do not return**. These [A11](../ROADMAP.md#values-memory-and-reusable-algorithms) operations work on finite positions and caller-owned word spans. They do not import a hidden iterator runtime. Choose [individual procedures](../SELECTION.md) and supply any policies explicitly.
+Choose what happens to the first element you **do not return**. These [A11](../../progress/STDLIB.md#values-memory-and-reusable-algorithms) operations work on finite positions and caller-owned word spans. They do not import a hidden iterator runtime. Choose [individual procedures](../SELECTION.md) and supply any policies explicitly.
 
 ## Check the boundary first
 

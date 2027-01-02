@@ -21,7 +21,7 @@ Each takes a **nonempty batch** of IDs `tasks:u64` after the five state argument
 | `scope_signal(…,tasks,cancel)` | False: notify even while running, coalescing repeats. True: request stop and notify only newly stopped tasks. Repeated stop requests cannot drive a busy polling loop. Stopped tasks can still be dispatched for cleanup. |
 | `scope_finish(…,tasks,done,fail_fast)` | Require all running. End their current polls. False/false is pending: keep any concurrent notification. When done, retire them and clear all their bits. If also fail-fast, request stop for every remaining task, waking those newly stopped. Never retire a sibling as a side effect. |
 
-For a poll that returns pending, arrange a source of further notification before parking. Repeated notifications may coalesce, so record the actual events separately. Report `done` **only** after all uses have ended, including outstanding effects and callbacks that might still use the borrowed storage. Preserve results and errors outside these masks. A pending stop can wait forever if the task does not cooperate. See the [scope, stop and cancellation comparison](../ROADMAP.md).
+For a poll that returns pending, arrange a source of further notification before parking. Repeated notifications may coalesce, so record the actual events separately. Report `done` **only** after all uses have ended, including outstanding effects and callbacks that might still use the borrowed storage. Preserve results and errors outside these masks. A pending stop can wait forever if the task does not cooperate. See the [scope, stop and cancellation comparison](../../progress/STDLIB.md).
 
 `s:u16` is zero on success. Refusals zero every result field, including `joined`; **discard these fields**. Precedence:
 
