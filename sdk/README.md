@@ -41,10 +41,11 @@ skill loader, give the agent the installed `SKILL.md` path. Do not copy
 that file alone: its relative links need the cards.
 
 To share a portable zip from a commit containing this SDK, choose a fresh
-path outside the checkout and run:
+path outside the checkout and run (disable automatic line-ending
+conversion for this command so the SDK subtree keeps its exact bytes):
 
 ```sh
-git archive --format=zip --prefix=trame-sdk/ --output=../trame-sdk.zip HEAD:sdk SKILL.md README.md TESTING.md cards examples
+git -c core.autocrlf=false archive --format=zip --prefix=trame-sdk/ --output=../trame-sdk.zip HEAD:sdk SKILL.md README.md TESTING.md cards examples
 ```
 
 For the optional Windows tools, use the [build procedure](#build-from-a-reviewed-checkout-windows-x64)
