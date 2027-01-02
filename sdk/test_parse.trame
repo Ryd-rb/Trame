@@ -1,0 +1,158 @@
+!s2 (name TestSource decls [
+  [fn tsp_fail v [file:m line why:m] [
+    [raise [t_three [t_three file ':' [t_number line]] ': ' why]]
+  ]]
+  [fn tsp_spaces u64 [row:m pos] [
+    [while [both [lt pos [len row]] [eq [get8 row pos] 32]] [[set pos [add pos 1]]]]
+    [return pos]
+  ]]
+  [fn tsp_words m [row:m start] [
+    [let words [t_list]]
+    [while [lt start [len row]] [
+      [d_check [lt [t_size words] 259] 'too many fields']
+      [let end [t_find row start 32]]
+      [t_push words [t_part row start end]]
+      [set start [tsp_spaces row end]]
+    ]]
+    [return [t_items words]]
+  ]]
+  [fn tsp_name b [s:m] [[return [and [le [len s] 64] [t_ident s]]]]]
+  [fn tsp_group m [row:m names:m] [
+    [let words [tsp_words row 0]]
+    [let n [len words]]
+    [d_check [both [ge n 3] [t_eq [getm words [sub n 1]] '::']] 'expected group NAME ... ::']
+    [let kind [getm words 0]] [let name [getm words 1]]
+    [d_check [t_word_in kind 'test property exhaustive cases'] 'expected test, property, exhaustive or cases']
+    [d_check [tsp_name name] 'expected identifier of 1..64 bytes']
+    [d_check [not [t_contains_key names name]] 'duplicate group name']
+    [t_insert names name kind]
+    [let args [t_between words 2 [sub n 1]]]
+    [if [t_eq kind 'cases'] [
+      [d_check [and [ge [len args] 1] [le [len args] 256]] 'cases requires 1..256 inputs']
+      [for i 0 [len args] [[d_check [t_numeric [getm args i] 2147483647] 'expected case input 0..2147483647']]]
+    ] [
+      [if [t_eq kind 'test'] [
+        [d_check [eq [len args] 0] 'test takes no inputs']
+      ] [
+        [let sample [t_eq kind 'property']]
+        [d_check [eq [len args] [select sample 3 2]] [select sample 'expected LO HI COUNT' 'expected LO HI']]
+        [for i 0 2 [[d_check [t_numeric [getm args i] 65535] 'expected bound 0..65535']]]
+        [d_check [le [t_unsigned [getm args 0]] [t_unsigned [getm args 1]]] 'LO exceeds HI']
+        [if sample [
+          [let count [getm args 2]]
+          [d_check [and [t_numeric count 65536] [not [t_eq count '0']]] 'expected COUNT 1..65536']
+        ]]
+      ]]
+    ]]
+    [return [t_four kind name args [t_list]]]
+  ]]
+  [fn tsp_signed b [s:m] [
+    [if [not [t_first s '-']] [[return [t_numeric s 2147483647]]]]
+    [return [and [not [t_eq s '-0']] [t_numeric [slice s 1 [sub [len s] 1]] 2147483648]]]
+  ]]
+  [fn tsp_hex b [s:m] [
+    [let n [len s]]
+    [if [or [lt n 3] [gt n 10]] [[return -]]]
+    [if [or [ne [get8 s 0] 39] [ne [get8 s [sub n 1]] 39]] [[return -]]]
+    [for i 1 [sub n 1] [[if [not [t_hexchar [or [get8 s i] 32]]] [[return -]]]]]
+    [return +]
+  ]]
+  [fn tsp_atom b [word:m] [
+    [if [t_first word 'sdkCheck'] [[return -]]]
+    [if [t_word_in word '+ - ++ -- ** */ << >> >>>'] [[return +]]]
+    [if [or [tsp_name word] [t_numeric word 2147483647]] [[return +]]]
+    [let dot [t_find word 0 46]]
+    [if [eq dot [len word]] [[return -]]]
+    [let index [t_part word [add dot 1] [len word]]]
+    [return [and [tsp_name [slice word 0 dot]] [or [tsp_name index] [t_numeric index 2147483647]]]]
+  ]]
+  [fn tsp_expect m [row:m line] [
+    [let words [tsp_words row 2]]
+    [let past [len words]]
+    [d_check [both [ge past 3] [t_eq [getm words 0] 'expect']] 'expected expect eq, holds or fault']
+    [let mode [getm words 1]]
+    [let first 2] [let expected 'true']
+    [if [t_eq mode 'eq'] [
+      [set past [sub past 1]]
+      [set expected [getm words past]]
+      [d_check [tsp_signed expected] 'expected final decimal i32 literal']
+    ] [
+      [if [t_eq mode 'fault'] [
+        [set first 3]
+        [set expected [getm words 2]]
+        [d_check [t_word_in expected 'overflow division-by-zero shift bit'] 'unknown fault kind']
+      ] [
+        [d_check [t_eq mode 'holds'] 'expected eq, holds or fault']
+      ]]
+    ]]
+    [d_check [lt first past] 'missing expression']
+    [d_check [le [sub past first] 256] 'expression exceeds 256 words']
+    [let quoted -]
+    [for i first past [
+      [let token [getm words i]]
+      [if quoted [
+        [d_check [tsp_hex token] 'expected quoted hex digits']
+        [set quoted -]
+      ] [
+        [d_check [tsp_atom token] 'invalid expression token']
+        [set quoted [t_eq token 'hex']]
+      ]]
+    ]]
+    [d_check [not quoted] 'missing hex literal']
+    [let start 2]
+    [for i 0 first [[set start [tsp_spaces row [t_find row start 32]]]]]
+    [let end [len row]]
+    [if [t_eq mode 'eq'] [[set end [sub end [len expected]]]]]
+    [while [eq [get8 row [sub end 1]] 32] [[set end [sub end 1]]]]
+    [return [t_four [t_number line] mode [t_part row start end] expected]]
+  ]]
+  [fn tsp_finish v [group:m file:m header] [
+    [let rows [getm group 3]]
+    [if [eq [t_size rows] 0] [[tsp_fail file header 'empty group']]]
+    [putm group 3 [t_items rows]]
+  ]]
+  [fn ts_parse m [raw:m file:m] [
+    [if [gt [len raw] 1048576] [[tsp_fail file 1 'test file exceeds 1 MiB']]]
+    [let groups [t_list]] [let names [t_table]] [let errors [refs 1]]
+    [let pos 0] [let line 0] [let count 0] [let header 0] [let group nil]
+    [while [lt pos [len raw]] [
+      [set line [add line 1]]
+      [if [gt line 8192] [[tsp_fail file line 'too many lines']]]
+      [let end [t_find raw pos 10]]
+      [let width [sub end pos]]
+      [if [both [lt end [len raw]] [both [gt width 0] [eq [get8 raw [sub end 1]] 13]]] [
+        [set width [sub width 1]]
+      ]]
+      [if [gt width 4096] [[tsp_fail file line 'line exceeds 4096 bytes']]]
+      [while [both [gt width 0] [eq [get8 raw [add pos [sub width 1]]] 32]] [[set width [sub width 1]]]]
+      [let row [slice raw pos width]]
+      [set pos [add end 1]]
+      [let indent [tsp_spaces row 0]]
+      [if [eq indent width] [[continue]]]
+      [for i indent width [
+        [if [lt [get8 row i] 32] [[tsp_fail file line 'unexpected control character; use spaces and LF or CRLF']]]
+      ]]
+      [if [eq [get8 row indent] 35] [
+        [if [not [os_utf8 row]] [[tsp_fail file line 'invalid UTF-8 comment']]]
+        [continue]
+      ]]
+      [if [eq indent 0] [
+        [if [ne group nil] [[tsp_finish group file header]]]
+        [set group [attempt [tsp_group row names] errors]]
+        [if [ne [getm errors 0] nil] [[tsp_fail file line [getm errors 0]]]]
+        [set header line]
+        [t_push groups group]
+      ] [
+        [if [or [ne indent 2] [eq group nil]] [[tsp_fail file line 'expectations need a group and two spaces']]]
+        [if [ge count 64] [[tsp_fail file line 'more than 64 expectations']]]
+        [let item [attempt [tsp_expect row line] errors]]
+        [if [ne [getm errors 0] nil] [[tsp_fail file line [getm errors 0]]]]
+        [t_push [getm group 3] item]
+        [set count [add count 1]]
+      ]]
+    ]]
+    [if [eq group nil] [[tsp_fail file 1 'no test groups']]]
+    [tsp_finish group file header]
+    [return [t_items groups]]
+  ]]
+])

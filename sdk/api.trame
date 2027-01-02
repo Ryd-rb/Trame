@@ -1,0 +1,63 @@
+!s2 (name AiLibrary decls [
+  [const ai_api_format 'trame.ai.api/1']
+  [global ai_modules m]
+  [fn ai_api_init v [] [
+    [let data [os_read [t_path [t_parent [os_self]] 'api.trc'] 1048576]]
+    [d_check [ne data nil] 'missing api.trc; see card library']
+    [let catalog [j_compact data]]
+    [d_check [j_field catalog 'format' ai_api_format] 'wrong API format']
+    [let modules [j_list catalog 'modules']]
+    [for i 0 [len modules] [
+      [let row [j_items [getm modules i]]]
+      [d_check [eq [len row] 3] 'invalid module row']
+      [let path [j_string [getm row 0]]]
+      [d_check [and [t_first path 'stdlib/'] [t_pin [j_string [getm row 1]]]] 'invalid source reference']
+      [let functions [j_items [getm row 2]]]
+      [for k 0 [len functions] [
+        [let f [j_items [getm functions k]]]
+        [d_check [eq [len f] 5] 'invalid header']
+        [d_check [t_eq [j_string [getm f 0]] 'fn'] 'not a function']
+        [let name [j_string [getm f 1]]]
+      ]]
+    ]]
+    [set ai_modules modules]
+  ]]
+  [fn ai_api m [args:m] [
+    [d_check [or [eq [len args] 1] [eq [len args] 2]] 'api SYMBOL [SKIP]']
+    [let term [getm args 0]]
+    [d_check [and [t_ident term] [le [len term] 64]] 'expected library symbol']
+    [let skip 0]
+    [if [eq [len args] 2] [
+      [let arg [getm args 1]]
+      [d_check [t_numeric arg 65535] 'expected skip count']
+      [set skip [t_unsigned arg]]
+    ]]
+    [if [eq ai_modules nil] [[ai_api_init]]]
+    [let out [t_buffer]]
+    [let found 0]
+    [for pass 0 2 [
+      [for i 0 [len ai_modules] [
+        [let row [j_items [getm ai_modules i]]]
+        [let functions [j_items [getm row 2]]]
+        [for k 0 [len functions] [
+          [let header [getm functions k]]
+          [let name [j_string [getm [j_items header] 1]]]
+          [if [not [select [eq pass 0] [t_eq name term] [t_contains name term]]] [[continue]]]
+          [if [lt found skip] [[set found [add found 1]] [continue]]]
+          [let line [t_buffer]]
+          [t_add line [j_string [getm row 0]]] [t_put line 32]
+          [j_append line header - 0] [t_put line 10]
+          [if [gt [add [t_size line] [t_size out]] 928] [
+            [d_check [gt [t_size out] 0] 'header exceeds page']
+            [t_add out 'next: api '] [t_add out term] [t_put out 32] [t_decimal out found] [t_put out 10]
+            [return [t_take out]]
+          ]]
+          [t_add out [t_take line]] [set found [add found 1]]
+        ]]
+      ]]
+      [if [ne found 0] [[break]]]
+    ]]
+    [d_check [ne [t_size out] 0] 'no matching header on this page']
+    [return [t_take out]]
+  ]]
+])

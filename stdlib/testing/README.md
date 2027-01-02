@@ -1,4 +1,10 @@
-# Shrinking a reproducible u64 failure
+# Testing
+
+For test discovery, assertions, sampled properties, exhaustive checks,
+branch coverage and rerunning failures, see the [SDK test runner](../../sdk/TESTING.md).
+Its scalar and UM16 source suites are separate from the UM-S helpers below.
+
+## Shrinking a reproducible u64 failure
 
 Use [shrink.trame](shrink.trame) only in a test consumer. The program under test need not include these functions or even know that a test exists. Record the original input, seed and generator, exact program and test policy, context, budget, outcome and count. Reproduce the failure before shrinking and replay the result before filing a regression. The smaller input supplements, not replaces, the original.
 

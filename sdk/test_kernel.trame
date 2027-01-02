@@ -1,0 +1,174 @@
+!s2 (name TestKernel decls [
+  [fn kt_error v [where:m problem:m] [
+    [let at [get64 [getm problem 0] 16]]
+    [raise [t_three [t_three where ': ' [getm problem 1]]
+                    [t_three ' byte ' [t_number at] ': '] [getm problem 2]]]
+  ]]
+  [fn kt_decode m [c:m source:m] [
+    [return [r_k_check c [r_v2_decode c source]]]
+  ]]
+  [fn kt_drop v [kernel:m] [
+    [let reader [getm kernel 1]]
+    [r_k_drop kernel] [r_v2_drop reader]
+  ]]
+  [fn kt_name m [row:m] [[return [t_cat 'sdkCheck' [getm row 0]]]]]
+  [fn kt_prepare m [raw:m source:m file:m groups:m] [
+    [let c [r_context 0]] [let errors [refs 1]]
+    [let original [attempt [kt_decode c raw] errors]]
+    [if [ne [getm errors 0] nil] [[kt_error source [getm errors 0]]]]
+    [let count [r_refvec_len [getm original 10]]]
+    [if [ne [r_map_find c [getm original 9] 'x'] r_none] [
+      [for i 0 [len groups] [
+        [d_try [eq [len [getm [getm groups i] 2]] 0] 'function x conflicts with test input x:' source]
+      ]]
+    ]]
+    [let parser [getm original 2]]
+    [let decls [r_field parser [r_root parser] 'decls']]
+    [let at [r_node_get parser [r_child parser decls 0] 8]]
+    [let start at]
+    [while [both [gt start 0] [eq [get8 raw [sub start 1]] 32]] [[set start [sub start 1]]]]
+    [let indent [sub at start]]
+    [kt_drop original]
+    [let body [d_line raw]]
+    [d_try [both [gt indent 0] [t_last body ')']] 'use indented decls : as the last field in' source]
+    [let b [t_buffer]] [let locations [t_list]]
+    [t_add b [d_line [slice body 0 [sub [len body] 1]]]]
+    [for i 0 [len groups] [
+      [let group [getm groups i]] [let rows [getm group 3]]
+      [for j 0 [len rows] [
+        [let row [getm rows j]]
+        [t_push locations [t_pair [t_num [t_size b]] [getm row 0]]]
+        [t_put b 10] [t_repeat b 32 indent]
+        [t_add b 'fn '] [t_add b [kt_name row]]
+        [t_add b [select [t_eq [getm row 1] 'holds'] ' b' ' i']]
+        [if [ne [len [getm group 2]] 0] [[t_add b ' x']]]
+        [t_add b ' ::\n'] [t_repeat b 32 [add indent 2]]
+        [t_add b 'return '] [t_add b [getm row 2]]
+      ]]
+    ]]
+    [t_add b '\n)\n']
+    [let combined [t_take b]]
+    [d_try [le [len combined] 4194304] 'source with test expressions exceeds 4 MiB:' file]
+    [let kernel [attempt [kt_decode c combined] errors]]
+    [if [ne [getm errors 0] nil] [
+      [let problem [getm errors 0]] [let offset [get64 [getm problem 0] 16]]
+      [let label source]
+      [for i 0 [t_size locations] [
+        [let loc [t_get locations i]]
+        [if [lt offset [t_nth loc 0]] [[break]]]
+        [set label [t_three file ':' [getm loc 1]]]
+      ]]
+      [kt_error label problem]
+    ]]
+    [d_check [eq [r_refvec_len [getm kernel 10]] [add count [t_size locations]]] 'unexpected test declaration count']
+    [return [t_triple kernel [t_num count] combined]]
+  ]]
+
+  [fn kt_fresh m [kernel:m coverage:b limit] [
+    [let eval [r_k_eval kernel 0]]
+    [if coverage [[r_k_observations eval [mul 24 limit]]]]
+    [return eval]
+  ]]
+  [fn kt_fault m [problem:m where:m] [
+    [if [t_eq [getm problem 1] 'source-fault'] [
+      [let detail [getm problem 2]]
+      [if [t_eq detail 'checked i32 overflow'] [[return 'overflow']]]
+      [if [t_eq detail 'division-by-zero'] [[return 'division-by-zero']]]
+      [if [t_eq detail 'shift outside0..31'] [[return 'shift']]]
+      [if [t_eq detail 'bit position outside0..31'] [[return 'bit']]]
+    ]]
+    [kt_error where problem] [return nil]
+  ]]
+  [fn kt_bits u64 [want:m] [
+    [if [t_first want '-'] [
+      [return [sub 4294967296 [t_unsigned [slice want 1 [sub [len want] 1]]]]]
+    ]]
+    [return [t_unsigned want]]
+  ]]
+  [fn kt_actual m [value] [
+    [let n [r_k_value value]]
+    [if [eq [r_k_value_type value] r_k_bool] [[return [select [eq n 0] 'false' 'true']]]]
+    [if [gt n 2147483647] [[return [t_cat '-' [t_number [sub 4294967296 n]]]]]]
+    [return [t_number n]]
+  ]]
+  [fn kt_failure v [where:m name:m input:m want:m actual:m] [
+    [t_print [t_three 'FAIL ' where ' ']] [t_print name]
+    [if [ne [len input] 0] [[t_print [t_cat ' x=' [t_number [r_k_value [get64 input 0]]]]]]]
+    [t_line [t_cat [t_three ' expected ' want ' actual '] actual]]
+  ]]
+  [fn kt_group b [state:m group:m file:m seed] [
+    [let kernel [getm state 0]] [let cov [getm state 1]] [let remaining [getm state 2]]
+    [let errors [refs 1]] [let limit [get64 remaining 8]]
+    [let kind [getm group 0]] [let name [getm group 1]]
+    [let params [getm group 2]] [let rows [getm group 3]]
+    [let sample [t_eq kind 'property']] [let cases [t_eq kind 'cases']]
+    [let input [new [select [eq [len params] 0] 0 8]]]
+    [let low 0] [let width 1] [let n 1]
+    [if cases [[set n [len params]]] [
+      [if [ne [len params] 0] [
+        [set low [t_unsigned [getm params 0]]]
+        [set width [add 1 [sub [t_unsigned [getm params 1]] low]]]
+        [set n [select sample [t_unsigned [getm params 2]] width]]
+      ]]
+    ]]
+    [for j 0 [len rows] [
+      [let row [getm rows j]] [let mode [getm row 1]] [let want [getm row 3]]
+      [let where [t_three file ':' [getm row 0]]]
+      [let ordinal [r_map_find [getm kernel 0] [getm kernel 9] [kt_name row]]]
+      [d_try [ne ordinal r_none] 'missing test expression' where]
+      [let expected [select [t_eq mode 'eq'] [r_k_pack r_k_word [kt_bits want]] [r_k_pack r_k_bool 1]]]
+      [let random seed]
+      [for i 0 n [
+        [if [ne [len input] 0] [
+          [let x [add low i]]
+          [if cases [[set x [t_unsigned [getm params i]]]]]
+          [if sample [
+            [set random [and [add [mul 1664525 random] 1013904223] 0xffffffff]]
+            [set x [add low [lsr [mul random width] 32]]]
+          ]]
+          [put64 input 0 [r_k_pack r_k_word x]]
+        ]]
+        [if [eq [getm state 3] nil] [
+          [let fresh [attempt [kt_fresh kernel [ne cov nil] limit] errors]]
+          [if [ne [getm errors 0] nil] [[kt_error where [getm errors 0]]]]
+          [putm state 3 fresh]
+        ]]
+        [let eval [getm state 3]]
+        [let before [get64 [getm eval 1] 0]]
+        [r_k_work_allowance eval [r_min limit [get64 remaining 0]]]
+        [let actual [attempt [r_k_invoke eval ordinal input nil] errors]]
+        [let used [sub [get64 [getm eval 1] 0] before]]
+        [put64 remaining 0 [sub [get64 remaining 0] used]]
+        [if [ne cov nil] [[tc_collect cov eval]]]
+        [let problem [getm errors 0]]
+        [if [ne problem nil] [
+          [let fault [kt_fault problem where]]
+          [r_k_eval_drop eval] [putm state 3 nil]
+          [drop [getm problem 0]] [drop problem]
+          [if [either [not [t_eq mode 'fault']] [not [t_eq want fault]]] [
+            [kt_failure where name input want fault] [return -]
+          ]]
+        ] [
+          [if [either [t_eq mode 'fault'] [ne actual expected]] [
+            [kt_failure where name input want [kt_actual actual]] [return -]
+          ]]
+        ]]
+      ]]
+    ]]
+    [t_line [t_three [t_three 'PASS ' file ':'] name [t_cat ' checks=' [t_number [mul n [len rows]]]]]]
+    [return +]
+  ]]
+  [fn kt_suite v [raw:m source:m file:m groups:m coverage:b seed failed:m remaining:m] [
+    [let prepared [kt_prepare raw source file groups]]
+    [let kernel [getm prepared 0]]
+    [let cov [select coverage [tc_new kernel [t_nth prepared 1]] nil]]
+    [let state [t_four kernel cov remaining nil]]
+    [for i 0 [len groups] [
+      [let group [getm groups i]]
+      [if [not [kt_group state group file seed]] [[t_push failed [t_three file ':' [getm group 1]]]]]
+    ]]
+    [if coverage [[tc_report cov source]]]
+    [if [ne [getm state 3] nil] [[r_k_eval_drop [getm state 3]]]]
+    [kt_drop kernel] [drop [getm prepared 2]]
+  ]]
+])

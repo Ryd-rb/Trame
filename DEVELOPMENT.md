@@ -1,5 +1,10 @@
 # Trame development checkout
 
+For **application authoring**, start with the [Trame AI SDK router](sdk/SKILL.md).
+The [optional SDK tools](sdk/README.md) are separate from compiler reconstruction.
+Run `trame-ai test sdk/examples --coverage` for the [source-test example](sdk/cards/testing.md).
+The root README is the original kit handoff, not the current SDK entry point.
+
 **Mandatory testing rule** — [Batch changes before testing](AGENTS.override.md). Finish all work that can proceed before running the checks together. Group follow-up fixes the same way. [Run independent verification in parallel](#verification-scheduling) and continue useful work while it runs.
 
 **Standing owner rule** — Minimize the total tokens needed to produce a correct, independently checked result. Apply [Decision 0007](progress/0007-token-efficiency.md) to every change, including Trame code, proofs, agent inputs, responses, diagnostics and retries. Keep every guarantee and exact artifact binding.

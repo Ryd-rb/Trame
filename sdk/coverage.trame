@@ -1,0 +1,72 @@
+!s2 (name TestCoverage decls [
+  [fn tc_body v [sites:m parser:m ordinal body] [
+    [let stmt [r_node_get parser body 32]]
+    [while [ne stmt 0] [
+      [let op [r_text parser [r_child parser stmt 0]]]
+      [if [t_word_in op 'if for while'] [
+        [let key [new 16]]
+        [put64 key 0 ordinal] [put64 key 8 [r_node_get parser stmt 8]]
+        [d_check [not [t_contains_key sites key]] 'duplicate source branch location']
+        [t_enter sites key [new 2]]
+        [let first [select [t_eq op 'for'] 4 2]]
+        [for i first [r_node_get parser stmt 48] [
+          [tc_body sites parser ordinal [r_child parser stmt i]]
+        ]]
+      ]]
+      [set stmt [r_node_get parser stmt 56]]
+    ]]
+  ]]
+  [fn tc_new m [kernel:m original_count] [
+    [let sites [t_table]]
+    [let functions [getm kernel 10]]
+    [d_check [le original_count [r_refvec_len functions]] 'missing original functions']
+    [for ordinal 0 original_count [
+      [let fn_info [r_refvec_get [getm kernel 0] functions ordinal]]
+      [tc_body sites [getm kernel 2] ordinal [get64 [getm fn_info 0] 32]]
+    ]]
+    [return [t_triple sites [t_num original_count] [new 16]]]
+  ]]
+
+  [fn tc_collect v [cov:m eval:m] [
+    [let output [getm eval 7]]
+    [d_check [ne output nil] 'source branch recording not enabled']
+    [let used [r_buffer_len output]]
+    [let events [getm output 1]]
+    [d_check [and [le used [len events]] [eq [rem used 24] 0]] 'incomplete branch observation']
+    [let key [getm cov 2]]
+    [let limit [t_nth cov 1]]
+    [for i 0 [div used 24] [
+      [let pos [mul i 24]]
+      [if [ge [get64 events pos] limit] [[continue]]]
+      [copy key 0 events pos 16]
+      [let hit [t_lookup [getm cov 0] key]]
+      [let outcome [get64 events [add pos 16]]]
+      [d_check [and [ne hit nil] [le outcome 1]] 'invalid source branch observation']
+      [put8 hit outcome 1]
+    ]]
+    [put64 [getm output 0] 0 0]
+  ]]
+
+  [fn tc_report v [cov:m file:m] [
+    [let sites [getm cov 0]]
+    [let keys [t_keys sites]]
+    [let missing [t_buffer]]
+    [let misses 0]
+    [for i 0 [len keys] [
+      [let key [getm keys i]]
+      [let hit [t_lookup sites key]]
+      [for outcome 0 2 [
+        [if [ne [get8 hit outcome] 0] [[continue]]]
+        [set misses [add misses 1]]
+        [if [le misses 8] [
+          [t_add missing 'miss '] [t_add missing file] [t_add missing ' byte ']
+          [t_decimal missing [get64 key 8]]
+          [t_add missing [select [eq outcome 0] ' false\n' ' true\n']]
+        ]]
+      ]]
+    ]]
+    [let possible [mul [len keys] 2]]
+    [t_line [t_three 'branches ' [t_number [sub possible misses]] [t_cat '/' [t_number possible]]]]
+    [t_print [t_take missing]]
+  ]]
+])

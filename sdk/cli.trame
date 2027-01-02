@@ -1,0 +1,57 @@
+!s2 (name AiCli decls [
+  [const ai_usage 'Trame AI SDK 1.2\nWindows x64, no input: load cpu testing (then load build). For a window with graphics: load app.\nlist | plan TASK | ask TASK | load CARD ... (exact names only)\nBefore ask/load: [--seen "ALREADY_READ_IDS"] [--bytes N | --tokens N VOCAB]. Omit --seen on first use.\ntest [DIR] [--help] | api SYMBOL [SKIP] | explain SOURCE DIAGNOSTIC_FILE | trace SOURCE K | table SOURCE | mcp\n']
+  [fn ai_run v [] [
+    [ai_init]
+    [let n [os_argc]]
+    [if [either [eq n 1] [t_eq [os_arg 1] '--help']] [[t_print ai_usage] [ret]]]
+    [let cmd [os_arg 1]]
+    [if [and [eq n 4] [t_eq cmd 'explain']] [
+      [t_print [ai_explain [d_read [os_arg 2] 4194304] [d_read [os_arg 3] 4096]]] [ret]
+    ]]
+    [if [t_eq cmd 'api'] [[t_print [ai_api [t_args 2 n]]] [ret]]]
+    [if [and [eq n 2] [t_eq cmd 'list']] [[t_line [t_join [t_keys ai_index] ' ']] [ret]]]
+    [if [and [eq n 2] [t_eq cmd 'mcp']] [[ai_mcp] [ret]]]
+    [if [and [eq n 3] [t_eq cmd 'table']] [[t_print [ai_table [d_read [os_arg 2] 4194304]]] [ret]]]
+    [if [and [eq n 4] [t_eq cmd 'trace']] [
+      [d_check [t_numeric [os_arg 3] 65535] 'input must be decimal 0..65535']
+      [t_print [ai_trace [d_read [os_arg 2] 4194304] [t_unsigned [os_arg 3]]]] [ret]
+    ]]
+    [if [and [gt n 2] [t_eq cmd 'plan']] [
+      [t_line [t_join [ai_route [t_join [t_args 2 n] ' ']] ' ']] [ret]
+    ]]
+    [let seen [t_empty]] [let tokens -] [let limit 12288]
+    [let i 1]
+    [if [t_eq cmd '--seen'] [
+      [d_check [gt n 3] ai_usage]
+      [set seen [ai_exact [t_split [os_arg 2] 32]]]
+      [set i 3] [set cmd [os_arg i]]
+    ]]
+    [if [t_word_in cmd '--bytes --tokens'] [
+      [set tokens [t_eq cmd '--tokens']]
+      [d_check [gt n [add i [select tokens 3 2]]] ai_usage]
+      [let units [os_arg [add i 1]]]
+      [d_check [t_numeric units [select tokens 8192 32768]] 'limit: 8192 tokens or 32768 bytes']
+      [set limit [t_unsigned units]]
+      [set i [add i 2]]
+      [if tokens [[tk_vocab [os_arg i]] [set i [add i 1]]]]
+      [set cmd [os_arg i]]
+    ]]
+    [set i [add i 1]]
+    [d_check [and [lt i n] [t_word_in cmd 'ask load']] ai_usage]
+    [let args [t_args i n]]
+    [let ids [select [t_eq cmd 'ask'] [ai_route [t_join args ' ']] [ai_exact args]]]
+    [let output [ai_pack ids seen limit tokens]]
+    [if [eq [len output] 0] [[t_warn 'All cards skipped by --seen. Omit it to load them.\n']]]
+    [if tokens [[t_warn [t_three 'o200k_base ' [t_number [tk_count output]] '\n']]]]
+    [t_print output]
+  ]]
+  [fn main u64 [] [
+    [let errors [refs 1]]
+    [let status 0]
+    [if [both [gt [os_argc] 1] [t_eq [os_arg 1] 'test']] [
+      [set status [attempt [tr_cli [t_args 2 [os_argc]]] errors]]
+    ] [[attempt [ai_run] errors]]]
+    [d_check [eq [os_flush 1] 0] 'output failed']
+    [return [test_status errors status]]
+  ]]
+])

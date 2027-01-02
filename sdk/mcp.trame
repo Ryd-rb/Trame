@@ -1,0 +1,105 @@
+!s2 (name TrameContextMcp decls [
+  [const mcp_server '{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"trame-ai","version":"1.2"}}']
+  [const mcp_tools '{"tools":[{"name":"trame_context","description":"Read Trame programming cards by short task, e.g. Windows loop. Use load loops for one detail or api ceil_div for library headers. Up to 256 UTF-8 bytes.","inputSchema":{"type":"object","properties":{"query":{"type":"string","minLength":1,"maxLength":256}},"required":["query"],"additionalProperties":false},"annotations":{"readOnlyHint":true,"openWorldHint":false}}]}']
+  [global mcp_phase u64]
+
+  [fn mcp_error m [code:m message:m] [
+    [return [j_record 'code message' [t_pair [j_json code] [j_s message]]]]
+  ]]
+  [fn mcp_write v [id:m key:m value:m] [
+    [let reply [j_map]]
+    [j_text reply 'jsonrpc' '2.0']
+    [j_put reply 'id' id]
+    [j_put reply key value]
+    [t_line [j_save reply]]
+    [d_check [eq [os_flush 1] 0] 'MCP output failed']
+  ]]
+  [fn mcp_id b [id:m] [
+    [if [or [j_is id j_text_tag] [j_is id j_uint_tag]] [[return +]]]
+    [if [not [j_is id j_json_tag]] [[return -]]]
+    [let number [getm id 1]]
+    [for i 1 [len number] [[if [not [t_digit [get8 number i]]] [[return -]]]]]
+    [return +]
+  ]]
+  [fn mcp_content m [text:m failed:b] [
+    [let item [j_record 'type text' [t_pair [j_s 'text'] [j_s text]]]]
+    [return [j_record 'content isError' [t_pair [j_a [t_one item]] [j_b failed]]]]
+  ]]
+  [fn mcp_query m [args:m] [
+    [j_fields args 'query']
+    [let query [j_str args 'query']]
+    [d_check [and [ne [len query] 0] [le [len query] 256]] 'query size']
+    [return query]
+  ]]
+  [fn mcp_call m [params:m] [
+    [d_check [j_field params 'name' 'trame_context'] 'unknown tool']
+    [let args [j_get params 'arguments']]
+    [d_check [j_is args j_map_tag] 'arguments object required']
+    [let errors [refs 1]]
+    [let query [attempt [mcp_query args] errors]]
+    [if [ne [getm errors 0] nil] [[return [mcp_content 'Pass only query: a string of 1..256 UTF-8 bytes.' +]]]]
+    [let text [attempt [ai_ask query] errors]]
+    [if [ne [getm errors 0] nil] [[return [mcp_content 'Cannot load context. Try a short task or one card name, e.g. cpu.' +]]]]
+    [return [mcp_content text -]]
+  ]]
+  [fn mcp_request m [method:m params:m] [
+    [if [ne params nil] [[d_check [j_is params j_map_tag] 'expected params object']]]
+    [if [t_eq method 'ping'] [[return [j_map]]]]
+    [if [t_eq method 'initialize'] [
+      [d_check [eq mcp_phase 0] 'already initialized']
+      [let version [j_str params 'protocolVersion']]
+      [d_check [j_is [j_get params 'capabilities'] j_map_tag] 'expected capabilities']
+      [let client [j_get params 'clientInfo']]
+      [let name [j_str client 'name']] [let release [j_str client 'version']]
+      [set mcp_phase 1]
+      [return [j_json mcp_server]]
+    ]]
+    [if [t_eq method 'tools/list'] [[return [j_json mcp_tools]]]]
+    [if [t_eq method 'tools/call'] [[return [mcp_call params]]]]
+    [return nil]
+  ]]
+  [fn mcp_frame v [line:m] [
+    [let errors [refs 1]]
+    [let msg [attempt [j_json line] errors]]
+    [if [ne [getm errors 0] nil] [[mcp_write nil 'error' [mcp_error '-32700' 'Parse error']] [ret]]]
+    [if [not [both [j_is msg j_map_tag] [both [j_field msg 'jsonrpc' '2.0'] [j_is [j_opt msg 'method'] j_text_tag]]]] [
+      [mcp_write nil 'error' [mcp_error '-32600' 'Invalid request']] [ret]
+    ]]
+    [let method [j_str msg 'method']]
+    [let params [j_opt msg 'params']]
+    [if [not [j_has msg 'id']] [
+      [if [and [eq mcp_phase 1] [t_eq method 'notifications/initialized']] [[set mcp_phase 2]]]
+      [ret]
+    ]]
+    [let id [j_get msg 'id']]
+    [if [not [mcp_id id]] [[mcp_write nil 'error' [mcp_error '-32600' 'Invalid request id']] [ret]]]
+    [if [and [ne mcp_phase 2] [not [t_word_in method 'initialize ping']]] [
+      [mcp_write id 'error' [mcp_error '-32002' 'Not initialized']] [ret]
+    ]]
+    [let result [attempt [mcp_request method params] errors]]
+    [if [ne [getm errors 0] nil] [[mcp_write id 'error' [mcp_error '-32602' 'Invalid params']] [ret]]]
+    [if [eq result nil] [[mcp_write id 'error' [mcp_error '-32601' 'Method not found']] [ret]]]
+    [mcp_write id 'result' result]
+  ]]
+  [fn ai_mcp v [] [
+    [let buf [new 4096]] [let line [new 8192]]
+    [let used 0] [let frames 0] [let total 0]
+    [while + [
+      [let got [os_input buf 0 [len buf]]]
+      [d_check [le got [len buf]] 'MCP input failed']
+      [if [eq got 0] [[d_check [eq used 0] 'MCP truncated input'] [ret]]]
+      [for i 0 got [
+        [set total [add total 1]]
+        [d_check [and [lt frames 256] [le total 524288]] 'MCP session limit; reconnect']
+        [let c [get8 buf i]]
+        [if [eq c 10] [
+          [mcp_frame [slice line 0 used]]
+          [set frames [add frames 1]] [set used 0]
+        ] [
+          [d_check [lt used [len line]] 'MCP line exceeds 8192 bytes']
+          [put8 line used c] [set used [add used 1]]
+        ]]
+      ]]
+    ]]
+  ]]
+])

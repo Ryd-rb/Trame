@@ -1,0 +1,172 @@
+!s2 (name AiContext decls [
+  [global ai_index m]
+  [global ai_dir m]
+  [fn ai_card v [id:m profile:m terms:m] [
+    [t_insert ai_index id [t_pair profile terms]]
+  ]]
+  [fn ai_init v [] [
+    [set ai_dir [t_path [t_parent [os_self]] 'cards']]
+    [set ai_index [t_table]]
+    [ai_card 'cpu' 'cpu' 'k2 scalar standalone integer integers kernel function']
+    [ai_card 'systems' 'systems' 's1 ums typed block blocks terminator um-s']
+    [ai_card 'um16' 'um16' 'u1 u16 finite register registers br0 ule ult']
+    [ai_card 'app' 'app' 'a2 surface gui window event events application']
+    [ai_card 'compute' 'compute' 'c2 d2 gpu dispatch device scan barrier workgroup']
+    [ai_card 'graphics' 'graphics' 'g2 shader shaders vertex fragment texture draw render']
+    [ai_card 'web' 'web' 'w1 w2 wasm webassembly browser dom']
+    [ai_card 'loops' 'cpu' 'loop loops while range branch if otherwise counter sum count']
+    [ai_card 'selftest' 'cpu' 'self-test self-tests selftests']
+    [ai_card 'testing' '' 'test tests framework unit assertions expect property cases coverage exhaustive regression --failed --coverage --property --exhaustive']
+    [ai_card 'arithmetic' 'cpu' 'overflow wrap wrapping math shift bits add div division rem divide multiply numeric rounding']
+    [ai_card 'arrays' 'cpu' 'array buffer buffers slice view index bounds get put word words']
+    [ai_card 'memory' 'systems' 'pointer pointers ptr storage grant loan ownership store load allocation']
+    [ai_card 'library' 'systems' 'stdlib libraries ceil_div memcpy memmove sort utf8 bisect imports provider link api']
+    [ai_card 'effects' 'systems' 'policy effect services']
+    [ai_card 'contracts' 'um16' 'contract objective predicate']
+    [ai_card 'trace' 'um16' 'pc table ticks witness']
+    [ai_card 'build' '' 'exe windows compile compiler installation install pin product native kit']
+    [ai_card 'debug' '' 'diagnostic diagnostics error errors failed rejected unknown fix fault faults select eager']
+    [ai_card 'verify' '' 'verification check evidence replay proof validate']
+    [ai_card 'edit' '' 'project refactor caller interface existing focus graphify context']
+  ]]
+  [fn ai_add v [ids:m id:m] [
+    [for i 0 [t_size ids] [[if [t_eq id [t_get ids i]] [[ret]]]]]
+    [t_push ids id]
+  ]]
+  [fn ai_words m [query:m] [
+    [d_check [le [len query] 256] 'limit: 256 query bytes']
+    [let text [t_ascii_lower query]]
+    [let words [t_list]]
+    [let start 0]
+    [for i 0 [add [len text] 1] [
+      [if [lt i [len text]] [
+        [let c [get8 text i]]
+        [if [or [or [t_alpha c] [t_digit c]] [or [eq c 95] [eq c 45]]] [[continue]]]
+      ]]
+      [if [gt i start] [[ai_add words [slice text start [sub i start]]]]]
+      [set start [add i 1]]
+    ]]
+    [d_check [le [t_size words] 32] 'limit: 32 query words']
+    [return [t_items words]]
+  ]]
+  [fn ai_exact m [names:m] [
+    [let ids [t_list]]
+    [for i 0 [len names] [
+      [let name [getm names i]]
+      [d_check [t_contains_key ai_index name] 'unknown card; use list or ask TASK. Windows console: load cpu selftest']
+      [ai_add ids name]
+    ]]
+    [return [t_items ids]]
+  ]]
+  [fn ai_route m [query:m] [
+    [let words [ai_words query]]
+    [if [both [gt [len words] 0] [t_eq [getm words 0] 'for']] [[putm words 0 'loops']]]
+    [let console [or [t_has words 'standalone'] [or [t_has words 'console'] [t_has words 'executable']]]]
+    [let window [or [or [t_has words 'window'] [t_has words 'gui']] [t_has words 'graphics']]]
+    [if [and console [not window]] [
+      [for i 0 [len words] [
+        [if [t_word_in [getm words i] 'app application'] [[putm words i 'standalone']]]
+      ]]
+    ]]
+    [let ids [t_keys ai_index]]
+    [let scores [new [len ids]]]
+    [let pinned [t_list]]
+    [for i 0 [len ids] [
+      [let id [getm ids i]]
+      [let info [t_fetch ai_index id]]
+      [let score 0]
+      [for j 0 [len words] [
+        [let term [getm words j]]
+        [if [t_eq id term] [
+          [set score [add score 64]]
+        ] [
+          [if [t_word_in term [getm info 1]] [[set score [add score 1]]]]
+        ]]
+        [if [both [t_eq [getm info 0] id]
+                  [either [t_eq term id] [both [t_word_in term 'k2 s1 ums um-s u1 a2 c2 d2 g2 w1 w2 wasm webassembly browser'] [t_word_in term [getm info 1]]]]] [
+          [ai_add pinned id]
+        ]]
+      ]]
+      [put8 scores i score]
+    ]]
+    [if [both [eq [t_size pinned] 0] [t_has words 'gpu']] [
+      [ai_add pinned 'compute'] [ai_add pinned 'graphics']
+    ]]
+    [let profiles [t_items pinned]]
+    [let result [t_list]]
+    [let hasProfile -]
+    [if [and [t_has words 'windows'] [eq [len profiles] 0]] [
+      [let native +]
+      [for i 0 [len ids] [
+        [let family [getm [t_fetch ai_index [getm ids i]] 0]]
+        [if [and [gt [get8 scores i] 0] [and [ne [len family] 0] [not [t_eq family 'cpu']]]] [[set native -]]]
+      ]]
+      [if native [[ai_add result 'cpu'] [set hasProfile +]]]
+    ]]
+    [while + [
+      [let high 0] [let best 0]
+      [for i 0 [len ids] [
+        [if [gt [get8 scores i] high] [[set best i] [set high [get8 scores i]]]]
+      ]]
+      [if [eq high 0] [[break]]]
+      [put8 scores best 0]
+      [let id [getm ids best]]
+      [let profile [getm [t_fetch ai_index id] 0]]
+      [if [ne [len profile] 0] [
+        [if [both [ne [len profiles] 0] [not [t_has profiles profile]]] [[continue]]]
+        [set hasProfile +]
+        [ai_add result profile]
+      ]]
+      [ai_add result id]
+    ]]
+    [if [and [not hasProfile] [t_has words 'windows']] [[ai_add result 'cpu']]]
+    [d_check [ne [t_size result] 0] 'no match; use list or a profile like cpu, systems, um16']
+    [return [t_items result]]
+  ]]
+  [fn ai_read m [id:m] [
+    [d_check [t_contains_key ai_index id] 'unknown card']
+    [let data [os_read [t_path ai_dir [t_cat id '.md']] 4096]]
+    [d_try [both [ne data nil] [t_first data '# ']] 'missing or malformed card' id]
+    [for i 0 [len data] [
+      [let c [get8 data i]]
+      [d_try [or [or [eq c 10] [eq c 13]] [and [ge c 32] [le c 126]]] 'non-ASCII card' id]
+    ]]
+    [return data]
+  ]]
+  [fn ai_size u64 [text:m tokens:b] [
+    [return [select tokens [tk_count text] [len text]]]
+  ]]
+  [fn ai_pack m [ids:m seen:m limit tokens:b] [
+    [let chosen [t_list]]
+    [for i 0 [len ids] [
+      [let id [getm ids i]]
+      [if [not [t_has seen id]] [[t_push chosen id]]]
+    ]]
+    [let names [t_items chosen]]
+    [if [eq [len names] 0] [[return '']]]
+    [let data [t_buffer]]
+    [for i 0 [len names] [
+      [if [ne i 0] [[t_put data 10]]]
+      [t_add data [ai_read [getm names i]]]
+      [if [both [not tokens] [gt [t_size data] limit]] [[break]]]
+    ]]
+    [let text [t_take data]]
+    [if [gt [ai_size text tokens] limit] [
+      [raise [t_cat 'budget exceeded; load fewer: ' [t_join names ' ']]]
+    ]]
+    [return text]
+  ]]
+  [fn ai_ask m [query:m] [
+    [if [t_first query 'api '] [
+      [return [ai_api [t_split [t_part query 4 [len query]] 32]]]
+    ]]
+    [if [t_first query 'load '] [
+      [let names [t_split [t_part query 5 [len query]] 32]]
+      [for i 0 [len names] [
+        [if [not [t_contains_key ai_index [getm names i]]] [[return [ai_pack [ai_route query] [t_empty] 12288 -]]]]
+      ]]
+      [return [ai_pack [ai_exact names] [t_empty] 12288 -]]
+    ]]
+    [return [ai_pack [ai_route query] [t_empty] 12288 -]]
+  ]]
+])

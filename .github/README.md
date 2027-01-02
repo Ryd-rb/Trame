@@ -6,6 +6,16 @@ The [development compiler](../progress/provisional/self-host/compiler-01/work/RE
 
 [Language guide](../COMPACT.md) · [Syntax highlighting](../editors/trame/README.md) · [Standard library](../stdlib/README.md) · [Compiler commands](../progress/provisional/self-host/compiler-01/work/COMMANDS.md) · [Development guide](../DEVELOPMENT.md)
 
+**New to Trame?** Open the [Trame AI SDK](../sdk/SKILL.md). Choose a task
+and read one card, no model training or index build required. In Codex,
+use `$trame` in this checkout. To use it in another project,
+[install the portable `trame-sdk` skill](../sdk/README.md#install-the-skill).
+For a first program, compare
+[sum.trame](../sdk/examples/sum.trame) and [its tests](../sdk/examples/sum.test.trame).
+With the [Windows SDK CLI](../sdk/README.md) run
+`trame-ai test sdk/examples --coverage` from the root. Expect 4 passing
+groups, 2/2 branch directions. [Write a test](../sdk/cards/testing.md).
+
 ## Source languages
 
 <!-- languages:start -->

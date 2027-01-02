@@ -1,0 +1,56 @@
+!s2 (name AiDiagnostic decls [
+  [fn ai_explain m [source:m diagnostic:m] [
+    [d_check [t_first source '!k2 '] 'expected a single !k2 source']
+    [let msg [j_compact [d_line diagnostic]]]
+    [j_fields msg 'code exit format part value']
+    [d_check [j_field msg 'format' 'trame.local/1'] 'expected trame.local/1']
+    [d_check [and [eq [j_num msg 'part'] 0] [eq [j_num msg 'exit'] 4]] 'expected development rejection in part 0']
+    [let code [j_num msg 'code']]
+    [let offset [j_num msg 'value']]
+    [let out [t_buffer]]
+    [t_add out 'code '] [t_decimal out code] [t_add out ', value '] [t_decimal out offset]
+    [if [eq code 162] [
+      [t_add out ': check the module fields name, entry, const and decls.\n']
+      [if [not [t_contains source 'const']] [
+        [t_add out 'No const keyword found. Include const () before decls : even without constants.\n']
+      ]]
+      [return [t_take out]]
+    ]]
+    [if [and [ne code 161] [ne code 163]] [
+      [t_add out ': no location rule for this diagnostic. See card debug.\n']
+      [return [t_take out]]
+    ]]
+    [d_check [lt offset [len source]] 'offset outside source; check the input identity']
+    [let line 1] [let start 0]
+    [for i 0 offset [
+      [if [eq [get8 source i] 10] [[set line [add line 1]] [set start [add i 1]]]]
+    ]]
+    [t_add out ': check line '] [t_decimal out line]
+    [t_add out ', byte column '] [t_decimal out [add [sub offset start] 1]]
+    [t_add out ' (hint, not a source binding)\n']
+    [let lineStart start]
+    [if [gt [sub offset start] 56] [[set start [sub offset 56]] [t_add out '...']]]
+    [let end [t_find source offset 10]]
+    [if [gt [sub end offset] 80] [[set end [add offset 80]]]]
+    [for i start end [
+      [if [eq i offset] [[t_add out '>>>']]]
+      [let c [get8 source i]]
+      [if [ne c 13] [[t_put out [select [and [ge c 32] [le c 126]] c 63]]]]
+    ]]
+    [t_put out 10]
+    [if [eq code 163] [
+      [if [t_contains [t_part source lineStart end] 'else'] [
+        [t_add out 'No else keyword in !k2. Use otherwise with two arms or return from if and dedent. See loops.\n']
+      ] [
+        [t_add out 'Check block markers, statement shape and indentation. See loops.\n']
+      ]]
+      [return [t_take out]]
+    ]]
+    [if [both [eq [get8 source offset] 45] [both [lt [add offset 1] [len source]] [t_digit [get8 source [add offset 1]]]]] [
+      [t_add out 'Use neg N, not -N, for a negative expression. For i32 minimum see arithmetic.\n']
+    ] [
+      [t_add out 'Check the highlighted token, prefix arity and names in scope. See card cpu.\n']
+    ]]
+    [return [t_take out]]
+  ]]
+])

@@ -1,0 +1,123 @@
+!s2 (name TestRunner decls [
+  [const tr_usage 'trame-ai test [DIR] [--list | --coverage] [--work N] [--failed | [--name NAME] [--property | --exhaustive] [--seed N]]\nDiscovers NAME.test.trame and NAME.test.table in DIR and DIR/tests for DIR/NAME.trame.\nDefault DIR: current directory. Source checks only. See: trame-ai load testing\n']
+  [fn tr_budget m [limit] [
+    [let remaining [new 16]]
+    [put64 remaining 0 100000000] [put64 remaining 8 limit]
+    [return remaining]
+  ]]
+  [fn tr_options m [args:m] [
+    [let options [t_table]]
+    [let i 0]
+    [while [lt i [len args]] [
+      [let arg [getm args i]] [set i [add i 1]]
+      [let flag arg] [let value 'yes']
+      [if [not [t_first arg '-']] [
+        [set flag 'root'] [set value arg]
+      ] [
+        [if [t_word_in arg '--name --seed --work'] [
+          [d_check [lt i [len args]] tr_usage]
+          [set value [getm args i]] [set i [add i 1]]
+          [if [t_eq arg '--name'] [
+            [d_check [tsp_name value] 'expected test name']
+          ] [
+            [if [t_eq arg '--work'] [
+              [d_check [both [t_numeric value 5000000] [ne [t_unsigned value] 0]] 'expected source work limit 1..5000000']
+            ] [
+              [d_check [t_numeric value 4294967295] 'expected decimal seed 0..4294967295']
+            ]]
+          ]]
+        ] [
+          [d_check [t_word_in arg '--list --coverage --failed --property --exhaustive'] tr_usage]
+        ]]
+      ]]
+      [d_try [not [t_contains_key options flag]] 'duplicate test option' flag]
+      [t_insert options flag value]
+    ]]
+    [d_check [not [and [t_contains_key options '--property'] [t_contains_key options '--exhaustive']]] tr_usage]
+    [d_check [not [and [t_contains_key options '--list'] [t_contains_key options '--coverage']]] tr_usage]
+    [if [t_contains_key options '--failed'] [
+      [d_check [not [or [or [t_contains_key options '--seed'] [t_contains_key options '--name']]
+                         [or [t_contains_key options '--property'] [t_contains_key options '--exhaustive']]]] tr_usage]
+    ]]
+    [return options]
+  ]]
+  [fn tr_find v [root:m prefix:m files:m] [
+    [let path [d_sub root prefix]]
+    [let names [d_list path]]
+    [for i 0 [len names] [
+      [let leaf [getm names i]]
+      [let lower [t_ascii_lower leaf]]
+      [if [not [either [t_last lower '.test.trame'] [t_last lower '.test.table']]] [[continue]]]
+      [d_try [th_file leaf] 'invalid test filename' leaf]
+      [d_try [eq [os_kind [d_sub path leaf]] 1] 'expected regular test file' leaf]
+      [d_check [lt [t_size files] 64] 'limit: 64 test files']
+      [t_push files [d_sub prefix leaf]]
+    ]]
+  ]]
+  [fn tr_selected b [options:m kind:m name:m] [
+    [let filter [t_lookup options '--name']]
+    [if [both [ne filter nil] [not [t_eq filter name]]] [[return -]]]
+    [if [t_contains_key options '--property'] [[return [t_eq kind 'property']]]]
+    [if [t_contains_key options '--exhaustive'] [[return [t_eq kind 'exhaustive']]]]
+    [return +]
+  ]]
+  [fn tr_cli u64 [args:m] [
+    [if [both [eq [len args] 1] [t_eq [getm args 0] '--help']] [[t_print tr_usage] [return 0]]]
+    [let options [tr_options args]]
+    [let root [d_full [select [t_contains_key options 'root'] [t_fetch options 'root'] '.']]]
+    [d_try [eq [os_kind root] 2] 'expected project directory' root]
+    [let listing [t_contains_key options '--list']] [let coverage [t_contains_key options '--coverage']]
+    [let seed [select [t_contains_key options '--seed'] [t_unsigned [t_fetch options '--seed']] 1]]
+    [let last nil]
+    [if [t_contains_key options '--failed'] [
+      [let saved [th_latest root]]
+      [set seed [t_unsigned [getm saved 0]]] [set last [getm saved 1]]
+    ]]
+    [let files [t_list]]
+    [tr_find root '' files]
+    [if [ne [os_kind [d_sub root 'tests']] 0] [[tr_find root 'tests' files]]]
+    [let limit [select [t_contains_key options '--work'] [t_unsigned [t_fetch options '--work']] 1000000]]
+    [let failed [t_list]] [let count 0] [let remaining [tr_budget limit]]
+    [if [not listing] [[t_line [t_three 'source tests seed=' [t_number seed] [t_cat ' work=' [t_number limit]]]]]]
+    [for i 0 [t_size files] [
+      [let file [t_get files i]] [let leaf [t_leaf file]]
+      [let table [t_last file '.test.table']]
+      [let source [t_cat [slice leaf 0 [sub [len leaf] 11]] '.trame']]
+      [let path [d_sub root file]]
+      [let groups [select table [t_one [t_pair 'exhaustive' 'table']] [ts_parse [d_read path 1048576] file]]]
+      [let selected [t_list]]
+      [for j 0 [len groups] [
+        [let group [getm groups j]]
+        [let kind [getm group 0]] [let name [getm group 1]]
+        [let key [t_three file ':' name]]
+        [if [not [tr_selected options kind name]] [[continue]]]
+        [if [both [ne last nil] [not [t_has last key]]] [[continue]]]
+        [t_push selected group] [set count [add count 1]]
+        [if listing [[t_line [t_three kind ' ' key]]]]
+      ]]
+      [if [or listing [eq [t_size selected] 0]] [[continue]]]
+      [let raw [d_read [d_sub root source] 4194304]]
+      [if table [
+        [let expected [d_read path 2097152]]
+        [let key [t_cat file ':table']]
+        [if [tu_check raw expected file coverage] [
+          [t_line [t_three 'PASS ' key ' checks=65536']]
+        ] [[t_push failed key]]]
+        [drop expected]
+      ] [
+        [kt_suite raw source file [t_items selected] coverage seed failed remaining]
+      ]]
+      [drop raw]
+    ]]
+    [d_check [either [eq last nil] [eq count [len last]]] 'previous failure missing; run the full suite']
+    [d_check [ne count 0] 'no matching tests; see trame-ai load testing']
+    [if listing [[return 0]]]
+    [let failures [t_size failed]]
+    [t_line [t_three [t_cat 'groups=' [t_number count]] ' failed=' [t_number failures]]]
+    [if [ne failures 0] [
+      [th_save root seed [t_items failed]]
+      [return 1]
+    ]]
+    [return 0]
+  ]]
+])

@@ -2,6 +2,16 @@
 
 [AGENTS.md](AGENTS.md) is the unchanged implementation contract. Read it on entry or recovery with START_HERE.md. Reuse it while current. Preserve its authority, ownership, independent verification, handoff and evidence requirements.
 
+**Trame AI SDK:** For writing, debugging or testing Trame, open
+[sdk/SKILL.md](sdk/SKILL.md) first (Codex skill `$trame`). Read only the
+cards for this task. For tests use [testing](sdk/cards/testing.md);
+`trame-ai test sdk/examples --coverage` runs the example with the SDK
+CLI. If absent from PATH, check for a reviewed local build at
+`private/Trame-AI-1.2/trame-ai.exe` or see [SDK setup](sdk/README.md).
+Use current compact source, not
+the historical JSON examples or retired build commands. This is separate
+from implementing the compiler or accepting work orders.
+
 **Graph first for all Trame development agents.** After required startup reads,
 use the [local graph](DEVELOPMENT.md#local-model-context) before broad searches.
 The lead checks the shared snapshot once per revision or changed input set
